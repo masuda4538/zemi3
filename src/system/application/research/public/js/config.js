@@ -1,7 +1,8 @@
-// --- CLIENT API ENDPOINTS (APIキーはサーバー側の .env で安全に管理) ---
+// --- TAURI RUST COMMAND CONFIGURATION (APIキーは .env で管理) ---
 const API_CONFIG = {
-    NEWS_PROXY_ENDPOINT: "/api/news",
-    AI_PROXY_ENDPOINT: "/api/ai/summary"
+    TAURI_CMD_NEWS: "fetch_news",
+    TAURI_CMD_AI_SUMMARY: "fetch_ai_summary",
+    TAURI_CMD_OPEN_URL: "open_external_url"
 };
 
 // --- CATEGORY IMAGES & TECH ILLUSTRATIONS ---

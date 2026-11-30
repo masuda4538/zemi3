@@ -256,7 +256,7 @@ function contextAction(action) {
     const art = SAMPLE_ARTICLES.find(a => a.id === id);
     if (action === 'detail') openDetailPanel(id);
     else if (action === 'bookmark') toggleBookmark(id);
-    else if (action === 'openExternal' && art) window.open(art.url, '_blank');
+    else if (action === 'openExternal' && art) openExternalUrl(art.url);
     else if (action === 'copyLink' && art) {
         const tempInput = document.createElement('input');
         tempInput.value = art.url;
@@ -414,4 +414,27 @@ function handleMemoInput() {
     clearTimeout(memoSaveTimeout);
     memoSaveTimeout = setTimeout(() => { badge.classList.add('opacity-0'); }, 1200);
     saveLocalState();
+}
+
+async function openExternalUrl(url) {
+    if (!url || url === '#') {
+        showToast('元記事のURLがありません');
+        return;
+    }
+    if (typeof app !== 'undefined' && typeof app.invoke === 'function') {
+        try {
+            await app.invoke(API_CONFIG.TAURI_CMD_OPEN_URL, { url });
+            return;
+        } catch (err) {
+            console.warn('open_external_url error:', err);
+        }
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+function openExternalArticle(event) {
+    if (event) event.preventDefault();
+    const art = SAMPLE_ARTICLES.find(a => a.id === state.activeArticleId);
+    const url = art?.url || document.getElementById('detailExternalUrl')?.getAttribute('href');
+    openExternalUrl(url);
 }
