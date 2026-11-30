@@ -25,6 +25,12 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 tokio = { version = "1.54.1", features = ["process", "time"] }
+# データベース（MariaDB）につなぐ（src/db.rs）。chrono … DATETIME を 日時の型で受け取れるように
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "mysql", "macros", "chrono"] }
+# src-tauri/.env を読む（DATABASE_URL）
+dotenvy = "0.15"
+# 日時の型（DATETIME・DATE）。serde … そのまま 画面（JS）に 返せるように
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 
 # Linux（WSL）だけ：画面（WebKitGTK）の設定を変えるため（src/lib.rs の「なめらかスクロールを切る」）
 [target.'cfg(target_os = "linux")'.dependencies]
