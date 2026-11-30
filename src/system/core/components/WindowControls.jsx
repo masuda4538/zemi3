@@ -2,6 +2,7 @@
 //  画面の上の帯：右上に「最小化・最大化・閉じる」のボタン
 //  OS のタイトルバー（灰色の帯）を消したので、その代わりです。
 //  帯の何もないところをドラッグするとウィンドウを動かせます（ダブルクリックで最大化／元に戻す）。
+//  children … 帯の まん中に出すもの（タイマーの札 TimerBadge など。押せる。ドラッグはしない）
 // ═══════════════════════════════════════════════════════════════
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -9,7 +10,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 // Tauri のアプリとして動いているか（ブラウザで開いたときはボタンを出さない）
 const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-export default function WindowControls() {
+export default function WindowControls({ children }) {
   const [maximized, setMaximized] = useState(true);
 
   useEffect(() => {
@@ -22,11 +23,13 @@ export default function WindowControls() {
     return () => { unlisten.then((off) => off()); };
   }, []);
 
-  if (!inTauri) return <div className="titlebar" />;
+  const center = children ? <div className="titlebar-center">{children}</div> : null;
+  if (!inTauri) return <div className="titlebar">{center}</div>;
   const win = getCurrentWindow();
 
   return (
     <div className="titlebar" data-tauri-drag-region>
+      {center}
       <div className="win-buttons">
         <button type="button" className="win-btn" title="最小化" aria-label="最小化" onClick={() => win.minimize()}>
           <svg viewBox="0 0 24 24"><path d="M6 12h12" /></svg>

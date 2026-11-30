@@ -6,6 +6,8 @@
 //  動いているタイマーは、左のメニューの右に ● と時間、上のバーの右はしにも 出ます。
 //  時間は「スタートした時刻」から計算しているので、ほかのページを見ている間も正しく進みます。
 //  状態は localStorage（この PC のブラウザの保存場所）に入れておくので、窓を読み直しても続きから動きます。
+//  動いている・一時停止中のタイマーは、本体の 画面のいちばん上の帯にも出ます（core/components/TimerBadge.jsx。
+//    中身は js/status.js で 保存から計算。帯の ボタンの「一時停止 ／ 再開」は postMessage で ここに届く）
 //
 //  キー操作（入力欄にいるときは はたらかない）
 //    Space … スタート／一時停止（どのボタンを えらんでいても。ボタンを押すのは Enter）　R … リセット　L … ラップ　N … 次へ（ポモドーロ）　1〜3 … 切りかえ　Ctrl + B … メニュー
@@ -101,7 +103,9 @@ let audio = null;
 const readyAudio = () => { try { audio ??= new AudioContext(); if (audio.state === "suspended") audio.resume(); } catch { /* 音が使えない */ } };
 /** ピピピッと 3 回鳴らす */
 function beep() {
-  if (!S.sound || !audio) return;
+  if (!S.sound) return;
+  readyAudio();   // まだ用意していなければ ここで（アプリを開いたとき 裏で動きはじめたときなど。鳴らせないときは 鳴らさない）
+  if (!audio) return;
   for (let i = 0; i < 3; i++) {
     const t = audio.currentTime + i * 0.28;
     const osc = audio.createOscillator(), gain = audio.createGain();
@@ -286,12 +290,13 @@ function renderPanels() {
 }
 
 // ───────── ボタン ─────────
-function toggle() {
+/** スタート ／ 一時停止（mode … どのタイマーか。書かなければ 今見ているもの） */
+function toggle(mode = S.mode) {
   readyAudio();
-  const t = timerOf(S.mode);
+  const t = timerOf(mode);
   if (t.running) pause(t);
   else {
-    if (S.mode === "countdown" && S.cd.done) { S.cd.acc = 0; S.cd.done = false; }   // 終わったあとにもう一度
+    if (mode === "countdown" && S.cd.done) { S.cd.acc = 0; S.cd.done = false; }   // 終わったあとにもう一度
     run(t);
     app.unlock("first-start");   // アチーブ「よーいドン」
   }
@@ -319,7 +324,12 @@ function setMode(mode) {
 }
 function toggleNav() { S.navOpen = !S.navOpen; save(); renderPanels(); }
 
-$("start").addEventListener("click", toggle);
+$("start").addEventListener("click", () => toggle());
+// 本体の いちばん上の帯の 札（core/components/TimerBadge.jsx）から「一時停止 ／ 再開」と言われたとき
+window.addEventListener("message", (e) => {
+  if (e.origin !== location.origin || e.data?.type !== "zemi-timer:toggle" || !MODES.includes(e.data.mode)) return;
+  toggle(e.data.mode);
+});
 $("reset").addEventListener("click", reset);
 $("lap").addEventListener("click", lap);
 $("skip").addEventListener("click", skip);
