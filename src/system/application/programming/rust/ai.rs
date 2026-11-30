@@ -9,8 +9,8 @@ const MODEL_NAME: &str = "gemma3:4b";
 pub struct AiHintResult {
     pub hint: String,
     pub level: u8,
-    pub source: String,
-    pub analysis_type: String,
+    pub source: String,        // "ollama" または "fallback"
+    pub analysis_type: String, // "cross_file_error" / "error" / "logic"
 }
 
 #[derive(Serialize)]
@@ -99,6 +99,7 @@ fn extract_error_line(err: &str) -> Option<usize> {
     last_line
 }
 
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn ask_ai_hint(
     user_code: String,
@@ -106,11 +107,38 @@ pub async fn ask_ai_hint(
     hint_level: u8,
     error_message: Option<String>,
     is_kid_mode: Option<bool>,
+    caller_file: Option<String>,
+    caller_line: Option<usize>,
+    error_file: Option<String>,
+    error_code: Option<String>,
+    error_line: Option<usize>,
 ) -> Result<AiHintResult, String> {
     let err_trimmed = error_message.unwrap_or_default().trim().to_string();
     let has_error = !err_trimmed.is_empty();
-    let analysis_type = if has_error { "error" } else { "logic" }.to_string();
-    let numbered_code = add_line_numbers(&user_code);
+
+    let caller_name = caller_file
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "main.py".to_string());
+    let err_file_name = error_file.filter(|s| !s.trim().is_empty());
+    let err_file_code = error_code.filter(|s| !s.trim().is_empty());
+
+    // 呼び出し元とは別のファイルでエラーが起き、両方のコードが揃っているか判定
+    let is_cross_file = has_error
+        && matches!(
+            (&err_file_name, &err_file_code),
+            (Some(ef), Some(_)) if ef != &caller_name
+        );
+
+    let analysis_type = if is_cross_file {
+        "cross_file_error"
+    } else if has_error {
+        "error"
+    } else {
+        "logic"
+    }
+    .to_string();
+
+    let numbered_caller = add_line_numbers(&user_code);
 
     let tone_instruction = if is_kid_mode.unwrap_or(true) {
         "小学生〜中学生にもわかるやさしい日本語（専門用語はかみ砕いて）で回答してください。"
@@ -118,7 +146,48 @@ pub async fn ask_ai_hint(
         "プログラミング初学者向けに丁寧でわかりやすい日本語で回答してください。"
     };
 
-    let prompt = if has_error {
+    let prompt = if is_cross_file {
+        let ef = err_file_name.as_deref().unwrap_or("module.py");
+        let ec = err_file_code.as_deref().unwrap_or("");
+        let numbered_callee = add_line_numbers(ec);
+        let relation_hint = match (caller_line, error_line) {
+            (Some(cl), Some(el)) => format!(
+                "{} の {}行目 から呼び出された {} の {}行目 でエラーが発生しています。",
+                caller_name, cl, ef, el
+            ),
+            (None, Some(el)) => format!(
+                "{} から呼び出された {} の {}行目 でエラーが発生しています。",
+                caller_name, ef, el
+            ),
+            _ => format!("{} から呼び出された {} でエラーが発生しています。", caller_name, ef),
+        };
+
+        let level_instruction = match hint_level {
+            1 => "【第1段階（関係ファイルと場所）】：呼び出し元と呼び出し先のどちらのファイルの何行目に注目すべきか、そしてエラーの意味をやさしい日本語で1〜2文で伝えてください。修正コードはまだ書かないでください。",
+            2 => "【第2段階（両コードの原因解説）】：呼び出し元と呼び出し先の両方のコードを見比べて、なぜエラーが起きているのか（渡した引数の数や型、関数名・変数名のズレなど）を2〜3文でわかりやすく説明してください。",
+            _ => "【第3段階（双方の視点からの具体的な修正提案）】：①呼び出し先ファイルを直す場合 と ②呼び出し元ファイルを直す場合（片方のみが適切ならその理由も含めて）の具体的な修正後のPythonコード例をファイル名付きで教えてください。",
+        };
+
+        format!(
+            "あなたはプログラミング初学者向けのメンターAIです。{}\n\
+            複数ファイルを連携（import）して実行した際にプログラムエラーが発生しました。\n\
+            必ず「呼び出し元」と「エラー発生先」の両方のコードを参照して分析してください。\n\n\
+            【状況】\n{}\n{}\n\n\
+            【呼び出し元コード: {}（行番号付き）】\n{}\n\n\
+            【エラー発生先コード: {}（行番号付き）】\n{}\n\n\
+            【発生したエラー内容】\n{}\n\n\
+            【指示】\n{}",
+            tone_instruction,
+            task_prompt,
+            relation_hint,
+            caller_name,
+            numbered_caller,
+            ef,
+            numbered_callee,
+            err_trimmed,
+            level_instruction
+        )
+    } else if has_error {
         let level_instruction = match hint_level {
             1 => "【第1段階（エラーの翻訳と場所）】：発生したエラーの意味をやさしい日本語で1文で説明し、コードの何行目に注目すべきかだけ伝えてください。修正後のコードはまだ書かないでください。",
             2 => "【第2段階（エラーの原因解説）】：エラーメッセージの内容をもとに、なぜその行でエラーが起きたのか（文法ルールや型の違いなど）を2〜3文でわかりやすく説明してください。",
@@ -129,10 +198,10 @@ pub async fn ask_ai_hint(
             "あなたはプログラミング初学者向けのメンターAIです。{}\n\
             Pythonの実行中にプログラムエラーが発生しました。エラー内容と行番号付きコードの両方を分析してください。\n\n\
             【課題内容】\n{}\n\n\
-            【受講者のコード（行番号付き）】\n{}\n\n\
+            【受講者のコード: {}（行番号付き）】\n{}\n\n\
             【発生したエラー内容】\n{}\n\n\
             【指示】\n{}",
-            tone_instruction, task_prompt, numbered_code, err_trimmed, level_instruction
+            tone_instruction, task_prompt, caller_name, numbered_caller, err_trimmed, level_instruction
         )
     } else {
         let level_instruction = match hint_level {
@@ -146,7 +215,7 @@ pub async fn ask_ai_hint(
             【課題内容・実行結果】\n{}\n\n\
             【受講者のコード（行番号付き）】\n{}\n\n\
             【指示】\n{}",
-            tone_instruction, task_prompt, numbered_code, level_instruction
+            tone_instruction, task_prompt, numbered_caller, level_instruction
         )
     };
 
@@ -179,7 +248,17 @@ pub async fn ask_ai_hint(
         }
     }
 
-    let fallback = if has_error {
+    // Ollama未起動・応答なし時のフォールバック分析
+    let fallback = if is_cross_file {
+        generate_cross_file_fallback(
+            &caller_name,
+            caller_line,
+            err_file_name.as_deref().unwrap_or("module.py"),
+            error_line,
+            &err_trimmed,
+            hint_level,
+        )
+    } else if has_error {
         generate_error_fallback(&err_trimmed, &user_code, hint_level)
     } else {
         generate_logic_fallback(&task_prompt, &user_code, hint_level)
@@ -191,6 +270,108 @@ pub async fn ask_ai_hint(
         source: "fallback".to_string(),
         analysis_type,
     })
+}
+
+fn generate_cross_file_fallback(
+    caller_file: &str,
+    caller_line: Option<usize>,
+    error_file: &str,
+    error_line: Option<usize>,
+    err: &str,
+    level: u8,
+) -> String {
+    let caller_pos = caller_line
+        .map(|n| format!("`{}` の **{}行目**", caller_file, n))
+        .unwrap_or_else(|| format!("`{}`", caller_file));
+    let err_pos = error_line
+        .map(|n| format!("`{}` の **{}行目**", error_file, n))
+        .unwrap_or_else(|| format!("`{}`", error_file));
+    let summary_line = err.lines().last().unwrap_or(err);
+
+    if err.contains("TypeError") && err.contains("argument") {
+        match level {
+            1 => format!(
+                "🔗 **【ファイル間の引数のズレ】** {} から呼び出した {} で、渡した値（引数）の数が合っていないよ！",
+                caller_pos, err_pos
+            ),
+            2 => format!(
+                "💡 **【原因】** `{}` が定義している `def 関数名(...)` の引数の数と、`{}` から呼び出すときにカッコの中へ渡している値の数が一致していないよ。\n詳細: `{}`",
+                error_file, caller_file, summary_line
+            ),
+            _ => format!(
+                "🛠️ **【2つの直し方提案】**\n\
+                ① **`{}` を直す場合**：呼び出し元の `関数名(...)` に渡す値の数を、`{}` の `def` と同じ数にそろえる\n\
+                ② **`{}` を直す場合**：`def 関数名(...):` のカッコ内の引数を呼び出し元の使い方に合わせる",
+                caller_file, error_file, error_file
+            ),
+        }
+    } else if err.contains("NameError") {
+        match level {
+            1 => format!(
+                "🔗 **【別ファイル内の名前エラー】** {} から呼ばれた {} で、決まっていない変数名や関数名が使われているよ！",
+                caller_pos, err_pos
+            ),
+            2 => format!(
+                "💡 **【原因】** `{}` の中で `{}` が起きているよ。変数を定義し忘れているか、`{}` から引数として受け取り忘れている可能性があるよ。",
+                error_file, summary_line, caller_file
+            ),
+            _ => format!(
+                "🛠️ **【2つの直し方提案】**\n\
+                ① **`{}` を直す場合**：{} 付近で使っている変数を事前に定義する（またはスペルミスを直す）\n\
+                ② **`{}` から渡す場合**：`{}` の関数の引数に追加し、{} 側からもその値を渡すようにそろえる",
+                error_file, err_pos, caller_file, error_file, caller_pos
+            ),
+        }
+    } else if err.contains("AttributeError") {
+        match level {
+            1 => format!(
+                "🔗 **【関数名の不一致】** {} で呼び出そうとした関数や変数が、`{}` の中に見つからないよ！",
+                caller_pos, error_file
+            ),
+            2 => format!(
+                "💡 **【原因】** `{}` と出ているよ。`{}` に書かれている `def 関数名` のスペルと、`{}` 側の呼び出し名が少し違っている可能性が高いよ。",
+                summary_line, error_file, caller_file
+            ),
+            _ => format!(
+                "🛠️ **【2つの直し方提案】**\n\
+                ① **`{}` を直す場合**：呼び出している関数名を、`{}` に実際にある `def ...` の名前と一致させる\n\
+                ② **`{}` を直す場合**：呼び出したい関数を `def 関数名(...):` として新しく定義する",
+                caller_file, error_file, error_file
+            ),
+        }
+    } else if err.contains("SyntaxError") || err.contains("IndentationError") {
+        match level {
+            1 => format!(
+                "🔗 **【呼び出し先ファイルの文法エラー】** {} から読み込んだ {} の書き方にルール違反があるよ！",
+                caller_pos, err_pos
+            ),
+            2 => format!(
+                "💡 **【原因】** `{}` 側ではなく、読み込まれた `{}` の文法（カッコや `:` の付け忘れ、インデントのズレ）で止まっているよ。\n詳細: `{}`",
+                caller_file, error_file, summary_line
+            ),
+            _ => format!(
+                "🛠️ **【直し方】**\nまず **`{}`** を開いて {} 付近のカッコ `()`・コロン `:`・行頭スペースを直してから、もう一度 `{}` を実行してみよう！",
+                error_file, err_pos, caller_file
+            ),
+        }
+    } else {
+        match level {
+            1 => format!(
+                "🔗 **【複数ファイル間のエラー】** {} から呼び出した {} でエラーが起きているよ：`{}`",
+                caller_pos, err_pos, summary_line
+            ),
+            2 => format!(
+                "💡 **【原因】** `{}` が渡した値と、`{}` 側の処理内容がかみ合っていない可能性があるよ（`{}`）。両方の行を見比べてみよう。",
+                caller_file, error_file, summary_line
+            ),
+            _ => format!(
+                "🛠️ **【2つの直し方提案】**\n\
+                ① **`{}` を直す場合**：{} の処理でエラー（`{}`）が起きないよう計算や変数の扱いを見直す\n\
+                ② **`{}` を直す場合**：{} から渡している値の種類（文字・数字など）や個数が合っているか確認する",
+                error_file, err_pos, summary_line, caller_file, caller_pos
+            ),
+        }
+    }
 }
 
 fn generate_error_fallback(err: &str, code: &str, level: u8) -> String {
