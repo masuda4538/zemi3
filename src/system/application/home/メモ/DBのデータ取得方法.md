@@ -31,27 +31,21 @@ MariaDB（DB：zemi3 ／ ユーザー：zemi3）
   [DB] データベースには つながずに 起動します：MariaDB が動いていないか、…
   ```
 
-## 2. はじめに（PC ごとに 1 回だけ）
+## 2. 大本（本体）の接続を 借りる
 
-1. **MariaDB を入れる**（チームで そろえる：MariaDB 11.8.10）
-2. **DB と ユーザーを作る**（root で入って）
+DB を使う関数の はじめに、この 1 行を書くだけです。接続を 自分で作る必要は ありません。
 
-   ```sql
-   CREATE DATABASE zemi3 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-   CREATE USER 'zemi3'@'localhost' IDENTIFIED BY 'nkc123';
-   GRANT ALL PRIVILEGES ON zemi3.* TO 'zemi3'@'localhost';
-   FLUSH PRIVILEGES;
-   ```
+```rust
+let pool = crate::db::pool()?;
+```
 
-3. **`src-tauri/.env` を作る**：`src-tauri/.env.example` を コピーして `.env` という名前にし、パスワードを 自分のものにする。
+- `crate::db::pool()` … 本体（`src-tauri/src/db.rs`）が 起動したときに作った 接続を 借ります。
+- つながっていれば `Ok(接続)`、つながっていなければ `Err(理由の文)` を返します。
+- 最後の `?` で、つながっていないときは その理由を そのまま JS に返して、関数を終わります。
+- 借りた `pool` を、下の例のように `.fetch_one(pool)` や `.execute(pool)` に わたして使います。
+- 接続の数・つなぎ先・パスワードは 本体が 決めています。アプリの中に `mysql://…` や パスワードを 書かない。
 
-   ```
-   DATABASE_URL=mysql://zemi3:nkc123@localhost:3306/zemi3
-   ```
-
-4. **テーブルを作る**：テーブルの形は 設計書（`docs/DB_テーブル追加.docx`）の とおり。名前・列名・型を 変えない。
-
-   入り方（PowerShell）：`mariadb -u zemi3 -p zemi3`
+つながっているかだけ 知りたいときは、Rust では `crate::db::is_connected()`（`true` ／ `false`）、画面（JS）では `await app.invoke("db_status")`（6 を見る）。
 
 ## 3. 基本の形
 
@@ -234,16 +228,13 @@ if (st.connected) {
 
 ## 8. うまくいかないとき
 
-`crate::db::pool()` の Err と、`npm run tauri dev` の [DB] の 文：
+`crate::db::pool()` の Err の 文（`npm run tauri dev` の画面の [DB] にも 同じ文が出ます）：
 
-| 出た文 | なおし方 |
+| 出た文 | 意味 |
 |---|---|
-| DATABASE_URL がありません | `src-tauri/.env` を作る（`.env.example` を コピー） |
-| MariaDB が動いていないか、つなぎ先が ちがいます | MariaDB を 動かす（PowerShell：`Get-Service MariaDB` が Running か）。`.env` の ホスト・ポートを 確かめる |
-| ユーザー名か パスワードが ちがいます | `.env` の DATABASE_URL の ユーザー名・パスワードを 確かめる |
-| DB（データベース）が ありません | 2 の `CREATE DATABASE` をする |
 | データベースに つないでいるところです | 起動した直後。少し待って もう一度 |
+| データベースに つながっていません（…） | 起動したときに つながらなかった。（ ）の中が 理由。DB の準備・.env を 確かめて、`npm run tauri dev` を 起動し直す |
 | `Table 'zemi3.〇〇' doesn't exist` | テーブルを まだ 作っていない |
 | `Unknown column '〇〇'` | 列名が 設計書と ちがう |
 
-`.env` を 変えたら、`npm run tauri dev` を 止めて（`Ctrl + C`） もう一度 起動する（つなぐのは 起動したときだけ）。
+DB・ユーザー・`.env` の 準備のしかたは、チームで共有している 手順を 見てください。
