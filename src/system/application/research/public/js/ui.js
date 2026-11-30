@@ -93,7 +93,8 @@ function updateUI() {
         if (heroContainer) heroContainer.classList.add('hidden');
         if (analyticsView) analyticsView.classList.remove('hidden');
         if (emptyState) emptyState.classList.add('hidden');
-        if (resultCountBadge) resultCountBadge.innerText = 'チャート表示';
+        if (resultCountBadge) resultCountBadge.innerText = '円グラフ表示';
+        if (typeof initChart === 'function') initChart();
     } else {
         if (analyticsView) analyticsView.classList.add('hidden');
         const articles = getFilteredArticles();
@@ -140,7 +141,7 @@ function renderHeroArticle(art, container) {
     const glossaryDescription = injectInlineGlossary(art.description, true);
 
     container.innerHTML = `
-        <div oncontextmenu="handleContextMenu(event, '${art.id}')" class="relative bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl overflow-hidden shadow-xl border border-indigo-500/30 group card-hover-effect">
+        <div onclick="openDetailPanel('${art.id}')" oncontextmenu="handleContextMenu(event, '${art.id}')" class="cursor-pointer relative bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl overflow-hidden shadow-xl border border-indigo-500/30 group card-hover-effect">
             <div class="absolute -right-20 -bottom-20 w-80 h-80 bg-brand-500/10 rounded-full blur-3xl pointer-events-none"></div>
             <div class="flex flex-col md:flex-row items-stretch min-h-[210px]">
                 <div onclick="openDetailPanel('${art.id}')" class="w-full md:w-5/12 relative cursor-pointer overflow-hidden min-h-[170px]">
@@ -195,7 +196,7 @@ function renderArticleCards(articles) {
         const plainSnippet = String(art.description || '').replace(/<[^>]*>/g, '').trim();
 
         return `
-            <div oncontextmenu="handleContextMenu(event, '${art.id}')" class="card-hover-effect w-full h-[310px] bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800/80 overflow-hidden shadow-xs flex flex-col justify-between group relative ${isRead ? 'opacity-75' : ''}">
+            <div onclick="openDetailPanel('${art.id}')" oncontextmenu="handleContextMenu(event, '${art.id}')" class="cursor-pointer card-hover-effect w-full h-[310px] bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800/80 overflow-hidden shadow-xs flex flex-col justify-between group relative ${isRead ? 'opacity-75' : ''}">
                 <div onclick="openDetailPanel('${art.id}')" class="w-full h-36 shrink-0 overflow-hidden bg-slate-100 dark:bg-slate-800 cursor-pointer relative">
                     <img src="${displayImg}" onerror="this.onerror=null; this.src='${fallbackImg}';" loading="lazy" alt="${art.title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ease-out">
                     <div class="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-slate-950/10 to-transparent opacity-80 group-hover:opacity-60 transition-opacity"></div>
@@ -222,7 +223,7 @@ function renderArticleCards(articles) {
                             <button onclick="toggleBookmark('${art.id}', event)" aria-label="ブックマーク切替" class="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-amber-400 transition-colors">
                                 <i data-lucide="star" class="w-3.5 h-3.5 ${isBookmarked ? 'text-amber-400 fill-amber-400' : ''}"></i>
                             </button>
-                            <button onclick="openDetailPanel('${art.id}')" class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-brand-500 hover:text-white dark:hover:bg-brand-600 text-slate-700 dark:text-slate-200 rounded text-[11px] font-bold transition-all flex items-center space-x-0.5">
+                            <button onclick="event.stopPropagation(); openDetailPanel('${art.id}')" class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-brand-500 hover:text-white dark:hover:bg-brand-600 text-slate-700 dark:text-slate-200 rounded text-[11px] font-bold transition-all flex items-center space-x-0.5">
                                 <span>詳細</span><i data-lucide="chevron-right" class="w-3 h-3"></i>
                             </button>
                         </div>
