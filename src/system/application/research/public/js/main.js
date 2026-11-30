@@ -35,3 +35,18 @@ window.onload = function() {
     initChart();
     fetchLiveNewsAPI();
 };
+
+// Ensure mouse wheel over cards always scrolls #mainScrollArea even in restricted WebViews
+document.addEventListener('DOMContentLoaded', () => {
+    const scrollArea = document.getElementById('mainScrollArea');
+    if (!scrollArea) return;
+    scrollArea.addEventListener('wheel', (e) => {
+        if (e.deltaY === 0) return;
+        const before = scrollArea.scrollTop;
+        requestAnimationFrame(() => {
+            if (scrollArea.scrollTop === before) {
+                scrollArea.scrollTop += e.deltaY;
+            }
+        });
+    }, { passive: true });
+});

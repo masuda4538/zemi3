@@ -1,4 +1,4 @@
-// --- LIVE ARTICLES STORE (NO DUMMY DATA) ---
+// --- LIVE ARTICLES STORE (TAURI RUST BACKEND) ---
 let SAMPLE_ARTICLES = [];
 
 function isJapaneseText(text) {
@@ -22,24 +22,32 @@ function inferCategoryFromArticle(title, description, fallbackIdx) {
     return catMap[fallbackIdx % catMap.length];
 }
 
+function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function fetchRegionFromRust(region) {
+    const raw = await app.invoke(API_CONFIG.TAURI_CMD_NEWS, { region });
+    return typeof raw === 'string' ? JSON.parse(raw) : raw;
+}
+
 async function fetchLiveNewsAPI(isManualRefresh = false) {
     const syncIcon = document.getElementById('syncIcon');
+    if (typeof app === 'undefined' || typeof app.invoke !== 'function') {
+        updateUI();
+        if (isManualRefresh) showToast('Tauri環境（app.invoke）から実行してください');
+        return;
+    }
+
     if (syncIcon) syncIcon.classList.add('animate-spin');
     let addedJp = 0;
     let addedGlobal = 0;
 
-    const jpUrl = `${API_CONFIG.NEWS_PROXY_ENDPOINT}?region=jp`;
-    const globalUrl = `${API_CONFIG.NEWS_PROXY_ENDPOINT}?region=global`;
-
     try {
-        const [jpResult, globalResult] = await Promise.allSettled([
-            fetch(jpUrl).then(r => r.ok ? r.json() : Promise.reject(r.status)),
-            fetch(globalUrl).then(r => r.ok ? r.json() : Promise.reject(r.status))
-        ]);
-
-        // 1. Japanese articles -> JP only
-        if (jpResult.status === 'fulfilled' && Array.isArray(jpResult.value?.articles)) {
-            jpResult.value.articles.forEach((item, idx) => {
+        // GNews無料プランの1秒1リクエスト制限に配慮して順番に取得
+        const jpData = await fetchRegionFromRust('jp');
+        if (Array.isArray(jpData?.articles)) {
+            jpData.articles.forEach((item, idx) => {
                 const category = inferCategoryFromArticle(item.title, item.description, idx);
                 const candidate = {
                     id: `gnews-jp-${encodeURIComponent(item.url || item.title)}`,
@@ -61,9 +69,11 @@ async function fetchLiveNewsAPI(isManualRefresh = false) {
             });
         }
 
-        // 2. Overseas articles -> Global only
-        if (globalResult.status === 'fulfilled' && Array.isArray(globalResult.value?.articles)) {
-            globalResult.value.articles.forEach((item, idx) => {
+        await sleep(1100);
+
+        const globalData = await fetchRegionFromRust('global');
+        if (Array.isArray(globalData?.articles)) {
+            globalData.articles.forEach((item, idx) => {
                 const category = inferCategoryFromArticle(item.title, item.description, idx);
                 const candidate = {
                     id: `gnews-global-${encodeURIComponent(item.url || item.title)}`,
@@ -85,16 +95,16 @@ async function fetchLiveNewsAPI(isManualRefresh = false) {
             });
         }
 
-        if ((jpResult.value && jpResult.value.error === 'GNEWS_API_KEY_NOT_SET') || (globalResult.value && globalResult.value.error === 'GNEWS_API_KEY_NOT_SET')) {
-            showToast('.env に GNEWS_API_KEY を設定してサーバーを再起動してください');
-        } else if (jpResult.status === 'rejected' && globalResult.status === 'rejected') {
-            showToast('GNews APIからの記事取得に失敗しました（サーバー・通信状況をご確認ください）');
-        } else if (isManualRefresh || addedJp > 0 || addedGlobal > 0) {
+        if (isManualRefresh || addedJp > 0 || addedGlobal > 0) {
             showToast(`GNews APIから記事を取得しました（JP: +${addedJp}件 / Global: +${addedGlobal}件）`);
         }
     } catch (err) {
-        console.warn('GNews API fetch error:', err);
-        showToast('GNews APIの通信中にエラーが発生しました');
+        const msg = String(err || '');
+        if (msg.includes('GNEWS_API_KEY_NOT_SET')) {
+            showToast('.env に GNEWS_API_KEY を設定してアプリを再起動してください');
+        } else {
+            showToast(`取得エラー: ${msg}`);
+        }
     } finally {
         if (syncIcon) syncIcon.classList.remove('animate-spin');
         updateUI();
