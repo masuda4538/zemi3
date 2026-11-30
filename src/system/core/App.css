@@ -93,7 +93,36 @@ h1, h2, p { margin: 0; }
 
 /* ═════════ 右上の帯（最小化・最大化・閉じる） ═════════ */
 .main-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.titlebar { flex: none; height: 36px; display: flex; justify-content: flex-end; }
+.titlebar { position: relative; flex: none; height: 36px; display: flex; justify-content: flex-end; }
+/* 帯の まん中（タイマーの札など） */
+.titlebar-center { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: flex; align-items: flex-start; }   /* 上のはしに くっつける */
+/* ── タイマーの札（core/components/TimerBadge.jsx）。● 名前 時間 ｜ 一時停止・再開
+     横長の四角を 画面の上のはしに くっつけて、下の 2 つの角だけ 丸くする（上からぶら下がる形） ── */
+.tb-timer {
+  --tb: var(--primary);
+  position: relative; display: flex; align-items: center; height: 30px; border-radius: 0 0 12px 12px; overflow: hidden;
+  background: var(--surface); border: 1px solid color-mix(in srgb, var(--tb) 40%, var(--border)); border-top: 0;
+  box-shadow: 0 4px 10px rgb(15 30 60 / .12);
+  animation: tb-in .25s var(--ease);
+}
+.tb-timer::before { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: var(--tb); }   /* 上のはしに 色の線（どの様子か 分かるように） */
+.tb-timer.is-break { --tb: #14b8a6; }
+.tb-timer.is-pause { --tb: var(--text-3); }
+@keyframes tb-in { from { transform: translateY(-100%); } }   /* 上から すっと出る */
+.tb-timer button { height: 100%; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tb-timer-main { display: flex; align-items: center; gap: 7px; padding: 0 10px 0 12px; white-space: nowrap; }
+.tb-timer-main:hover, .tb-timer-btn:hover { background: var(--hover); }
+.tb-timer-main i { display: grid; place-items: center; width: 8px; height: 8px; border-radius: 50%; font-style: normal; font-size: 9px; font-weight: 900; color: var(--tb); }
+.tb-timer.is-run .tb-timer-main i { background: var(--tb); animation: tb-blink 1.4s ease-in-out infinite; }
+@keyframes tb-blink { 50% { opacity: .3; } }
+.tb-timer-name { font-size: 12px; font-weight: 700; color: var(--text-2); }
+.tb-timer-main b { font-size: 13px; font-weight: 800; color: var(--tb); font-variant-numeric: tabular-nums; }
+.tb-timer.is-pause .tb-timer-main b { color: var(--text-2); }
+.tb-timer-main small { padding: 0 6px; border-radius: 99px; background: var(--surface-2); font-size: 10.5px; font-weight: 700; color: var(--text-3); }
+.tb-timer-btn { display: grid; place-items: center; width: 32px; border-left: 1px solid var(--border) !important; color: var(--tb) !important; }
+.tb-timer-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.tb-timer.is-pause .tb-timer-btn svg { fill: currentColor; stroke-width: 1.6; }
+.reduce-motion .tb-timer, .reduce-motion .tb-timer.is-run .tb-timer-main i { animation: none; }
 .win-buttons { display: flex; }
 .win-btn {
   display: grid; place-items: center; width: 46px; height: 36px;
