@@ -162,6 +162,7 @@ pub async fn ask_ai_hint(
     });
 
     let url = format!("{}/api/generate", OLLAMA_BASE_URL);
+    #[allow(clippy::collapsible_if)]
     if let Ok(resp) = client.post(&url).json(&body).send().await {
         if let Ok(data) = resp.json::<OllamaResp>().await {
             if let Some(text) = data.response {

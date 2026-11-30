@@ -1,5 +1,5 @@
 // ===================================================================
-// Python 実行・自動採点・コンソールタブ・随時構文チェック
+// Python 実行・自動採点・マルチファイル実行・コンソールタブ・随時構文チェック
 // ===================================================================
 
 let syntaxCheckTimer = null;
@@ -96,9 +96,22 @@ async function runCode() {
             const proj = projectsData[currentProjectKey];
             if (proj && currentFileKey) {
                 proj.files[currentFileKey] = code;
+                if (typeof formatNowStamp === 'function') {
+                    proj.updated = formatNowStamp();
+                }
             }
 
-            const res = await invokeRust('run_python_code', { code });
+            // 1. プロジェクト内の全ファイルを一括保存し、作業フォルダパスを取得
+            const projectDir = await invokeRust('save_all_project_files', {
+                projectName: currentProjectKey,
+                files: proj ? proj.files : { [currentFileKey]: code }
+            });
+
+            // 2. 作業フォルダ内で現在のファイルを実行（別ファイル import 対応）
+            const res = await invokeRust('run_project_file', {
+                projectDir,
+                entryFile: currentFileKey
+            });
             const outText = (res?.output ?? '').toString();
             const errText = (res?.error ?? '').toString().trim();
 
@@ -112,7 +125,7 @@ async function runCode() {
 
             if (errText) {
                 consoleBody.innerHTML = `
-                    <div class="text-rose-400 font-bold mb-1">❌ プログラムエラー (プロジェクト: ${escapeHtml(currentProjectKey)})</div>
+                    <div class="text-rose-400 font-bold mb-1">❌ プログラムエラー (プロジェクト: ${escapeHtml(currentProjectKey)} / ${escapeHtml(currentFileKey)})</div>
                     ${outText ? `<pre class="text-slate-300 font-mono whitespace-pre-wrap mb-2">${escapeHtml(outText)}</pre>` : ''}
                     <pre class="p-2 rounded bg-rose-950/60 border border-rose-500/30 text-rose-200 font-mono whitespace-pre-wrap">${escapeHtml(errText)}</pre>
                     <div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center gap-2">
@@ -125,11 +138,11 @@ async function runCode() {
                 fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), 1);
             } else {
                 consoleBody.innerHTML = `
-                    <div class="text-emerald-400 font-bold mb-1">✔ 実行が完了しました (プロジェクト: ${escapeHtml(currentProjectKey)})</div>
+                    <div class="text-emerald-400 font-bold mb-1">✔ 実行が完了しました (プロジェクト: ${escapeHtml(currentProjectKey)} / ${escapeHtml(currentFileKey)})</div>
                     <pre class="text-slate-200 font-mono whitespace-pre-wrap">${escapeHtml(outText || '(出力なし)')}</pre>
                 `;
                 if (aiText) {
-                    aiText.innerHTML = '正常に実行できたね！新しい処理を追加したり、別のファイルに分けてみよう！';
+                    aiText.innerHTML = '正常に実行できたね！新しい処理を追加したり、別のファイルに分けて import してみよう！';
                 }
                 const nextBtn = document.getElementById('btnNextHint');
                 if (nextBtn) nextBtn.classList.add('hidden');
@@ -152,6 +165,9 @@ function formatCode() {
     ed.value = ed.value.trim() + '\n';
     updateLineNumbers();
     scheduleSyntaxCheck();
+    if (activeMode === 'free' && typeof scheduleProjectFileSave === 'function') {
+        scheduleProjectFileSave();
+    }
 }
 
 function insertSnippet(type) {
@@ -159,6 +175,9 @@ function insertSnippet(type) {
     if (type === 'print') ed.value += '\nprint("こんにちは")';
     updateLineNumbers();
     scheduleSyntaxCheck();
+    if (activeMode === 'free' && typeof scheduleProjectFileSave === 'function') {
+        scheduleProjectFileSave();
+    }
 }
 
 async function switchConsoleTab(tab) {

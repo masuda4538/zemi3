@@ -1,6 +1,65 @@
 // ===================================================================
-// 自由制作プロジェクト & ファイルツリー管理
+// 自由制作プロジェクト & ファイルツリー管理（Rust ローカル保存連携）
 // ===================================================================
+
+let projectAutoSaveTimer = null;
+
+function formatNowStamp() {
+    const now = new Date();
+    return `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
+// 起動時にディスク上のプロジェクトを読み込む（初回はサンプルを書き出す）
+async function loadProjectsFromDisk() {
+    try {
+        const savedList = await invokeRust('list_projects');
+        if (Array.isArray(savedList) && savedList.length > 0) {
+            savedList.forEach(p => {
+                const existing = projectsData[p.name];
+                projectsData[p.name] = {
+                    name: p.name,
+                    desc: existing?.desc || 'ローカルに保存されたプロジェクト',
+                    updated: existing?.updated || '保存済み',
+                    files: Object.keys(p.files || {}).length > 0
+                        ? p.files
+                        : { 'main.py': `# [${p.name}/main.py]\n` }
+                };
+            });
+        } else {
+            // 初回起動時はサンプルプロジェクトをローカルへ保存しておく
+            for (const key of Object.keys(projectsData)) {
+                await invokeRust('save_all_project_files', {
+                    projectName: key,
+                    files: projectsData[key].files
+                });
+            }
+        }
+    } catch (e) {
+        console.warn('プロジェクト読込スキップ（ローカルメモリで継続）:', e);
+    }
+}
+
+// 編集中のファイルを少し待ってから自動保存
+function scheduleProjectFileSave() {
+    if (activeMode !== 'free' || !currentProjectKey || !currentFileKey) return;
+    clearTimeout(projectAutoSaveTimer);
+    projectAutoSaveTimer = setTimeout(async () => {
+        const proj = projectsData[currentProjectKey];
+        if (!proj) return;
+        const content = document.getElementById('codeEditor')?.value ?? '';
+        proj.files[currentFileKey] = content;
+        proj.updated = formatNowStamp();
+        try {
+            await invokeRust('save_project_file', {
+                projectName: currentProjectKey,
+                fileName: currentFileKey,
+                content
+            });
+        } catch (e) {
+            console.warn('自動保存エラー:', e);
+        }
+    }, 500);
+}
 
 function renderProjectCards() {
     const grid = document.getElementById('projectCardGrid');
@@ -52,21 +111,34 @@ function renderProjectCards() {
     if (window.lucide) lucide.createIcons();
 }
 
-function openProject(key) {
+async function openProject(key) {
     currentProjectKey = key;
     const proj = projectsData[key];
-    const firstFile = Object.keys(proj.files)[0] || 'main.py';
+    if (!proj) return;
+
+    const firstFile = proj.files['main.py'] !== undefined
+        ? 'main.py'
+        : (Object.keys(proj.files)[0] || 'main.py');
     currentFileKey = firstFile;
 
     resetLastRunState();
     resetAiHintLevel();
     aiHintFetchedForCurrentRun = false;
 
+    try {
+        await invokeRust('save_all_project_files', {
+            projectName: key,
+            files: proj.files
+        });
+    } catch (e) {
+        console.warn('プロジェクト同期エラー:', e);
+    }
+
     document.getElementById('activeProjectBreadcrumb').innerText = `${proj.name} / ${firstFile}`;
     document.getElementById('currentProjectTreeLabel').innerText = proj.name.toUpperCase();
     document.getElementById('codeEditor').value = proj.files[firstFile] || '';
     document.getElementById('currentEditorFileName').innerHTML = `<i data-lucide="terminal" class="w-3.5 h-3.5 text-brand-500"></i> ${escapeHtml(firstFile)}`;
-    document.getElementById('consoleBody').innerHTML = `<span class="text-slate-500">「うごかす！」ボタンを押すとRust側でPythonが実行されます。</span>`;
+    document.getElementById('consoleBody').innerHTML = `<span class="text-slate-500">「うごかす！」ボタンを押すとプロジェクトフォルダ内で Python が実行されます（別ファイルの import も可能です）。</span>`;
 
     switchView('editor-free');
     updateLineNumbers();
@@ -80,7 +152,7 @@ function renderFileTree() {
     const proj = projectsData[currentProjectKey];
     if (!proj) return;
 
-    Object.keys(proj.files).forEach(f => {
+    Object.keys(proj.files).sort().forEach(f => {
         const item = document.createElement('div');
         const isActive = f === currentFileKey;
         item.className = isActive
@@ -96,10 +168,16 @@ function renderFileTree() {
     if (window.lucide) lucide.createIcons();
 }
 
-function selectFile(f) {
+async function selectFile(f) {
     const proj = projectsData[currentProjectKey];
     if (proj && currentFileKey) {
-        proj.files[currentFileKey] = document.getElementById('codeEditor').value;
+        const prevContent = document.getElementById('codeEditor').value;
+        proj.files[currentFileKey] = prevContent;
+        invokeRust('save_project_file', {
+            projectName: currentProjectKey,
+            fileName: currentFileKey,
+            content: prevContent
+        }).catch(() => {});
     }
     currentFileKey = f;
     document.getElementById('codeEditor').value = proj.files[f] || '';
@@ -110,45 +188,87 @@ function selectFile(f) {
     scheduleSyntaxCheck();
 }
 
-function promptNewFolder() {
-    const name = prompt("新しいプロジェクト名（英数字）を入力してください：", "my_new_game");
+async function promptNewFolder() {
+    const name = prompt("新しいプロジェクト名（英数字・ハイフン・アンダースコア）を入力してください：", "my_new_game");
     if (!name) return;
     const clean = name.trim().replace(/[^a-zA-Z0-9_-]/g, "");
     if (!clean || projectsData[clean]) {
         alert("無効な名前か、すでに存在しているプロジェクト名です。");
         return;
     }
+    const initialFiles = {
+        'main.py': `# [main.py] 新しいプログラム\nprint("Hello from ${clean}!")\n`
+    };
     projectsData[clean] = {
         name: clean,
         desc: '新規作成されたプロジェクトフォルダ。',
-        updated: 'たった今',
-        files: { 'main.py': `# [main.py] 新しいプログラム\nprint("Hello from ${clean}!")\n` }
+        updated: formatNowStamp(),
+        files: initialFiles
     };
+    try {
+        await invokeRust('save_all_project_files', {
+            projectName: clean,
+            files: initialFiles
+        });
+    } catch (e) {
+        console.warn('プロジェクト保存エラー:', e);
+    }
     renderProjectCards();
 }
 
-function deleteFolder(key) {
-    if (confirm(`フォルダ「${key}」を削除してもよろしいですか？\n中のファイルもすべて消去されます。`)) {
-        delete projectsData[key];
-        renderProjectCards();
+async function deleteFolder(key) {
+    if (!confirm(`フォルダ「${key}」を削除してもよろしいですか？\n中のファイルもすべて消去されます。`)) {
+        return;
     }
+    try {
+        await invokeRust('delete_project_dir', { projectName: key });
+    } catch (e) {
+        console.warn('フォルダ削除エラー:', e);
+    }
+    delete projectsData[key];
+    renderProjectCards();
 }
 
-function promptNewFile() {
+async function promptNewFile() {
     const fName = prompt("新しいファイル名（例: utils.py）を入力してください：", "utils.py");
-    if (!fName || !fName.endsWith('.py')) {
-        alert(".py で終わるファイル名を入力してください。");
+    if (!fName) return;
+    const cleanName = fName.trim();
+    if (!cleanName.endsWith('.py') || cleanName.includes('/') || cleanName.includes('\\') || cleanName.includes('..')) {
+        alert("英数字の .py で終わるファイル名を入力してください。");
         return;
     }
     const proj = projectsData[currentProjectKey];
-    if (proj.files[fName]) {
+    if (proj.files[cleanName]) {
         alert("同名のファイルがすでに存在します。");
         return;
     }
-    proj.files[fName] = `# [${fName}]\n`;
-    selectFile(fName);
+    const initialCode = `# [${cleanName}]\n`;
+    proj.files[cleanName] = initialCode;
+    try {
+        await invokeRust('save_project_file', {
+            projectName: currentProjectKey,
+            fileName: cleanName,
+            content: initialCode
+        });
+    } catch (e) {
+        console.warn('新規ファイル保存エラー:', e);
+    }
+    selectFile(cleanName);
 }
 
-function openFileAction() {
+async function openFileAction() {
+    if (activeMode !== 'free' || !currentProjectKey) return;
+    const proj = projectsData[currentProjectKey];
+    if (proj && currentFileKey) {
+        proj.files[currentFileKey] = document.getElementById('codeEditor').value;
+        try {
+            const dir = await invokeRust('save_all_project_files', {
+                projectName: currentProjectKey,
+                files: proj.files
+            });
+            alert(`全ファイルを保存しました！\n保存先:\n${dir}`);
+            return;
+        } catch (e) {}
+    }
     alert("【ファイル操作】\n・左のファイルツリーから新規作成・切替ができます\n・編集内容は自動保存されます");
 }
