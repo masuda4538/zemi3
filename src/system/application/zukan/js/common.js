@@ -30,9 +30,16 @@ export function confirmDlg(m, s, fn) {
 
 // 共通初期化
 export function initCommon() {
-  if (innerWidth <= 720) {
-    $("#nav").classList.add("closed");
-  }
+  // サイドバーの自動開閉：画面幅が720pxの境目をまたいだときだけ動く
+  // （common.css の @media (max-width: 720px) と揃える）
+  // 同じ幅の中では、ハンバーガー／Ctrl+B で手動で開閉した状態がそのまま保たれる
+  const narrow = matchMedia("(max-width: 720px)");
+  const applyNav = e => {
+    $("#nav").classList.toggle("closed", e.matches);
+  };
+
+  applyNav(narrow); // 初期状態（狭ければ閉じて開始）
+  narrow.addEventListener("change", applyNav);
 
   $("#burger").onclick = () => {
     $("#nav").classList.toggle("closed");
