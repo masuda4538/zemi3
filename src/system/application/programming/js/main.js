@@ -26,7 +26,13 @@ function switchView(view, pushHistory = true) {
     } else if (currentVisible === 'editor-free') {
         const proj = projectsData[currentProjectKey];
         if (proj && currentFileKey) {
-            proj.files[currentFileKey] = document.getElementById('codeEditor').value;
+            const content = document.getElementById('codeEditor').value;
+            proj.files[currentFileKey] = content;
+            invokeRust('save_project_file', {
+                projectName: currentProjectKey,
+                fileName: currentFileKey,
+                content
+            }).catch(() => {});
         }
     }
 
@@ -218,6 +224,9 @@ function setupEditorEvents() {
             userTaskCodes[lastWorkedTaskId] = editor.value;
         } else if (activeMode === 'free' && projectsData[currentProjectKey] && currentFileKey) {
             projectsData[currentProjectKey].files[currentFileKey] = editor.value;
+            if (typeof scheduleProjectFileSave === 'function') {
+                scheduleProjectFileSave();
+            }
         }
         updateLineNumbers();
         scheduleSyntaxCheck();
@@ -235,6 +244,9 @@ function setupEditorEvents() {
             editor.setRangeText('    ', start, end, 'end');
             updateLineNumbers();
             scheduleSyntaxCheck();
+            if (activeMode === 'free' && typeof scheduleProjectFileSave === 'function') {
+                scheduleProjectFileSave();
+            }
         }
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
             e.preventDefault();
@@ -249,6 +261,15 @@ window.onload = () => {
     ensureAiStatusUi();
     ensureAiHintControls();
     if (window.lucide) lucide.createIcons();
+
+    if (typeof loadProjectsFromDisk === 'function') {
+        loadProjectsFromDisk().then(() => {
+            if (getCurrentVisibleView() === 'projects') {
+                renderProjectCards();
+            }
+        });
+    }
+
     switchView('tasks');
     renderSideDictCards();
     renderDynamicLayout();
