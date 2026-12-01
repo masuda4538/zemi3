@@ -20,7 +20,7 @@ function ensureAiStatusUi() {
         badge.type = 'button';
         badge.onclick = () => checkAiConnectionStatus(true);
         badge.title = 'クリックでAI (Ollama) の接続状態を再確認';
-        badge.className = 'px-2 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1.5 transition-colors bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-300 dark:border-slate-700';
+        badge.className = 'hidden sm:flex px-2 py-1 rounded-lg text-[11px] font-bold border items-center gap-1.5 transition-colors bg-slate-200/60 dark:bg-slate-800/80 text-slate-500 border-slate-300/60 dark:border-slate-700/60';
         badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>AI確認中...</span>';
         aiPanelBtn.parentNode.insertBefore(badge, aiPanelBtn);
     }
@@ -29,7 +29,7 @@ function ensureAiStatusUi() {
     if (rightAiBox && !document.getElementById('aiPanelStatusLine')) {
         const line = document.createElement('div');
         line.id = 'aiPanelStatusLine';
-        line.className = 'flex items-center justify-between text-[10px] px-2 py-1 rounded-lg bg-white/70 dark:bg-slate-900/60 border border-indigo-200/60 dark:border-indigo-800/50 text-slate-500';
+        line.className = 'flex items-center justify-between text-[10px] px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-indigo-200/70 dark:border-indigo-800/60 text-slate-500';
         line.innerHTML = '<span>接続先を確認中...</span>';
         const adviceEl = document.getElementById('aiAdviceText');
         if (adviceEl) {
@@ -53,7 +53,7 @@ async function checkAiConnectionStatus(manual = false) {
         const res = await invokeRust('check_ai_status');
         if (res?.running && res?.model_installed) {
             if (badge) {
-                badge.className = 'px-2 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1.5 transition-colors bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
+                badge.className = 'hidden sm:flex px-2 py-1 rounded-lg text-[11px] font-bold border items-center gap-1.5 transition-colors bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
                 badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>AI稼働中 (${escapeHtml(res.model_name)})</span>`;
             }
             if (panelLine) {
@@ -61,7 +61,7 @@ async function checkAiConnectionStatus(manual = false) {
             }
         } else if (res?.running && !res?.model_installed) {
             if (badge) {
-                badge.className = 'px-2 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1.5 transition-colors bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30';
+                badge.className = 'hidden sm:flex px-2 py-1 rounded-lg text-[11px] font-bold border items-center gap-1.5 transition-colors bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30';
                 badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span><span>モデル未導入</span>';
             }
             if (panelLine) {
@@ -69,7 +69,7 @@ async function checkAiConnectionStatus(manual = false) {
             }
         } else {
             if (badge) {
-                badge.className = 'px-2 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1.5 transition-colors bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30';
+                badge.className = 'hidden sm:flex px-2 py-1 rounded-lg text-[11px] font-bold border items-center gap-1.5 transition-colors bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30';
                 badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>AI未接続</span>';
             }
             if (panelLine) {
@@ -78,7 +78,7 @@ async function checkAiConnectionStatus(manual = false) {
         }
     } catch (e) {
         if (badge) {
-            badge.className = 'px-2 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1.5 transition-colors bg-slate-200/70 dark:bg-slate-800 text-slate-500 border-slate-300 dark:border-slate-700';
+            badge.className = 'hidden sm:flex px-2 py-1 rounded-lg text-[11px] font-bold border items-center gap-1.5 transition-colors bg-slate-200/70 dark:bg-slate-800 text-slate-500 border-slate-300 dark:border-slate-700';
             badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>AIオフライン</span>';
         }
     }
