@@ -863,13 +863,6 @@
 
         <!-- Quick Top Stats & Actions -->
         <div class="flex items-center space-x-2 sm:space-x-4">
-            <!-- Theme Toggle Button -->
-            <button onclick="toggleTheme()" id="theme-toggle-btn" title="ダーク / ホワイト モード切替" class="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-cyber-border bg-cyber-surface hover:bg-cyber-card text-slate-300 text-xs font-mono font-bold transition-all shadow-sm">
-                <i id="theme-icon-sun" data-lucide="sun" class="w-4 h-4 text-amber-400"></i>
-                <i id="theme-icon-moon" data-lucide="moon" class="w-4 h-4 text-indigo-500 hidden"></i>
-                <span class="hidden sm:inline" id="theme-btn-text">WHITE</span>
-            </button>
-
             <!-- Audio Sound Toggle Button -->
             <button onclick="toggleAudioSound()" id="sound-toggle-btn" class="flex items-center space-x-1 px-3 py-1.5 rounded-lg border border-cyber-cyan/40 bg-cyber-cyan/10 text-cyber-cyan text-xs font-mono font-bold hover:bg-cyber-cyan/20 transition-all">
                 <i data-lucide="volume-2" class="w-4 h-4"></i>
@@ -888,6 +881,11 @@
                 </div>
             </div>
 
+            <!-- Theme Toggle Button -->
+            <button type="button" onclick="toggleTheme()" id="theme-toggle-btn" title="ダーク / ホワイト モード切替" aria-label="ダーク / ホワイト モード切替" class="flex items-center justify-center p-2 rounded-lg border border-cyber-border bg-cyber-surface hover:bg-cyber-card text-slate-300 transition-all shadow-sm">
+                <i id="theme-icon-sun" data-lucide="sun" class="w-4 h-4 text-amber-500 hidden"></i>
+                <i id="theme-icon-moon" data-lucide="moon" class="w-4 h-4 text-indigo-400"></i>
+            </button>
         </div>
     </header>
 
@@ -3510,18 +3508,24 @@
             const htmlEl = document.documentElement;
             const sunIcon = document.getElementById('theme-icon-sun');
             const moonIcon = document.getElementById('theme-icon-moon');
-            const btnText = document.getElementById('theme-btn-text');
+            const themeBtn = document.getElementById('theme-toggle-btn');
 
             if (theme === 'dark') {
                 htmlEl.classList.add('dark');
-                if (sunIcon) sunIcon.classList.remove('hidden');
-                if (moonIcon) moonIcon.classList.add('hidden');
-                if (btnText) btnText.innerText = 'WHITE';
-            } else {
-                htmlEl.classList.remove('dark');
                 if (sunIcon) sunIcon.classList.add('hidden');
                 if (moonIcon) moonIcon.classList.remove('hidden');
-                if (btnText) btnText.innerText = 'DARK';
+                if (themeBtn) {
+                    themeBtn.title = '現在: ダークモード（クリックでライトモードへ）';
+                    themeBtn.setAttribute('aria-label', '現在: ダークモード（ライトモードへ切替）');
+                }
+            } else {
+                htmlEl.classList.remove('dark');
+                if (sunIcon) sunIcon.classList.remove('hidden');
+                if (moonIcon) moonIcon.classList.add('hidden');
+                if (themeBtn) {
+                    themeBtn.title = '現在: ライトモード（クリックでダークモードへ）';
+                    themeBtn.setAttribute('aria-label', '現在: ライトモード（ダークモードへ切替）');
+                }
             }
         }
 
