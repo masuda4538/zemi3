@@ -252,7 +252,7 @@ $("#fchips").onclick = e => {
 };
 
 // 候補と入力欄の外をクリックしたら候補を閉じる
-document.addEventListener("click", e => {
+document.addEventListener("mousedown", e => {
     if (!e.target.closest("#fsug,#ftag")) {
         $("#fsug").classList.remove("on");
     }
