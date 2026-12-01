@@ -1,6 +1,36 @@
 // ===================================================================
-// 多言語構文辞書ビュー & サイドピックアップカード
+// 多言語構文辞書ビュー & サイドピックアップカード（お気に入り永続化・Python実行専用保護）
 // ===================================================================
+
+/**
+ * 保存済みの辞書お気に入りを localStorage から復元する
+ */
+function loadDictionaryFavorites() {
+    try {
+        const raw = localStorage.getItem(DICT_FAVORITES_STORAGE_KEY);
+        if (!raw) return;
+        const favIds = JSON.parse(raw);
+        if (Array.isArray(favIds)) {
+            dictionaryData.forEach(item => {
+                item.isFavorite = favIds.includes(item.id);
+            });
+        }
+    } catch (e) {
+        console.warn('辞書お気に入り読込スキップ:', e);
+    }
+}
+
+/**
+ * 現在の辞書お気に入り一覧を localStorage へ保存する
+ */
+function saveDictionaryFavorites() {
+    try {
+        const favIds = dictionaryData.filter(d => d.isFavorite).map(d => d.id);
+        localStorage.setItem(DICT_FAVORITES_STORAGE_KEY, JSON.stringify(favIds));
+    } catch (e) {
+        console.warn('辞書お気に入り保存エラー:', e);
+    }
+}
 
 function switchCardLanguage(itemId, lang, event) {
     if (event) event.stopPropagation();
@@ -30,16 +60,24 @@ function tryDictSnippetInEditor(id, event) {
     const item = dictionaryData.find(d => d.id === id);
     if (!item) return;
 
-    const langData = item.langs[currentSelectedLang] || item.langs.python;
+    // 実行対象は Python のみ（AC-09）：他言語比較中の場合は Python 構文を挿入し比較例はコメントで添える
+    const pyData = item.langs.python;
+    const compareData = (currentSelectedLang !== 'python') ? item.langs[currentSelectedLang] : null;
     goBackFromDict();
 
     setTimeout(() => {
         const ed = document.getElementById('codeEditor');
         if (ed) {
-            ed.value += `\n# --- [${langData.name}] のサンプル ---\n${langData.snippet}\n`;
+            const compareComment = compareData
+                ? `# 参考 (${currentSelectedLang.toUpperCase()}): ${compareData.syntax.split('\n')[0]}\n`
+                : '';
+            ed.value += `\n# --- [Python: ${pyData.name}] のサンプル ---\n${compareComment}${pyData.snippet}\n`;
             ed.scrollTop = ed.scrollHeight;
             updateLineNumbers();
             scheduleSyntaxCheck();
+            if (activeMode === 'free' && typeof scheduleProjectFileSave === 'function') {
+                scheduleProjectFileSave();
+            }
         }
     }, 50);
 }
@@ -95,6 +133,7 @@ function toggleFavoriteItem(id, event) {
     const item = dictionaryData.find(d => d.id === id);
     if (item) {
         item.isFavorite = !item.isFavorite;
+        saveDictionaryFavorites();
         renderDictCards();
         renderSideDictCards();
     }

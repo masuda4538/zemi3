@@ -4,22 +4,47 @@
 
 let projectAutoSaveTimer = null;
 
+/**
+ * 自由制作プロジェクトの保存状態インジケータを更新（saved / saving / error）
+ */
+function setProjectSaveStatus(status) {
+    const badge = document.getElementById('projectSaveStatusBadge');
+    if (!badge) return;
+    if (status === 'saving') {
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60 shrink-0';
+        badge.innerText = '● 保存中...';
+    } else if (status === 'error') {
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60 shrink-0';
+        badge.innerText = '● 保存失敗';
+    } else {
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 shrink-0';
+        badge.innerText = '● 保存済み';
+    }
+}
+
 function formatNowStamp() {
     const now = new Date();
     return `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 }
 
-// 起動時にディスク上のプロジェクトを読み込む（初回はサンプルを書き出す）
+// 起動時にディスク上のプロジェクトと project.json メタデータを読み込む（初回はサンプルを書き出す）
 async function loadProjectsFromDisk() {
     try {
         const savedList = await invokeRust('list_projects');
         if (Array.isArray(savedList) && savedList.length > 0) {
             savedList.forEach(p => {
                 const existing = projectsData[p.name];
+                const formattedUpdated = p.updated_at
+                    ? formatDisplayTimestamp(p.updated_at)
+                    : (existing?.updated || '保存済み');
                 projectsData[p.name] = {
                     name: p.name,
-                    desc: existing?.desc || 'ローカルに保存されたプロジェクト',
-                    updated: existing?.updated || '保存済み',
+                    projectId: p.project_id || `proj_${p.name}`,
+                    entryFile: p.entry_file || 'main.py',
+                    desc: (p.desc && p.desc !== 'ローカルに保存されたプロジェクト')
+                        ? p.desc
+                        : (existing?.desc || p.desc || 'ローカルに保存されたプロジェクト'),
+                    updated: formattedUpdated,
                     files: Object.keys(p.files || {}).length > 0
                         ? p.files
                         : { 'main.py': `# [${p.name}/main.py]\n` }
@@ -42,6 +67,7 @@ async function loadProjectsFromDisk() {
 // 編集中のファイルを少し待ってから自動保存
 function scheduleProjectFileSave() {
     if (activeMode !== 'free' || !currentProjectKey || !currentFileKey) return;
+    setProjectSaveStatus('saving');
     clearTimeout(projectAutoSaveTimer);
     projectAutoSaveTimer = setTimeout(async () => {
         const proj = projectsData[currentProjectKey];
@@ -55,8 +81,10 @@ function scheduleProjectFileSave() {
                 fileName: currentFileKey,
                 content
             });
+            setProjectSaveStatus('saved');
         } catch (e) {
             console.warn('自動保存エラー:', e);
+            setProjectSaveStatus('error');
         }
     }, 500);
 }
@@ -119,6 +147,7 @@ function renderProjectCards() {
 }
 
 async function openProject(key) {
+    invalidateAsyncRequests();
     currentProjectKey = key;
     const proj = projectsData[key];
     if (!proj) return;
@@ -132,13 +161,17 @@ async function openProject(key) {
     resetAiHintLevel();
     aiHintFetchedForCurrentRun = false;
 
+    setProjectSaveStatus('saving');
     try {
-        await invokeRust('save_all_project_files', {
+        const dir = await invokeRust('save_all_project_files', {
             projectName: key,
             files: proj.files
         });
+        if (dir) projectDirCache[key] = dir;
+        setProjectSaveStatus('saved');
     } catch (e) {
         console.warn('プロジェクト同期エラー:', e);
+        setProjectSaveStatus('error');
     }
 
     document.getElementById('activeProjectBreadcrumb').innerText = `${proj.name} / ${firstFile}`;
@@ -176,15 +209,19 @@ function renderFileTree() {
 }
 
 async function selectFile(f) {
+    invalidateAsyncRequests();
     const proj = projectsData[currentProjectKey];
     if (proj && currentFileKey) {
         const prevContent = document.getElementById('codeEditor').value;
         proj.files[currentFileKey] = prevContent;
+        setProjectSaveStatus('saving');
         invokeRust('save_project_file', {
             projectName: currentProjectKey,
             fileName: currentFileKey,
             content: prevContent
-        }).catch(() => {});
+        })
+            .then(() => setProjectSaveStatus('saved'))
+            .catch(() => setProjectSaveStatus('error'));
     }
     currentFileKey = f;
     document.getElementById('codeEditor').value = proj.files[f] || '';
@@ -233,6 +270,7 @@ async function deleteFolder(key) {
         console.warn('フォルダ削除エラー:', e);
     }
     delete projectsData[key];
+    delete projectDirCache[key];
     renderProjectCards();
 }
 

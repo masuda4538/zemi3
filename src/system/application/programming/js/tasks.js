@@ -13,9 +13,18 @@ const TASK_CATEGORY_LABELS = {
 };
 
 function renderResumeTaskCard() {
-    const task = tasks.find(t => t.id === lastWorkedTaskId) || tasks[2];
-    document.getElementById('resumeTaskTitle').innerText = task.title;
-    document.getElementById('resumeTaskDesc').innerText = task.desc;
+    const task = tasks.find(t => t.id === lastWorkedTaskId) || tasks[0];
+    const titleEl = document.getElementById('resumeTaskTitle');
+    const descEl = document.getElementById('resumeTaskDesc');
+    const accessEl = document.getElementById('resumeLastAccess');
+    if (titleEl) titleEl.innerText = task.title;
+    if (descEl) descEl.innerText = task.desc;
+    if (accessEl) {
+        const latest = studyHistoryRecords.find(r => r.taskId === task.taskId) || studyHistoryRecords[0];
+        accessEl.innerText = latest
+            ? `最終学習: ${formatDisplayTimestamp(latest.timestamp)}`
+            : '白紙から挑戦してみよう';
+    }
 }
 
 function resumeLastTask() {
@@ -199,6 +208,9 @@ function jumpToDictFromTaskCard(dictId, event) {
 }
 
 function selectTask(taskId, isNewSelect = true) {
+    // 切替前の古い非同期AI応答・構文チェック結果を無効化
+    invalidateAsyncRequests();
+
     lastWorkedTaskId = taskId;
     try {
         localStorage.setItem('codelab_last_task', taskId.toString());
@@ -221,14 +233,15 @@ function selectTask(taskId, isNewSelect = true) {
     document.getElementById('rightTaskDesc').innerText = task.desc;
     document.getElementById('rightTaskExpectedBadge').innerText = `目標: ${formattedExpected}`;
 
-    if (!isNewSelect && userTaskCodes[taskId]) {
-        document.getElementById('codeEditor').value = userTaskCodes[taskId];
-    } else if (isNewSelect) {
-        document.getElementById('codeEditor').value = userTaskCodes[taskId] || task.code;
+    // 初回選択時は必ず白紙（''）で開始。入力途中コードがあれば空文字も含め正確に復元
+    const hasSavedCode = Object.prototype.hasOwnProperty.call(userTaskCodes, taskId);
+    const initialEditorCode = hasSavedCode ? userTaskCodes[taskId] : '';
+    if (!isNewSelect || isNewSelect) {
+        document.getElementById('codeEditor').value = initialEditorCode;
     }
 
     document.getElementById('currentEditorFileName').innerHTML = `<i data-lucide="terminal" class="w-3.5 h-3.5 text-brand-500"></i> task_${taskId}.py`;
-    document.getElementById('consoleBody').innerHTML = `<span class="text-slate-500">「うごかす！」ボタンを押すとRust側でPythonが実行されます。</span>`;
+    document.getElementById('consoleBody').innerHTML = `<span class="text-slate-500">「うごかす！」ボタンを押すと2段階自動採点（要件50点＋テスト30点＋AI妥当性20点）が実行されます。</span>`;
 
     const aiText = document.getElementById('aiAdviceText');
     if (aiText) {

@@ -3,14 +3,180 @@
 // ===================================================================
 
 const tasks = [
-    { id: 1, category: 'output', difficulty: 'easy', diffLabel: '初級', title: '課題01: helloを出力', desc: 'print関数を使って画面に文字列を出力する最初の一歩です。', time: '3分', expected: 'hello', code: `print("hello")\n`, relatedDictIds: ['print'] },
-    { id: 2, category: 'output', difficulty: 'easy', diffLabel: '初級', title: '課題02: 複数行のメッセージ', desc: '複数のprint文を使って複数行の文章を画面に表示させましょう。', time: '3分', expected: "1行目\n2行目", code: `print("1行目")\nprint("2行目")\n`, relatedDictIds: ['print'] },
-    { id: 3, category: 'calc', difficulty: 'easy', diffLabel: '初級', title: '課題03: 年齢を表示しよう', desc: '変数と数値を組み合わせて「ねんれいは 10さいです」と出力します。', time: '5分', expected: 'ねんれいは 10さいです', code: `# 年齢(10歳)を表示するプログラムを作ろう！\nage = 10 + 5\nprint("ねんれいは " + str(age) + "さいです")\n`, relatedDictIds: ['print', 'str'] },
-    { id: 4, category: 'calc', difficulty: 'medium', diffLabel: '中級', title: '課題04: 割り勘計算ツール', desc: '合計金額と人数を変数で受け取り、1人あたりの金額を計算します。', time: '8分', expected: '1人あたり: 500円', code: `total = 1500\npeople = 3\nprint("1人あたり: " + str(total // people) + "円")\n`, relatedDictIds: ['print', 'int'] },
-    { id: 5, category: 'branch', difficulty: 'medium', diffLabel: '中級', title: '課題05: 偶数・奇数の判定', desc: 'if文と余り演算子(%)を使って数字の偶数・奇数を判定します。', time: '8分', expected: '偶数です', code: `num = 10\nif num % 2 == 0:\n    print("偶数です")\nelse:\n    print("奇数です")\n`, relatedDictIds: ['print', 'if'] },
-    { id: 6, category: 'branch', difficulty: 'hard', diffLabel: '上級', title: '課題06: 成績ランク判定', desc: '得点に応じて「A」「B」「C」に3分岐させるプログラムです。', time: '12分', expected: '評価: A', code: `score = 85\nif score >= 80:\n    print("評価: A")\nelif score >= 60:\n    print("評価: B")\nelse:\n    print("評価: C")\n`, relatedDictIds: ['print', 'if'] },
-    { id: 7, category: 'loop', difficulty: 'medium', diffLabel: '中級', title: '課題07: 1〜5のループ出力', desc: 'for文とrange関数を使って1から5までの数値を順に出力します。', time: '10分', expected: '1\n2\n3\n4\n5', code: `for i in range(1, 6):\n    print(i)\n`, relatedDictIds: ['print', 'for'] },
-    { id: 8, category: 'loop', difficulty: 'hard', diffLabel: '上級', title: '課題08: リストの合計値計算', desc: 'リスト内の数値をループで足し合わせ、合計値を算出します。', time: '15分', expected: '合計: 60', code: `numbers = [10, 20, 30]\ntotal = 0\nfor n in numbers:\n    total += n\nprint("合計: " + str(total))\n`, relatedDictIds: ['print', 'for'] }
+    {
+        id: 1,
+        taskId: 'task_python_001',
+        category: 'output',
+        difficulty: 'easy',
+        diffLabel: '初級',
+        title: '課題01: helloを出力',
+        desc: 'print関数を使って画面に文字列を出力する最初の一歩です。',
+        time: '3分',
+        expected: 'hello',
+        code: `print("hello")\n`,
+        relatedDictIds: ['print'],
+        requirements: [
+            { reqId: 'req_1', description: 'print() 関数で出力していること', points: 25, checkType: 'contains_call', tokens: ['print'] },
+            { reqId: 'req_2', description: '文字列 hello を出力する記述があること', points: 25, checkType: 'contains_any', tokens: ['hello'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: 'hello', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 2,
+        taskId: 'task_python_002',
+        category: 'output',
+        difficulty: 'easy',
+        diffLabel: '初級',
+        title: '課題02: 複数行のメッセージ',
+        desc: '複数のprint文を使って複数行の文章を画面に表示させましょう。',
+        time: '3分',
+        expected: '1行目\n2行目',
+        code: `print("1行目")\nprint("2行目")\n`,
+        relatedDictIds: ['print'],
+        requirements: [
+            { reqId: 'req_1', description: 'print() 関数を2回以上呼び出していること', points: 30, checkType: 'min_call_count', tokens: ['print', '2'] },
+            { reqId: 'req_2', description: '「1行目」と「2行目」の文言を含んでいること', points: 20, checkType: 'contains_all', tokens: ['1行目', '2行目'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: '1行目\n2行目', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 3,
+        taskId: 'task_python_003',
+        category: 'calc',
+        difficulty: 'easy',
+        diffLabel: '初級',
+        title: '課題03: 年齢を表示しよう',
+        desc: '変数 age に 10 を代入し、「ねんれいは 10さいです」と出力します。',
+        time: '5分',
+        expected: 'ねんれいは 10さいです',
+        code: `# 年齢(10歳)を表示するプログラムを作ろう！\nage = 10\nprint("ねんれいは " + str(age) + "さいです")\n`,
+        relatedDictIds: ['print', 'str'],
+        requirements: [
+            { reqId: 'req_1', description: '変数 age を定義・使用していること', points: 20, checkType: 'contains_identifier', tokens: ['age'] },
+            { reqId: 'req_2', description: 'print() 関数で出力していること', points: 15, checkType: 'contains_call', tokens: ['print'] },
+            { reqId: 'req_3', description: 'str() または f文字列 で数値を文字とつないでいること', points: 15, checkType: 'contains_any', tokens: ['str(', 'f"', "f'"] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: 'ねんれいは 10さいです', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 4,
+        taskId: 'task_python_004',
+        category: 'calc',
+        difficulty: 'medium',
+        diffLabel: '中級',
+        title: '課題04: 割り勘計算ツール',
+        desc: '変数 total(1500) と people(3) を使い、1人あたりの金額「1人あたり: 500円」を計算して出力します。',
+        time: '8分',
+        expected: '1人あたり: 500円',
+        code: `total = 1500\npeople = 3\nprint("1人あたり: " + str(total // people) + "円")\n`,
+        relatedDictIds: ['print', 'int'],
+        requirements: [
+            { reqId: 'req_1', description: '変数 total と people を使っていること', points: 20, checkType: 'contains_identifier', tokens: ['total', 'people'] },
+            { reqId: 'req_2', description: '割り算（// または /）で計算していること', points: 15, checkType: 'contains_any', tokens: ['//', '/'] },
+            { reqId: 'req_3', description: 'print() 関数で出力していること', points: 15, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: '1人あたり: 500円', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 5,
+        taskId: 'task_python_005',
+        category: 'branch',
+        difficulty: 'medium',
+        diffLabel: '中級',
+        title: '課題05: 偶数・奇数の判定',
+        desc: '変数 num(10) について if文と余り演算子(%) を使い、「偶数です」または「奇数です」と判定して出力します。',
+        time: '8分',
+        expected: '偶数です',
+        code: `num = 10\nif num % 2 == 0:\n    print("偶数です")\nelse:\n    print("奇数です")\n`,
+        relatedDictIds: ['print', 'if'],
+        requirements: [
+            { reqId: 'req_1', description: 'if と else で条件分岐していること', points: 20, checkType: 'contains_keyword', tokens: ['if', 'else'] },
+            { reqId: 'req_2', description: '余り演算子（%）を使っていること', points: 15, checkType: 'contains_any', tokens: ['%'] },
+            { reqId: 'req_3', description: 'print() 関数で結果を表示していること', points: 15, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: '偶数です', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 6,
+        taskId: 'task_python_006',
+        category: 'branch',
+        difficulty: 'hard',
+        diffLabel: '上級',
+        title: '課題06: 成績ランク判定',
+        desc: '変数 score(85) の得点に応じて if / elif / else で「評価: A」「評価: B」「評価: C」に3分岐させます。',
+        time: '12分',
+        expected: '評価: A',
+        code: `score = 85\nif score >= 80:\n    print("評価: A")\nelif score >= 60:\n    print("評価: B")\nelse:\n    print("評価: C")\n`,
+        relatedDictIds: ['print', 'if'],
+        requirements: [
+            { reqId: 'req_1', description: '変数 score を定義・使用していること', points: 15, checkType: 'contains_identifier', tokens: ['score'] },
+            { reqId: 'req_2', description: 'if / elif / else の3分岐を使っていること', points: 20, checkType: 'contains_keyword', tokens: ['if', 'elif', 'else'] },
+            { reqId: 'req_3', description: 'print() 関数で評価を出力していること', points: 15, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: '評価: A', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 7,
+        taskId: 'task_python_007',
+        category: 'loop',
+        difficulty: 'medium',
+        diffLabel: '中級',
+        title: '課題07: 1〜5のループ出力',
+        desc: 'for文とrange関数を使って1から5までの数値を順に出力します。',
+        time: '10分',
+        expected: '1\n2\n3\n4\n5',
+        code: `for i in range(1, 6):\n    print(i)\n`,
+        relatedDictIds: ['print', 'for'],
+        requirements: [
+            { reqId: 'req_1', description: 'for ... in の繰り返し構文を使っていること', points: 20, checkType: 'contains_keyword', tokens: ['for', 'in'] },
+            { reqId: 'req_2', description: 'range() 関数を使っていること', points: 15, checkType: 'contains_call', tokens: ['range'] },
+            { reqId: 'req_3', description: 'print() 関数で数値を出力していること', points: 15, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: '1\n2\n3\n4\n5', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 8,
+        taskId: 'task_python_008',
+        category: 'loop',
+        difficulty: 'hard',
+        diffLabel: '上級',
+        title: '課題08: リストの合計値計算',
+        desc: 'リスト numbers([10, 20, 30]) 内の数値をループで変数 total に足し合わせ、「合計: 60」を出力します。',
+        time: '15分',
+        expected: '合計: 60',
+        code: `numbers = [10, 20, 30]\ntotal = 0\nfor n in numbers:\n    total += n\nprint("合計: " + str(total))\n`,
+        relatedDictIds: ['print', 'for'],
+        requirements: [
+            { reqId: 'req_1', description: '変数 numbers と total を使っていること', points: 15, checkType: 'contains_identifier', tokens: ['numbers', 'total'] },
+            { reqId: 'req_2', description: 'for ... in のループで繰り返し計算していること', points: 20, checkType: 'contains_keyword', tokens: ['for', 'in'] },
+            { reqId: 'req_3', description: 'print() 関数で合計値を出力していること', points: 15, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: '合計: 60', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    }
 ];
 
 const dictionaryData = [

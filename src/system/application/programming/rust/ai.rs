@@ -1,4 +1,4 @@
-﻿use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::time::Duration;
 
@@ -220,6 +220,7 @@ pub async fn ask_ai_hint(
     };
 
     let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_millis(800))
         .timeout(Duration::from_secs(20))
         .build()
         .map_err(|e| e.to_string())?;
@@ -227,7 +228,12 @@ pub async fn ask_ai_hint(
     let body = json!({
         "model": MODEL_NAME,
         "prompt": prompt,
-        "stream": false
+        "stream": false,
+        "keep_alive": "10m",
+        "options": {
+            "num_predict": 260,
+            "temperature": 0.3
+        }
     });
 
     let url = format!("{}/api/generate", OLLAMA_BASE_URL);
@@ -435,6 +441,135 @@ fn generate_error_fallback(err: &str, code: &str, level: u8) -> String {
             _ => format!("🛠️ **【直し方】** {} のコードを1つずつ見直して、`{}` の原因になっている部分を書き換えて再実行してみよう。", line_label, summary_line),
         }
     }
+}
+
+/// 第2段階（AIコード妥当性評価：20点満点）の評価結果
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiValidityEvaluation {
+    pub score: u32,
+    pub reason: String,
+    pub is_hardcoded: bool,
+    pub source: String,
+}
+
+#[derive(Deserialize)]
+struct AiValidityJsonResp {
+    score: Option<i64>,
+    is_hardcoded: Option<bool>,
+    reason: Option<String>,
+}
+
+/// 第2段階採点：ローカル Ollama を使ってコード妥当性（0〜20点）とハードコーディング有無を評価する
+pub async fn evaluate_code_validity_with_ai(
+    code: &str,
+    task_title: &str,
+    task_description: &str,
+    expected_summary: &str,
+    is_kid_mode: bool,
+) -> Result<AiValidityEvaluation, String> {
+    let numbered_code = add_line_numbers(code);
+    let tone = if is_kid_mode {
+        "小学生〜中学生にもわかるやさしい日本語（1〜2文）"
+    } else {
+        "プログラミング初学者向けに丁寧な日本語（1〜2文）"
+    };
+
+    let prompt = format!(
+        "あなたはPythonプログラミング課題の採点アシスタントです。\n\
+        受講者のコードの「妥当性（20点満点）」を評価し、必ず以下のJSON形式のみで返答してください（Markdownや余計な説明は不要）。\n\
+        {{\n\
+          \"score\": 0から20の整数,\n\
+          \"is_hardcoded\": true または false,\n\
+          \"reason\": \"{}で評価理由を簡潔に記述\"\n\
+        }}\n\n\
+        【評価基準】\n\
+        - 読みやすさ・適切な変数や構文の使い方・ロジックの妥当性を20点満点で採点する。\n\
+        - 計算や条件分岐・ループを使わず、期待出力の文字列だけをそのまま丸暗記して print している明らかなハードコーディングの場合は is_hardcoded を true にし、score は 5 点以下にする。\n\
+        - 単純な出力課題（printするだけの課題）はハードコーディング扱いにしない。\n\n\
+        【課題】{}\n{}\n【期待される出力例】{}\n\n\
+        【受講者のコード（行番号付き）】\n{}",
+        tone, task_title, task_description, expected_summary, numbered_code
+    );
+
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_millis(800))
+        .timeout(Duration::from_secs(25))
+        .build()
+        .map_err(|e| format!("AIクライアント初期化失敗: {}", e))?;
+
+    let body = json!({
+        "model": MODEL_NAME,
+        "prompt": prompt,
+        "stream": false,
+        "format": "json",
+        "keep_alive": "10m",
+        "options": {
+            "num_predict": 120,
+            "temperature": 0.2
+        }
+    });
+
+    let url = format!("{}/api/generate", OLLAMA_BASE_URL);
+    let resp = client
+        .post(&url)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|_| "ローカルAI（Ollama）に接続できませんでした。".to_string())?;
+
+    if !resp.status().is_success() {
+        return Err(format!("ローカルAIがエラー応答を返しました (HTTP {})。", resp.status()));
+    }
+
+    let data = resp
+        .json::<OllamaResp>()
+        .await
+        .map_err(|_| "ローカルAIの応答形式を読み取れませんでした。".to_string())?;
+
+    let raw_text = data
+        .response
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+
+    if raw_text.is_empty() {
+        return Err("ローカルAIからの評価応答が空でした。".to_string());
+    }
+
+    // JSON本体を抽出（万一コードフェンスが混ざった場合にも対応）
+    let json_slice = if let (Some(start), Some(end)) = (raw_text.find('{'), raw_text.rfind('}')) {
+        &raw_text[start..=end]
+    } else {
+        raw_text.as_str()
+    };
+
+    let parsed: AiValidityJsonResp = serde_json::from_str(json_slice)
+        .map_err(|_| "ローカルAIの評価JSONを解析できませんでした。".to_string())?;
+
+    let is_hardcoded = parsed.is_hardcoded.unwrap_or(false);
+    let mut score = parsed.score.unwrap_or(0).clamp(0, 20) as u32;
+    if is_hardcoded && score > 5 {
+        score = 5;
+    }
+
+    let reason = parsed
+        .reason
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| {
+            if is_hardcoded {
+                "計算や条件の仕組みを使わず結果だけをそのまま書いているようです。変数や構文を使って組み立ててみよう。".to_string()
+            } else {
+                "コードの構造とロジックを確認しました。".to_string()
+            }
+        });
+
+    Ok(AiValidityEvaluation {
+        score,
+        reason,
+        is_hardcoded,
+        source: "ollama".to_string(),
+    })
 }
 
 fn generate_logic_fallback(task: &str, code: &str, level: u8) -> String {

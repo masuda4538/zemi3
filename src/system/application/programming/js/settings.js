@@ -198,13 +198,14 @@ function changeGlobalLanguage(lang) {
         }
     });
 
+    // 実行対象は Python のみ（他言語は構文比較表示専用・AC-09準拠）
     const engineNames = {
-        'python': 'Python Engine (Rust)',
-        'javascript': 'Node.js / V8 Engine',
-        'c': 'GCC / Clang Engine'
+        'python': 'Python 実行エンジン',
+        'javascript': 'Python 実行エンジン（辞書比較: JS）',
+        'c': 'Python 実行エンジン（辞書比較: C言語）'
     };
     const engineLabel = document.getElementById('engineVersionLabel');
-    if (engineLabel) engineLabel.innerText = engineNames[lang];
+    if (engineLabel) engineLabel.innerText = engineNames[lang] || engineNames.python;
 
     renderDictCards();
     renderSideDictCards();

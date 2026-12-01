@@ -176,6 +176,7 @@ function switchView(view, pushHistory = true) {
         taskCategoryNav.classList.add('hidden');
         dictCategoryNav.classList.add('hidden');
         fileTree.classList.add('hidden');
+        if (typeof renderStudyHistory === 'function') renderStudyHistory();
     } else if (view === 'settings') {
         document.getElementById('view-settings-container').classList.remove('hidden');
         headerControls.classList.add('hidden');
@@ -301,10 +302,16 @@ function setupEditorEvents() {
 
 window.onload = () => {
     loadSavedPreferences();
+    if (typeof loadStudyHistory === 'function') loadStudyHistory();
+    if (typeof loadDictionaryFavorites === 'function') loadDictionaryFavorites();
     setupEditorEvents();
     ensureAiStatusUi();
     ensureAiHintControls();
     if (window.lucide) lucide.createIcons();
+
+    // 共通基盤アチーブ（初回起動・累計起動回数）
+    unlockAppAchievement('first-open');
+    addAppAchievementProgress('open-10', 1);
 
     if (typeof loadProjectsFromDisk === 'function') {
         loadProjectsFromDisk().then(() => {

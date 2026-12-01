@@ -256,6 +256,7 @@ async function nextConsoleAiHintStep() {
 }
 
 async function fetchAiHintIntoPanel(userCode, taskPrompt, level = 1) {
+    const reqToken = ++aiRequestToken;
     ensureAiStatusUi();
     ensureAiHintControls();
     updateAiHintUiLevel(level);
@@ -279,6 +280,9 @@ async function fetchAiHintIntoPanel(userCode, taskPrompt, level = 1) {
         const payload = buildAiRequestPayload(userCode, taskPrompt, level);
         const res = await invokeRust('ask_ai_hint', payload);
 
+        // 問題・ファイル切替や再実行が起きていれば古い応答を破棄
+        if (reqToken !== aiRequestToken) return;
+
         if (res?.hint || typeof res === 'string') {
             aiText.innerHTML = renderAiResultHtml(res, currentError);
             aiHintFetchedForCurrentRun = true;
@@ -286,9 +290,11 @@ async function fetchAiHintIntoPanel(userCode, taskPrompt, level = 1) {
             return;
         }
     } catch (e) {
+        if (reqToken !== aiRequestToken) return;
         console.warn('AI Hint Error:', e);
     }
 
+    if (reqToken !== aiRequestToken) return;
     aiText.innerHTML = 'エラーメッセージや計算式、文字列のつなぎ方を見直してみよう！';
 }
 

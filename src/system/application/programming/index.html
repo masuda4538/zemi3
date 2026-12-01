@@ -73,6 +73,10 @@
                             <i data-lucide="play" class="w-3.5 h-3.5 fill-white"></i>
                             <span>うごかす！</span>
                         </button>
+                        <button id="btnStopRun" onclick="stopCodeExecution()" class="hidden focus-ring px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-all active:scale-95 shadow-xs flex items-center gap-1.5" title="実行中のプログラムを強制停止">
+                            <i data-lucide="square" class="w-3.5 h-3.5 fill-white"></i>
+                            <span>とめる</span>
+                        </button>
                     </div>
                 </div>
 
@@ -411,12 +415,13 @@
                     </div>
 
                     <!-- 自由制作エディタ用 ナビゲーションバナー -->
-                    <div id="projectNavBanner" class="hidden bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-xl px-3.5 py-2 flex items-center justify-between shadow-xs shrink-0">
-                        <div class="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-                            <i data-lucide="folder-open" class="w-4 h-4 text-brand-500"></i>
-                            <span id="activeProjectBreadcrumb">my_project /</span>
+                    <div id="projectNavBanner" class="hidden bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800/80 rounded-xl px-3.5 py-2 flex items-center justify-between gap-2 shadow-xs shrink-0">
+                        <div class="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 min-w-0">
+                            <i data-lucide="folder-open" class="w-4 h-4 text-brand-500 shrink-0"></i>
+                            <span id="activeProjectBreadcrumb" class="truncate">my_project /</span>
+                            <span id="projectSaveStatusBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 shrink-0">● 保存済み</span>
                         </div>
-                        <button onclick="switchView('projects')" class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors">
+                        <button onclick="switchView('projects')" class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors shrink-0">
                             <i data-lucide="arrow-left" class="w-3 h-3"></i>
                             <span>プロジェクト一覧へ</span>
                         </button>
@@ -472,36 +477,34 @@
 
                 <!-- VIEW 5: 学習履歴画面 -->
                 <div id="view-history-container" class="hidden flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 px-4 sm:px-5 space-y-4">
-                    <div class="w-full flex items-center justify-between pb-2 border-b border-slate-200/80 dark:border-slate-800/80">
+                    <div class="w-full flex items-center justify-between pb-2 border-b border-slate-200/80 dark:border-slate-800/80 gap-2">
                         <div class="text-base sm:text-lg font-bold flex items-center space-x-2 text-slate-900 dark:text-white">
                             <i data-lucide="history" class="w-5 h-5 text-amber-500"></i>
                             <span>学習カルテ・履歴</span>
                         </div>
-                        <span id="historyCountBadge" class="text-xs font-semibold px-2.5 py-1 bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 rounded-md shrink-0">履歴一覧</span>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span id="historyCountBadge" class="text-xs font-semibold px-2.5 py-1 bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 rounded-md">0 件</span>
+                            <button onclick="clearStudyHistory()" class="focus-ring px-2.5 py-1 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors">
+                                <i data-lucide="trash-2" class="w-3 h-3"></i>
+                                <span>履歴をクリア</span>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 shadow-xs overflow-x-auto">
                         <table class="w-full text-left text-xs">
                             <thead>
                                 <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase tracking-wider text-[11px]">
-                                    <th class="pb-2.5">日時</th>
-                                    <th class="pb-2.5">課題名</th>
-                                    <th class="pb-2.5">結果</th>
-                                    <th class="pb-2.5">エラー傾向 / AIメモ</th>
+                                    <th class="pb-2.5 pr-3">日時</th>
+                                    <th class="pb-2.5 pr-3">課題 / プロジェクト</th>
+                                    <th class="pb-2.5 pr-3">結果・得点</th>
+                                    <th class="pb-2.5 pr-3">同期</th>
+                                    <th class="pb-2.5">エラー傾向 / 採点メモ</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+                            <tbody id="historyTableBody" class="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
                                 <tr>
-                                    <td class="py-3 font-mono">2026/11/16 10:10</td>
-                                    <td class="font-bold">課題03: 年齢を表示しよう</td>
-                                    <td><span class="px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[10px] font-bold">論理エラー</span></td>
-                                    <td>10+5の計算で期待値(10)と乖離</td>
-                                </tr>
-                                <tr>
-                                    <td class="py-3 font-mono">2026/11/16 09:45</td>
-                                    <td class="font-bold">課題01: helloを出力</td>
-                                    <td><span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">合格</span></td>
-                                    <td>print文を正常に利用</td>
+                                    <td colspan="5" class="py-8 text-center text-slate-400">まだ学習履歴がありません。課題や自由制作を実行するとここに自動記録されます。</td>
                                 </tr>
                             </tbody>
                         </table>
