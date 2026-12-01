@@ -76,6 +76,17 @@ function toggleDictFavoritesOnly() {
 }
 
 function handleDictSearch() {
+    const query = (document.getElementById('dictSearchInput')?.value || '').trim();
+    const clearBtn = document.getElementById('clearDictSearchBtn');
+    if (clearBtn) clearBtn.classList.toggle('hidden', !query);
+    renderDictCards();
+}
+
+function clearDictSearch() {
+    const input = document.getElementById('dictSearchInput');
+    if (input) input.value = '';
+    const clearBtn = document.getElementById('clearDictSearchBtn');
+    if (clearBtn) clearBtn.classList.add('hidden');
     renderDictCards();
 }
 
@@ -118,8 +129,12 @@ function renderDictCards() {
         return matchCat && matchFav && matchQuery;
     });
 
+    const countBadge = document.getElementById('dictMatchCountBadge');
+    if (countBadge) countBadge.innerText = `${filtered.length} 件`;
+
     if (filtered.length === 0) {
         notice.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
         return;
     }
     notice.classList.add('hidden');
@@ -150,7 +165,7 @@ function renderDictCards() {
 
         const card = document.createElement('div');
         card.id = `dictCard-${item.id}`;
-        card.className = 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between space-y-3';
+        card.className = 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col justify-between space-y-3';
         card.innerHTML = `
             <div class="space-y-2">
                 <div class="flex items-center justify-between">

@@ -181,6 +181,11 @@ function setThemeMode(mode, save = true) {
     }
 }
 
+function toggleDarkMode() {
+    const isDark = document.documentElement.classList.contains('dark');
+    setThemeMode(isDark ? 'light' : 'dark', true);
+}
+
 function changeGlobalLanguage(lang) {
     currentSelectedLang = lang;
 
@@ -188,7 +193,7 @@ function changeGlobalLanguage(lang) {
         const btn = document.getElementById(`langBtn-${l}`);
         if (btn) {
             btn.className = (l === lang)
-                ? 'px-2 py-1 rounded text-[11px] font-bold bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-300 shadow-xs transition-all'
+                ? 'px-2 py-1 rounded text-[11px] font-bold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs transition-all'
                 : 'px-2 py-1 rounded text-[11px] font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all';
         }
     });
@@ -207,8 +212,19 @@ function changeGlobalLanguage(lang) {
 
 function toggleSidebar() {
     const sidebar = document.getElementById('desktopSidebar');
-    sidebar.classList.toggle('md:-ml-60');
-    sidebar.classList.toggle('-translate-x-full');
+    const backdrop = document.getElementById('sidebarBackdrop');
+    if (!sidebar) return;
+
+    if (window.innerWidth < 768) {
+        const isClosed = sidebar.classList.contains('-translate-x-full');
+        sidebar.classList.toggle('-translate-x-full', !isClosed);
+        if (backdrop) {
+            backdrop.classList.toggle('opacity-0', !isClosed);
+            backdrop.classList.toggle('pointer-events-none', !isClosed);
+        }
+    } else {
+        sidebar.classList.toggle('md:-ml-60');
+    }
 }
 
 function toggleDetailPanel() {

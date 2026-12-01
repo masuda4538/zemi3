@@ -66,11 +66,15 @@ function renderProjectCards() {
     if (!grid) return;
     grid.innerHTML = '';
 
+    const keys = Object.keys(projectsData);
+    const countBadge = document.getElementById('projectCountBadge');
+    if (countBadge) countBadge.innerText = `${keys.length} 件`;
+
     const newCard = document.createElement('div');
     newCard.onclick = promptNewFolder;
-    newCard.className = 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 cursor-pointer flex flex-col items-center justify-center h-44 text-center';
+    newCard.className = 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 cursor-pointer flex flex-col items-center justify-center min-h-[11.5rem] text-center shadow-xs group';
     newCard.innerHTML = `
-        <div class="w-10 h-10 rounded-full bg-brand-50 dark:bg-brand-950 flex items-center justify-center text-brand-600 mb-2">
+        <div class="w-10 h-10 rounded-full bg-brand-50 dark:bg-brand-950/70 group-hover:bg-brand-100 dark:group-hover:bg-brand-900/60 flex items-center justify-center text-brand-600 dark:text-brand-400 mb-2 transition-colors">
             <i data-lucide="plus" class="w-5 h-5"></i>
         </div>
         <h3 class="font-bold text-xs text-slate-800 dark:text-slate-200">新規プロジェクト</h3>
@@ -78,30 +82,33 @@ function renderProjectCards() {
     `;
     grid.appendChild(newCard);
 
-    Object.keys(projectsData).forEach(key => {
+    keys.forEach(key => {
         const proj = projectsData[key];
         const card = document.createElement('div');
-        card.className = 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 cursor-pointer flex flex-col justify-between h-44 shadow-xs relative group';
+        card.className = 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800/80 cursor-pointer flex flex-col justify-between min-h-[11.5rem] shadow-xs relative group';
         card.innerHTML = `
             <div>
                 <div class="flex items-center justify-between mb-2">
-                    <span class="text-xs font-bold text-brand-600 dark:text-brand-400 flex items-center gap-1">
+                    <span class="text-xs font-bold text-brand-600 dark:text-brand-400 flex items-center gap-1.5">
                         <i data-lucide="folder" class="w-4 h-4 fill-brand-500/20"></i> ${escapeHtml(proj.name)}
                     </span>
-                    <button onclick="event.stopPropagation(); deleteFolder('${escapeHtml(key)}')" class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-500 transition-opacity" title="フォルダを削除">
+                    <button onclick="event.stopPropagation(); deleteFolder('${escapeHtml(key)}')" class="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-400 hover:text-rose-500 transition-all" title="フォルダを削除">
                         <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                     </button>
                 </div>
-                <p class="text-xs text-slate-500 line-clamp-2">${escapeHtml(proj.desc)}</p>
+                <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-[1.45] line-clamp-2">${escapeHtml(proj.desc)}</p>
             </div>
             <div>
                 <div class="text-[10px] text-slate-400 font-mono mb-2 flex items-center justify-between">
                     <span>ファイル: ${Object.keys(proj.files).length}件</span>
                     <span>${escapeHtml(proj.updated)}</span>
                 </div>
-                <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center text-xs text-brand-600 font-bold">
-                    <span>このフォルダを開く</span>
-                    <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex justify-between items-center text-xs">
+                    <span class="text-[10px] text-slate-400 font-mono">Python</span>
+                    <span class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 group-hover:bg-brand-500 group-hover:text-white dark:group-hover:bg-brand-600 text-slate-700 dark:text-slate-200 rounded text-[11px] font-bold transition-all flex items-center space-x-0.5">
+                        <span>開く</span>
+                        <i data-lucide="chevron-right" class="w-3 h-3"></i>
+                    </span>
                 </div>
             </div>
         `;
