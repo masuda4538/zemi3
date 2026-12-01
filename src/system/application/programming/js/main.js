@@ -15,6 +15,7 @@ function getCurrentVisibleView() {
 }
 
 function switchView(view, pushHistory = true) {
+    if (typeof hideAutocomplete === 'function') hideAutocomplete();
     const currentVisible = getCurrentVisibleView();
 
     if (currentVisible === 'editor-task' && lastWorkedTaskId) {
@@ -164,6 +165,7 @@ function switchView(view, pushHistory = true) {
         badge.innerText = `📁 自由制作：${currentProjectKey}`;
         badge.className = 'hidden lg:inline-flex items-center px-2.5 py-1 text-[11px] font-bold rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60';
         renderFileTree();
+        if (typeof renderFreeScenarioUi === 'function') renderFreeScenarioUi();
     } else if (view === 'history') {
         document.getElementById('view-history-container').classList.remove('hidden');
         headerControls.classList.add('hidden');
@@ -227,6 +229,23 @@ window.addEventListener('keydown', (e) => {
     const isTyping = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
 
     if (e.key === 'Escape') {
+        if (typeof isAutocompleteOpen === 'function' && isAutocompleteOpen()) {
+            e.preventDefault();
+            hideAutocomplete();
+            return;
+        }
+        const promptModal = document.getElementById('promptReaderModal');
+        if (promptModal && !promptModal.classList.contains('hidden')) {
+            e.preventDefault();
+            closePromptReaderModal();
+            return;
+        }
+        const newProjModal = document.getElementById('newProjectModal');
+        if (newProjModal && !newProjModal.classList.contains('hidden')) {
+            e.preventDefault();
+            closeNewProjectModal();
+            return;
+        }
         const current = getCurrentVisibleView();
         if (current === 'dict-view') {
             e.preventDefault();
@@ -275,13 +294,29 @@ function setupEditorEvents() {
         }
         updateLineNumbers();
         scheduleSyntaxCheck();
+        if (typeof updateAutocompleteForEditor === 'function') {
+            updateAutocompleteForEditor(editor, false);
+        }
     });
 
     editor.addEventListener('scroll', () => {
         lineNumbers.scrollTop = editor.scrollTop;
+        if (typeof hideAutocomplete === 'function') hideAutocomplete();
+    });
+
+    editor.addEventListener('blur', () => {
+        if (typeof hideAutocomplete === 'function') hideAutocomplete();
+    });
+
+    editor.addEventListener('click', () => {
+        if (typeof hideAutocomplete === 'function') hideAutocomplete();
     });
 
     editor.addEventListener('keydown', (e) => {
+        // 補完ポップアップのキー操作（↑↓ / Tab / Enter / Esc / Ctrl+Space）を優先処理
+        if (typeof handleAutocompleteKeydown === 'function' && handleAutocompleteKeydown(e, editor)) {
+            return;
+        }
         if (e.key === 'Tab') {
             e.preventDefault();
             const start = editor.selectionStart;
@@ -295,6 +330,7 @@ function setupEditorEvents() {
         }
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
             e.preventDefault();
+            if (typeof hideAutocomplete === 'function') hideAutocomplete();
             runCode();
         }
     });
@@ -302,6 +338,7 @@ function setupEditorEvents() {
 
 window.onload = () => {
     loadSavedPreferences();
+    if (typeof loadCustomTasksFromStorage === 'function') loadCustomTasksFromStorage();
     if (typeof loadStudyHistory === 'function') loadStudyHistory();
     if (typeof loadDictionaryFavorites === 'function') loadDictionaryFavorites();
     setupEditorEvents();
@@ -329,6 +366,15 @@ window.onload = () => {
     // Ollama 稼働チェック（起動時 + 15秒ごと）
     checkAiConnectionStatus(false);
     setInterval(() => checkAiConnectionStatus(false), 15000);
+
+    // オンライン回復時に保留中の学習記録キューを自動再送（AC-07）
+    window.addEventListener('online', () => {
+        if (typeof syncPendingStudyLogs === 'function') syncPendingStudyLogs(false);
+        checkAiConnectionStatus(false);
+    });
+    if (typeof syncPendingStudyLogs === 'function') {
+        setTimeout(() => syncPendingStudyLogs(false), 1500);
+    }
 
     try {
         const tourDone = localStorage.getItem('codelab_tour_done');

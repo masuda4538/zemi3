@@ -122,6 +122,9 @@
                         <button onclick="changeGlobalLanguage('python')" id="langBtn-python" class="px-2 py-1 rounded text-[11px] font-bold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs transition-all">
                             Python
                         </button>
+                        <button onclick="changeGlobalLanguage('java')" id="langBtn-java" class="px-2 py-1 rounded text-[11px] font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">
+                            Java
+                        </button>
                         <button onclick="changeGlobalLanguage('javascript')" id="langBtn-javascript" class="px-2 py-1 rounded text-[11px] font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">
                             JS
                         </button>
@@ -251,6 +254,7 @@
                         </div>
                         <div class="space-y-1 text-slate-500 dark:text-slate-400 text-[10px]">
                             <div class="flex justify-between items-center"><span>アプリ内検索</span> <kbd class="bg-white dark:bg-slate-800">/ または Ctrl+K</kbd></div>
+                            <div class="flex justify-between items-center"><span>コード補完</span> <kbd class="bg-white dark:bg-slate-800">Ctrl+Space / Tab</kbd></div>
                             <div class="flex justify-between items-center"><span>コード実行</span> <kbd class="bg-white dark:bg-slate-800">Ctrl+Enter</kbd></div>
                             <div class="flex justify-between items-center"><span>サイドバー</span> <kbd class="bg-white dark:bg-slate-800">Ctrl+B</kbd></div>
                             <div class="flex justify-between items-center"><span>パネルを閉じる</span> <kbd class="bg-white dark:bg-slate-800">Esc</kbd></div>
@@ -266,12 +270,54 @@
                 <div id="view-tasks-container" class="flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 px-4 sm:px-5 space-y-5">
 
                     <!-- Active Title Header (aligned with research) -->
-                    <div class="w-full flex items-center justify-between pb-2 border-b border-slate-200/80 dark:border-slate-800/80">
+                    <div class="w-full flex items-center justify-between pb-2 border-b border-slate-200/80 dark:border-slate-800/80 gap-2">
                         <div id="categoryTitle" class="text-base sm:text-lg font-bold flex items-center space-x-2 text-slate-900 dark:text-white">
                             <span>すべての課題</span>
                         </div>
-                        <div id="matchCountBadge" class="text-xs font-semibold px-2.5 py-1 bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 rounded-md shrink-0">
-                            8 件
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button onclick="toggleCustomTaskCreator()" class="focus-ring px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-xs flex items-center gap-1 transition-all active:scale-95">
+                                <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+                                <span>自作課題をつくる</span>
+                            </button>
+                            <div id="matchCountBadge" class="text-xs font-semibold px-2.5 py-1 bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 rounded-md shrink-0">
+                                8 件
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 自作シナリオ（カスタム課題）インライン作成パネル（7.3 ③ 共通データ構造準拠） -->
+                    <div id="customTaskCreatorPanel" class="hidden bg-white dark:bg-slate-900 rounded-2xl border-2 border-indigo-400/70 dark:border-indigo-700/70 p-4 space-y-3 shadow-sm">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-xs font-extrabold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                                <span>自作課題（カスタムシナリオ）を作成</span>
+                            </h3>
+                            <button onclick="toggleCustomTaskCreator(false)" class="text-xs font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">閉じる ✕</button>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <input id="customTaskTitleInput" type="text" placeholder="タイトル（例: オリジナルあいさつ）" class="sm:col-span-2 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-medium outline-none focus:ring-2 focus:ring-indigo-500/40">
+                            <select id="customTaskDiffInput" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold outline-none">
+                                <option value="easy">初級 (★☆☆)</option>
+                                <option value="medium">中級 (★★☆)</option>
+                                <option value="hard">上級 (★★★)</option>
+                            </select>
+                        </div>
+                        <textarea id="customTaskDescInput" rows="2" placeholder="問題文・お題の説明（例: 変数 name を使って「こんにちは〇〇さん」と出力しよう）" class="w-full px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs outline-none focus:ring-2 focus:ring-indigo-500/40"></textarea>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <input id="customTaskExpectedInput" type="text" placeholder="期待される出力（改行は \n で指定）" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-mono outline-none focus:ring-2 focus:ring-indigo-500/40">
+                            <input id="customTaskTokensInput" type="text" placeholder="必須キーワード（カンマ区切り 例: print,name）" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-mono outline-none focus:ring-2 focus:ring-indigo-500/40">
+                            <select id="customTaskCatInput" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold outline-none">
+                                <option value="output">基本出力 (print)</option>
+                                <option value="calc">変数・計算</option>
+                                <option value="branch">条件分岐 (if)</option>
+                                <option value="loop">リスト・ループ</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center justify-between pt-1">
+                            <span class="text-[10px] text-slate-400">※ 要件(50点)・テスト(30点)・AI妥当性(20点)の2段階採点に自動対応します</span>
+                            <button onclick="saveCustomTaskFromForm()" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-xs">
+                                課題を保存して追加
+                            </button>
                         </div>
                     </div>
 
@@ -366,7 +412,7 @@
                     </div>
 
                     <div class="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
-                        <p class="text-xs text-slate-500 dark:text-slate-400">Python の構文を JavaScript・C言語とカード内で比較できます。</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Python の構文を Java・JavaScript・C言語とカード内で比較できます（実行対象は Python のみ）。</p>
                         <div class="flex items-center gap-2 flex-wrap">
                             <div class="relative flex items-center bg-slate-200/70 dark:bg-slate-800/70 rounded-xl p-1 border border-slate-300/60 dark:border-slate-700/60 shadow-inner focus-within:ring-2 focus-within:ring-brand-500/50 transition-all">
                                 <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none"></i>
@@ -396,18 +442,22 @@
                 <!-- VIEW 4: コーディング・エディタ画面 -->
                 <div id="view-editor-container" class="hidden flex-1 min-h-0 flex flex-col gap-3 overflow-hidden p-3 sm:p-4">
 
-                    <!-- お題バナー（ライト／ダーク両対応のヒーロー調バー） -->
-                    <div id="taskBanner" class="hidden bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white border border-indigo-500/30 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 shadow-sm shrink-0">
+                    <!-- お題バナー（クリックで問題文・期待出力を拡大表示） -->
+                    <div id="taskBanner" onclick="openPromptReaderModal('task')" title="クリックすると問題文と期待される出力を大きく見やすく表示します" class="hidden cursor-pointer group bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 hover:from-slate-800 hover:via-indigo-900 hover:to-slate-800 text-white border border-indigo-500/40 hover:border-indigo-400 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 shadow-sm shrink-0 transition-all">
                         <div class="flex items-center gap-2 min-w-0">
                             <span class="px-2 py-0.5 bg-gradient-to-r from-brand-600 to-indigo-600 text-white text-[10px] font-extrabold rounded-md shrink-0">演習課題</span>
                             <span id="taskBannerTitle" class="text-xs font-bold text-white truncate">タイトル</span>
+                            <span class="hidden md:inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/10 group-hover:bg-white/20 text-[10px] text-indigo-200 font-bold shrink-0">
+                                <i data-lucide="maximize-2" class="w-3 h-3"></i>
+                                <span>クリックで拡大</span>
+                            </span>
                         </div>
                         <div class="flex items-center gap-3 shrink-0">
                             <div class="flex items-center gap-1.5 text-xs font-mono">
                                 <span class="text-slate-300 whitespace-nowrap">期待される出力:</span>
                                 <code id="taskBannerExpected" class="bg-slate-950/90 text-emerald-400 rounded-md border border-slate-700/80 font-bold">出力例</code>
                             </div>
-                            <button onclick="switchView('tasks')" class="px-2.5 py-1 bg-white/10 hover:bg-white/20 text-slate-100 rounded-lg text-[11px] font-bold transition-all whitespace-nowrap border border-white/15 flex items-center gap-1">
+                            <button onclick="event.stopPropagation(); switchView('tasks')" class="px-2.5 py-1 bg-white/10 hover:bg-white/20 text-slate-100 rounded-lg text-[11px] font-bold transition-all whitespace-nowrap border border-white/15 flex items-center gap-1">
                                 <i data-lucide="arrow-left" class="w-3 h-3"></i>
                                 <span>課題一覧へ</span>
                             </button>
@@ -427,13 +477,31 @@
                         </button>
                     </div>
 
+                    <!-- 自由制作エディタ用 シナリオバナー（問題文風表示・クリックで拡大＆編集・AI予測連携） -->
+                    <div id="freeScenarioBanner" onclick="openPromptReaderModal('free')" title="クリックでシナリオを大きく確認・編集できます" class="hidden cursor-pointer group bg-gradient-to-r from-emerald-950 via-teal-950 to-slate-900 hover:from-emerald-900 hover:via-teal-900 hover:to-slate-800 text-white border border-emerald-500/40 hover:border-emerald-400 rounded-xl px-4 py-2 flex items-center justify-between gap-3 shadow-sm shrink-0 transition-all">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-extrabold rounded-md shrink-0">📝 制作シナリオ</span>
+                            <span id="freeScenarioBannerText" class="text-xs font-medium text-emerald-50 truncate">シナリオを設定すると、AIが結果を予測して修正を助言してくれます（クリックして入力）</span>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 group-hover:bg-white/20 text-[10px] text-emerald-200 font-bold">
+                                <i data-lucide="maximize-2" class="w-3 h-3"></i>
+                                <span id="freeScenarioBannerActionLabel">拡大・編集</span>
+                            </span>
+                        </div>
+                    </div>
+
                     <!-- エディタ＆コンソールパネル -->
                     <div class="flex-1 min-h-0 flex flex-col bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 overflow-hidden shadow-xs">
-                        <div class="px-3.5 py-2 bg-slate-50/80 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between shrink-0">
-                            <div class="flex items-center gap-2">
+                        <div class="px-3.5 py-2 bg-slate-50/80 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                            <div class="flex items-center gap-2 min-w-0">
                                 <span id="currentEditorFileName" class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 font-mono">
                                     <i data-lucide="terminal" class="w-3.5 h-3.5 text-brand-500"></i> main.py
                                 </span>
+                                <button id="btnOpenPromptReader" onclick="openPromptReaderModal()" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors shrink-0">
+                                    <i data-lucide="book-open-text" class="w-3.5 h-3.5"></i>
+                                    <span id="btnOpenPromptReaderLabel">問題文・期待結果を大きく見る</span>
+                                </button>
                             </div>
                             <div class="flex items-center gap-1.5">
                                 <button onclick="formatCode()" class="px-2.5 py-1 bg-slate-200/70 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300/50 dark:border-slate-700/60 text-[11px] font-bold rounded-lg text-slate-700 dark:text-slate-200 transition-colors">
@@ -449,6 +517,15 @@
                         <div class="flex-1 min-h-0 flex bg-slate-900 overflow-hidden editor-container-inner">
                             <div id="editorLineNumbers" class="line-numbers code-font">1</div>
                             <textarea id="codeEditor" class="flex-1 code-font text-xs text-slate-100 resize-none outline-none leading-relaxed" spellcheck="false"></textarea>
+
+                            <!-- オートコンプリート候補ポップアップ -->
+                            <div id="editorAutocompletePopup" class="hidden absolute z-30 bg-slate-900/95 border border-slate-700 rounded-lg shadow-xl overflow-hidden backdrop-blur-sm">
+                                <div id="editorAutocompleteList" class="max-h-36 overflow-y-auto divide-y divide-slate-800/70"></div>
+                                <div class="px-2 py-0.5 bg-slate-950/90 border-t border-slate-800 flex items-center justify-between text-[9px] text-slate-400">
+                                    <span>↑↓選択 Tab/Enter補完</span>
+                                    <span>Esc閉じる</span>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- 下部コンソール＆AI分析エリア -->
@@ -477,12 +554,17 @@
 
                 <!-- VIEW 5: 学習履歴画面 -->
                 <div id="view-history-container" class="hidden flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 px-4 sm:px-5 space-y-4">
-                    <div class="w-full flex items-center justify-between pb-2 border-b border-slate-200/80 dark:border-slate-800/80 gap-2">
+                    <div class="w-full flex flex-wrap items-center justify-between pb-2 border-b border-slate-200/80 dark:border-slate-800/80 gap-2">
                         <div class="text-base sm:text-lg font-bold flex items-center space-x-2 text-slate-900 dark:text-white">
                             <i data-lucide="history" class="w-5 h-5 text-amber-500"></i>
                             <span>学習カルテ・履歴</span>
                         </div>
-                        <div class="flex items-center gap-2 shrink-0">
+                        <div class="flex items-center gap-2 flex-wrap shrink-0">
+                            <span id="historySyncSummaryBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60">ローカル保存中</span>
+                            <button id="btnSyncHistoryNow" onclick="syncPendingStudyLogs(true)" class="focus-ring px-2.5 py-1 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-[11px] font-bold flex items-center gap-1 shadow-xs transition-colors">
+                                <i data-lucide="cloud-upload" class="w-3 h-3"></i>
+                                <span>同期 / 再試行</span>
+                            </button>
                             <span id="historyCountBadge" class="text-xs font-semibold px-2.5 py-1 bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 rounded-md">0 件</span>
                             <button onclick="clearStudyHistory()" class="focus-ring px-2.5 py-1 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors">
                                 <i data-lucide="trash-2" class="w-3 h-3"></i>
@@ -490,6 +572,27 @@
                             </button>
                         </div>
                     </div>
+
+                    <!-- ゲスト記録の統合確認バナー（ログイン時にゲスト記録があれば表示・AC-08） -->
+                    <div id="guestMergeBanner" class="hidden bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-xl p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                        <div class="space-y-1">
+                            <div class="text-xs font-extrabold text-indigo-800 dark:text-indigo-200 flex items-center gap-1.5">
+                                <i data-lucide="git-merge" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                                <span>ゲスト中の学習記録をログインアカウントへ統合できます</span>
+                            </div>
+                            <p id="guestMergeDetailText" class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed"></p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button onclick="mergeGuestRecordsToCurrentUser()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-xs">
+                                重複せず統合する
+                            </button>
+                            <button onclick="dismissGuestMergeBanner()" class="px-2.5 py-1.5 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-bold">
+                                あとで
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="historySyncMessageBar" class="hidden text-[11px] px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"></div>
 
                     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 shadow-xs overflow-x-auto">
                         <table class="w-full text-left text-xs">
@@ -608,6 +711,48 @@
                                     <i data-lucide="play-circle" class="w-3.5 h-3.5"></i>
                                     <span>ツアーを開始する</span>
                                 </button>
+                            </div>
+
+                            <hr class="border-slate-200/80 dark:border-slate-800">
+
+                            <!-- ローカル AI モデル管理（オンデマンド取得・進捗・キャンセル・再試行） -->
+                            <div id="aiModelManagerBox" class="bg-indigo-50/70 dark:bg-indigo-950/30 p-4 rounded-xl border border-indigo-200/80 dark:border-indigo-800/60 space-y-3">
+                                <div class="flex items-center justify-between gap-2">
+                                    <div>
+                                        <h3 class="font-extrabold text-xs text-indigo-700 dark:text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+                                            <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+                                            <span>ローカルAIモデル管理 (gemma3:4b)</span>
+                                        </h3>
+                                        <p id="aiManagerStatusText" class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">状態を確認しています...</p>
+                                    </div>
+                                    <button onclick="checkAiConnectionStatus(true)" class="px-2.5 py-1 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg text-[11px] font-bold shrink-0">
+                                        状態を再確認
+                                    </button>
+                                </div>
+
+                                <div id="aiDownloadProgressWrap" class="hidden space-y-1.5">
+                                    <div class="flex items-center justify-between text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                                        <span id="aiDownloadStepLabel">準備中...</span>
+                                        <span id="aiDownloadSizeLabel">0%</span>
+                                    </div>
+                                    <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                                        <div id="aiDownloadProgressBar" class="h-full bg-gradient-to-r from-indigo-500 to-brand-500 transition-all duration-300" style="width: 0%"></div>
+                                    </div>
+                                </div>
+
+                                <div id="aiDownloadErrorBox" class="hidden p-2 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-[11px] text-rose-700 dark:text-rose-300"></div>
+
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <button id="btnStartAiDownload" onclick="startAiModelDownloadUi()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95">
+                                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                                        <span>AIモデルを取得 / 再開</span>
+                                    </button>
+                                    <button id="btnCancelAiDownload" onclick="cancelAiModelDownloadUi()" class="hidden px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs">
+                                        <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
+                                        <span>ダウンロードを中断</span>
+                                    </button>
+                                    <span class="text-[10px] text-slate-500 dark:text-slate-400">※ 目安サイズ: 約 2.5〜3.3GB（未導入でも Python 実行・機械採点は動作します）</span>
+                                </div>
                             </div>
 
                             <hr class="border-slate-200/80 dark:border-slate-800">
@@ -745,16 +890,22 @@
                 </div>
 
                 <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 user-select-text" id="rightPanelContent">
-                    <!-- 現在のお題 -->
-                    <div id="rightTaskBox" class="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 space-y-2">
+                    <!-- 現在のお題 / 自由制作シナリオ（クリックで拡大表示・編集） -->
+                    <div id="rightTaskBox" onclick="openPromptReaderModal()" title="クリックで大きく見やすく表示します" class="cursor-pointer group bg-slate-50 dark:bg-slate-800/60 hover:bg-indigo-50/60 dark:hover:bg-slate-800 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700 hover:border-brand-400 space-y-2 transition-all">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-bold text-brand-600 dark:text-brand-400 flex items-center gap-1">
+                            <span id="rightTaskKindLabel" class="text-xs font-bold text-brand-600 dark:text-brand-400 flex items-center gap-1">
                                 <i data-lucide="target" class="w-3.5 h-3.5"></i> 現在のお題
                             </span>
-                            <span id="rightTaskExpectedBadge" class="text-[10px] bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 px-2 py-0.5 rounded font-mono font-bold"></span>
+                            <span class="text-[10px] text-indigo-600 dark:text-indigo-300 font-bold flex items-center gap-0.5 opacity-80 group-hover:opacity-100">
+                                <i data-lucide="maximize-2" class="w-3 h-3"></i> 大きく見る
+                            </span>
                         </div>
                         <h4 class="font-extrabold text-sm text-slate-900 dark:text-white leading-snug" id="rightTaskTitle">タイトル</h4>
-                        <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" id="rightTaskDesc">説明文</p>
+                        <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-wrap" id="rightTaskDesc">説明文</p>
+                        <div id="rightTaskExpectedWrap" class="pt-1">
+                            <span class="text-[10px] font-bold text-slate-400 block mb-1">期待される出力（クリックで全文確認）:</span>
+                            <pre id="rightTaskExpectedBadge" class="text-[11px] bg-slate-900 text-emerald-300 px-2.5 py-1.5 rounded-lg font-mono whitespace-pre-wrap max-h-20 overflow-hidden border border-slate-700"></pre>
+                        </div>
                     </div>
 
                     <!-- AIアドバイス（researchのAI要約モジュールと統一デザイン） -->
@@ -790,6 +941,141 @@
         </div>
     </div>
 
+    <!-- 問題文・期待出力 / 自由制作シナリオ 拡大閲覧＆編集モーダル -->
+    <div id="promptReaderModal" onclick="if (event.target === this) closePromptReaderModal()" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="w-full max-w-2xl max-h-[86vh] bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col overflow-hidden user-select-text">
+            <div class="px-5 py-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-center justify-between gap-3 shrink-0">
+                <div class="min-w-0 space-y-0.5">
+                    <div class="flex items-center gap-2">
+                        <span id="promptReaderKindBadge" class="px-2 py-0.5 rounded-md bg-brand-600 text-[10px] font-extrabold">演習課題</span>
+                        <span id="promptReaderMetaBadge" class="text-[11px] text-slate-300 font-mono"></span>
+                    </div>
+                    <h3 id="promptReaderTitle" class="text-base sm:text-lg font-extrabold leading-snug">タイトル</h3>
+                </div>
+                <button onclick="closePromptReaderModal()" aria-label="閉じる" class="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors shrink-0" title="閉じる (Esc)">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-5 space-y-5">
+                <!-- 問題文 / シナリオ本文エリア -->
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <h4 id="promptReaderBodyLabel" class="text-xs font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider flex items-center gap-1.5">
+                            <i data-lucide="file-text" class="w-4 h-4"></i>
+                            <span>問題文</span>
+                        </h4>
+                        <button id="btnToggleScenarioEdit" onclick="toggleScenarioInlineEdit()" class="hidden px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-lg text-[11px] font-bold flex items-center gap-1">
+                            <i data-lucide="pencil" class="w-3 h-3"></i>
+                            <span>シナリオを編集</span>
+                        </button>
+                    </div>
+                    <div id="promptReaderBodyView" class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-sm sm:text-[15px] text-slate-800 dark:text-slate-100 leading-relaxed whitespace-pre-wrap"></div>
+
+                    <!-- 自由制作シナリオのインライン編集フォーム -->
+                    <div id="promptReaderScenarioEditBox" class="hidden space-y-2.5">
+                        <textarea id="promptReaderScenarioTextarea" rows="5" placeholder="作りたいプログラムのシナリオや、出てほしい結果・動きを自由に書こう！&#10;例：ユーザーとCPUでじゃんけんをして、勝敗と「あいこ！」の判定を表示するゲームを作りたい。" class="w-full p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border-2 border-emerald-500/60 text-sm text-slate-900 dark:text-slate-100 leading-relaxed outline-none focus:ring-2 focus:ring-emerald-500/30"></textarea>
+                        <div class="flex items-center justify-end gap-2">
+                            <button onclick="toggleScenarioInlineEdit(false)" class="px-3 py-1.5 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-bold">キャンセル</button>
+                            <button onclick="saveEditedProjectScenario()" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-xs">シナリオを保存</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 期待される出力（課題演習モードのみ表示） -->
+                <div id="promptReaderExpectedSection" class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <h4 class="text-xs font-extrabold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+                            <i data-lucide="terminal-square" class="w-4 h-4"></i>
+                            <span>期待される出力結果</span>
+                        </h4>
+                        <span class="text-[11px] text-slate-400">改行やスペースも含めて確認しよう</span>
+                    </div>
+                    <pre id="promptReaderExpectedPre" class="p-4 rounded-xl bg-slate-950 text-emerald-300 font-mono text-sm sm:text-base leading-relaxed whitespace-pre-wrap border border-slate-700 overflow-x-auto"></pre>
+                </div>
+
+                <!-- 採点チェック要件（課題演習モードのみ表示） -->
+                <div id="promptReaderReqSection" class="space-y-2">
+                    <h4 class="text-xs font-extrabold text-sky-600 dark:text-sky-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <i data-lucide="list-checks" class="w-4 h-4"></i>
+                        <span>クリアのためのチェック項目（要件 50点＋テスト 30点＋AI妥当性 20点）</span>
+                    </h4>
+                    <div id="promptReaderReqList" class="space-y-1.5"></div>
+                </div>
+
+                <!-- 自由制作シナリオ AI予測アクション（自由制作モードのみ表示） -->
+                <div id="promptReaderFreeAiSection" class="hidden p-3.5 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                        <strong class="text-indigo-700 dark:text-indigo-300">🤖 AIシナリオ分析：</strong>書いたシナリオから期待される結果を AI が予測し、今のコードのエラーや修正ポイントを助言します。
+                    </div>
+                    <button onclick="askAiScenarioReviewFromModal()" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shrink-0 shadow-xs flex items-center gap-1.5">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                        <span>AIに予測・助言をもらう</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="px-5 py-3 bg-slate-50 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                <div id="promptReaderFooterLinks" class="flex items-center gap-1.5 flex-wrap"></div>
+                <button onclick="closePromptReaderModal()" class="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white rounded-lg text-xs font-bold">
+                    閉じる (Esc)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自由制作：新規プロジェクト作成モーダル（任意シナリオ入力対応） -->
+    <div id="newProjectModal" onclick="if (event.target === this) closeNewProjectModal()" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden user-select-text">
+            <div class="px-5 py-4 bg-gradient-to-r from-emerald-700 via-teal-700 to-brand-700 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="folder-plus" class="w-5 h-5"></i>
+                    <h3 class="text-sm sm:text-base font-extrabold">新しい自由制作プロジェクトを作成</h3>
+                </div>
+                <button onclick="closeNewProjectModal()" aria-label="閉じる" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <div class="p-5 space-y-4">
+                <div class="space-y-1.5">
+                    <label for="newProjectNameInput" class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center justify-between">
+                        <span>プロジェクト名（必須）</span>
+                        <span class="text-[10px] text-slate-400 font-normal">半角英数字・_・- のみ</span>
+                    </label>
+                    <input id="newProjectNameInput" type="text" placeholder="例: my_janken_game" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm font-mono text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-emerald-500/50">
+                    <p id="newProjectNameError" class="hidden text-[11px] text-rose-500 font-bold"></p>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="newProjectDescInput" class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center justify-between">
+                        <span>ひとこと概要（任意）</span>
+                        <span class="text-[10px] text-slate-400 font-normal">一覧カードに表示されます</span>
+                    </label>
+                    <input id="newProjectDescInput" type="text" placeholder="例: じゃんけんの勝敗を判定するミニゲーム" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-emerald-500/50">
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="newProjectScenarioInput" class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center justify-between">
+                        <span>作りたいシナリオ・目標（任意）</span>
+                        <span class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">🤖 AIが読んで結果を予測・助言します</span>
+                    </label>
+                    <textarea id="newProjectScenarioInput" rows="4" placeholder="どんなプログラムを作りたいか、どんな結果が出てほしいかを自由に書いてみよう！（空欄のままでも作れます・あとから変更もOK）&#10;例：1〜100の合計を計算して「合計は5050です」と表示し、偶数か奇数かも判定したい。" class="w-full p-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 leading-relaxed outline-none focus:ring-2 focus:ring-emerald-500/50"></textarea>
+                </div>
+            </div>
+
+            <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
+                <button onclick="closeNewProjectModal()" class="px-3.5 py-2 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold">
+                    キャンセル
+                </button>
+                <button onclick="submitNewProjectModal()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5">
+                    <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
+                    <span>作成して開く</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- ツアーオーバーレイ & ツールチップ -->
     <div id="tourBackdrop" class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 hidden transition-opacity duration-200" onclick="endTour()"></div>
     <div id="tourCard" class="fixed hidden w-80 bg-white dark:bg-slate-900 border-2 border-brand-500 rounded-2xl p-4 shadow-2xl space-y-3 transition-all duration-200 text-slate-800 dark:text-slate-100">
@@ -815,6 +1101,7 @@
     <script src="js/projects.js"></script>
     <script src="js/ai.js"></script>
     <script src="js/runner.js"></script>
+    <script src="js/autocomplete.js"></script>
     <script src="js/tour.js"></script>
     <script src="js/main.js"></script>
 </body>

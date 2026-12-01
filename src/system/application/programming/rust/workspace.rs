@@ -6,7 +6,7 @@ use tauri::{AppHandle, Manager, Runtime};
 
 const PROJECT_META_FILE: &str = "project.json";
 
-/// プロジェクトメタデータ（project.json 正規スキーマ）
+/// プロジェクトメタデータ（project.json 正規スキーマ + 任意シナリオ）
 #[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectMetadata {
@@ -16,6 +16,8 @@ pub struct ProjectMetadata {
     pub files: Vec<String>,
     #[serde(default)]
     pub desc: String,
+    #[serde(default)]
+    pub scenario: String,
     pub updated_at: String,
 }
 
@@ -27,6 +29,7 @@ pub struct ProjectInfo {
     pub project_id: String,
     pub entry_file: String,
     pub desc: String,
+    pub scenario: String,
     pub updated_at: String,
 }
 
@@ -83,11 +86,12 @@ pub fn read_project_metadata(proj_dir: &Path) -> Option<ProjectMetadata> {
     serde_json::from_str::<ProjectMetadata>(&raw).ok()
 }
 
-/// project.json を最新状態（ファイル一覧・ISO 8601 更新日時）で保存する
+/// project.json を最新状態（ファイル一覧・概要・シナリオ・ISO 8601 更新日時）で保存する
 pub fn write_project_metadata(
     proj_dir: &Path,
     project_name: &str,
     desc_override: Option<&str>,
+    scenario_override: Option<&str>,
 ) -> Result<ProjectMetadata, String> {
     let existing = read_project_metadata(proj_dir);
     let files = collect_py_filenames(proj_dir);
@@ -113,8 +117,12 @@ pub fn write_project_metadata(
         files,
         desc: desc_override
             .map(|s| s.to_string())
-            .or_else(|| existing.map(|m| m.desc))
+            .or_else(|| existing.as_ref().map(|m| m.desc.clone()))
             .unwrap_or_else(|| "ローカルに保存されたプロジェクト".to_string()),
+        scenario: scenario_override
+            .map(|s| s.to_string())
+            .or_else(|| existing.map(|m| m.scenario))
+            .unwrap_or_default(),
         updated_at: chrono::Local::now().to_rfc3339(),
     };
 
@@ -170,6 +178,7 @@ pub fn list_projects<R: Runtime>(app: AppHandle<R>) -> Result<Vec<ProjectInfo>, 
             },
             files: files.keys().cloned().collect(),
             desc: "ローカルに保存されたプロジェクト".to_string(),
+            scenario: String::new(),
             updated_at: chrono::Local::now().to_rfc3339(),
         });
 
@@ -179,6 +188,7 @@ pub fn list_projects<R: Runtime>(app: AppHandle<R>) -> Result<Vec<ProjectInfo>, 
             project_id: meta.project_id,
             entry_file: meta.entry_file,
             desc: meta.desc,
+            scenario: meta.scenario,
             updated_at: meta.updated_at,
         });
     }
@@ -198,8 +208,27 @@ pub fn ensure_project_dir<R: Runtime>(
     if !proj_dir.exists() {
         fs::create_dir_all(&proj_dir).map_err(|e| e.to_string())?;
     }
-    let _ = write_project_metadata(&proj_dir, &project_name, None);
+    let _ = write_project_metadata(&proj_dir, &project_name, None, None);
     Ok(proj_dir.to_string_lossy().to_string())
+}
+
+/// プロジェクトの概要・シナリオ（project.json）を更新保存する
+#[tauri::command]
+pub fn update_project_metadata<R: Runtime>(
+    app: AppHandle<R>,
+    project_name: String,
+    desc: Option<String>,
+    scenario: Option<String>,
+) -> Result<ProjectMetadata, String> {
+    let root = get_projects_root(&app)?;
+    let proj_dir = safe_join(&root, &project_name)?;
+    fs::create_dir_all(&proj_dir).map_err(|e| e.to_string())?;
+    write_project_metadata(
+        &proj_dir,
+        &project_name,
+        desc.as_deref(),
+        scenario.as_deref(),
+    )
 }
 
 /// プロジェクト内の1ファイルを保存し、project.json も更新する
@@ -216,7 +245,7 @@ pub fn save_project_file<R: Runtime>(
 
     let file_path = safe_join(&proj_dir, &file_name)?;
     fs::write(&file_path, content).map_err(|e| format!("保存失敗: {}", e))?;
-    write_project_metadata(&proj_dir, &project_name, None)?;
+    write_project_metadata(&proj_dir, &project_name, None, None)?;
     Ok(())
 }
 
@@ -235,7 +264,7 @@ pub fn save_all_project_files<R: Runtime>(
         let file_path = safe_join(&proj_dir, &file_name)?;
         fs::write(&file_path, content).map_err(|e| format!("{} の保存失敗: {}", file_name, e))?;
     }
-    write_project_metadata(&proj_dir, &project_name, None)?;
+    write_project_metadata(&proj_dir, &project_name, None, None)?;
     Ok(proj_dir.to_string_lossy().to_string())
 }
 
@@ -302,15 +331,23 @@ mod tests {
         fs::write(tmp.join("main.py"), "print('hi')\n").unwrap();
         fs::write(tmp.join("helper.py"), "x = 1\n").unwrap();
 
-        let written = write_project_metadata(&tmp, "demo_proj", Some("テスト用")).unwrap();
+        let written = write_project_metadata(
+            &tmp,
+            "demo_proj",
+            Some("テスト用"),
+            Some("じゃんけんの勝敗を画面に出したい"),
+        )
+        .unwrap();
         assert_eq!(written.project_name, "demo_proj");
         assert_eq!(written.entry_file, "main.py");
         assert_eq!(written.files, vec!["helper.py", "main.py"]);
         assert_eq!(written.desc, "テスト用");
+        assert_eq!(written.scenario, "じゃんけんの勝敗を画面に出したい");
 
         let read_back = read_project_metadata(&tmp).expect("project.json should be readable");
         assert_eq!(read_back.project_name, "demo_proj");
         assert_eq!(read_back.files, vec!["helper.py", "main.py"]);
+        assert_eq!(read_back.scenario, "じゃんけんの勝敗を画面に出したい");
 
         let _ = fs::remove_dir_all(&tmp);
     }

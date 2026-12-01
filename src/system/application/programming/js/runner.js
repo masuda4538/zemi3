@@ -617,15 +617,38 @@ async function runCode() {
                 });
                 fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), 1);
             } else {
+                const hasScenario = Boolean((proj?.scenario || '').trim());
+                const scenarioActionHtml = hasScenario
+                    ? `<div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center gap-2 flex-wrap">
+                        <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                            <span>📝 シナリオに沿ってAIに予測・助言をもらう</span>
+                        </button>
+                        <button onclick="openPromptReaderModal('free')" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-bold">
+                            📄 シナリオを確認・編集
+                        </button>
+                    </div>`
+                    : `<div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center gap-2 flex-wrap">
+                        <button onclick="openPromptReaderModal('free')" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 rounded-lg text-xs font-bold">
+                            ＋ シナリオを書いて AI に結果を予測・助言してもらう
+                        </button>
+                    </div>`;
+
                 consoleBody.innerHTML = `
                     <div class="text-emerald-400 font-bold mb-1">✔ 実行が完了しました (プロジェクト: ${escapeHtml(currentProjectKey)} / ${escapeHtml(currentFileKey)}) <span class="text-[10px] text-slate-400 font-normal">(${elapsedMs}ms)</span></div>
                     <pre class="text-slate-200 font-mono whitespace-pre-wrap">${escapeHtml(outText || '(出力なし)')}</pre>
+                    ${scenarioActionHtml}
                 `;
-                if (aiText) {
-                    aiText.innerHTML = '正常に実行できたね！新しい処理を追加したり、別のファイルに分けて import してみよう！';
+                if (hasScenario) {
+                    // 実行結果の即時表示を止めず、バックグラウンドでシナリオ予測・助言（Lv.1）を取得
+                    fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), 1);
+                } else {
+                    if (aiText) {
+                        aiText.innerHTML = '正常に実行できたね！シナリオを設定すると、AIが目指す結果を予測して改善アイデアや修正ポイントを助言してくれるよ。';
+                    }
+                    const nextBtn = document.getElementById('btnNextHint');
+                    if (nextBtn) nextBtn.classList.add('hidden');
                 }
-                const nextBtn = document.getElementById('btnNextHint');
-                if (nextBtn) nextBtn.classList.add('hidden');
 
                 const otherFileModules = Object.keys(filesMap)
                     .filter(f => f !== currentFileKey && f.endsWith('.py'))
@@ -716,26 +739,38 @@ async function switchConsoleTab(tab) {
         }
     } else if (tab === 'diff') {
         tabBtnDiff.className = 'text-xs font-bold text-white border-b-2 border-brand-500 pb-0.5 flex items-center gap-1';
-        const task = tasks.find(t => t.id === lastWorkedTaskId);
-        const expected = lastRunState.expected || task?.expected || '';
         const actual = lastRunState.output || '(未実行)';
-        consoleBody.innerHTML = `
-            <div class="text-slate-400 font-bold mb-1">差分比較 (Diff):</div>
-            <div class="text-emerald-400 whitespace-pre-wrap">+ 期待値: ${escapeHtml(expected)}</div>
-            <div class="text-rose-400 whitespace-pre-wrap">- 実際の出力: ${escapeHtml(actual)}</div>
-        `;
+        if (activeMode === 'free') {
+            const scenario = (typeof getCurrentFreeScenario === 'function') ? getCurrentFreeScenario() : '';
+            consoleBody.innerHTML = `
+                <div class="text-slate-400 font-bold mb-1">シナリオ（目標）と実行結果の比較:</div>
+                <div class="text-emerald-400 whitespace-pre-wrap mb-1.5">📝 シナリオ: ${escapeHtml(scenario || '(未設定 — 上のシナリオバーから入力できます)')}</div>
+                <div class="text-sky-300 whitespace-pre-wrap">💻 実際の出力: ${escapeHtml(actual)}</div>
+            `;
+        } else {
+            const task = tasks.find(t => t.id === lastWorkedTaskId);
+            const expected = lastRunState.expected || task?.expected || '';
+            consoleBody.innerHTML = `
+                <div class="text-slate-400 font-bold mb-1">差分比較 (Diff):</div>
+                <div class="text-emerald-400 whitespace-pre-wrap">+ 期待値: ${escapeHtml(expected)}</div>
+                <div class="text-rose-400 whitespace-pre-wrap">- 実際の出力: ${escapeHtml(actual)}</div>
+            `;
+        }
     } else if (tab === 'ai') {
         tabBtnAi.className = 'text-xs font-bold text-indigo-400 border-b-2 border-indigo-500 pb-0.5 flex items-center gap-1';
         const reqToken = ++aiRequestToken;
         const currentError = (lastRunState.error || '').trim();
         const isCross = isCrossFileErrorState();
         const isErrorAnalysis = currentError.length > 0;
+        const hasScenario = (typeof getCurrentFreeScenario === 'function') && Boolean(getCurrentFreeScenario());
         consoleBody.innerHTML = `<div class="text-indigo-400 font-bold animate-pulse">${
             isCross
                 ? `🔗 AIが2つのファイルを分析中... (ヒント ${currentAiHintLevel}/3)`
                 : isErrorAnalysis
                     ? `🚨 AIがプログラムエラーを分析中... (ヒント ${currentAiHintLevel}/3)`
-                    : `🤖 AIエラー分析（ヒント ${currentAiHintLevel}/3）を取得中...`
+                    : hasScenario
+                        ? `📝 AIがシナリオから結果を予測して助言を作成中... (ヒント ${currentAiHintLevel}/3)`
+                        : `🤖 AIエラー分析（ヒント ${currentAiHintLevel}/3）を取得中...`
         }</div>`;
 
         const code = document.getElementById('codeEditor').value;

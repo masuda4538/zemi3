@@ -1,9 +1,260 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 const OLLAMA_BASE_URL: &str = "http://127.0.0.1:11434";
 const MODEL_NAME: &str = "gemma3:4b";
+
+/// AI モデルオンデマンド取得の進捗状態
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AiDownloadProgress {
+    /// "idle" / "downloading" / "completed" / "cancelled" / "error"
+    pub state: String,
+    pub model_name: String,
+    pub status_text: String,
+    pub completed_bytes: u64,
+    pub total_bytes: u64,
+    pub percent: f64,
+    pub error_message: Option<String>,
+}
+
+impl Default for AiDownloadProgress {
+    fn default() -> Self {
+        Self {
+            state: "idle".to_string(),
+            model_name: MODEL_NAME.to_string(),
+            status_text: "待機中".to_string(),
+            completed_bytes: 0,
+            total_bytes: 0,
+            percent: 0.0,
+            error_message: None,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct OllamaPullEvent {
+    status: Option<String>,
+    completed: Option<u64>,
+    total: Option<u64>,
+    error: Option<String>,
+}
+
+static AI_DOWNLOAD_PROGRESS: OnceLock<Mutex<AiDownloadProgress>> = OnceLock::new();
+static AI_DOWNLOAD_CANCEL: OnceLock<Arc<AtomicBool>> = OnceLock::new();
+
+fn download_progress_slot() -> &'static Mutex<AiDownloadProgress> {
+    AI_DOWNLOAD_PROGRESS.get_or_init(|| Mutex::new(AiDownloadProgress::default()))
+}
+
+fn download_cancel_flag() -> &'static Arc<AtomicBool> {
+    AI_DOWNLOAD_CANCEL.get_or_init(|| Arc::new(AtomicBool::new(false)))
+}
+
+fn snapshot_download_progress() -> AiDownloadProgress {
+    download_progress_slot()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default()
+}
+
+fn update_download_progress<F: FnOnce(&mut AiDownloadProgress)>(f: F) {
+    if let Ok(mut g) = download_progress_slot().lock() {
+        f(&mut g);
+    }
+}
+
+/// 現在の AI モデルダウンロード進捗を取得する
+#[tauri::command]
+pub fn get_ai_model_download_status() -> Result<AiDownloadProgress, String> {
+    Ok(snapshot_download_progress())
+}
+
+/// 進行中の AI モデルダウンロードをキャンセルする（中断位置は Ollama 側キャッシュで再開可能）
+#[tauri::command]
+pub fn cancel_ai_model_download() -> Result<AiDownloadProgress, String> {
+    download_cancel_flag().store(true, Ordering::SeqCst);
+    update_download_progress(|p| {
+        if p.state == "downloading" {
+            p.state = "cancelled".to_string();
+            p.status_text = "ダウンロードを中断しました（再試行で途中から再開できます）".to_string();
+        }
+    });
+    Ok(snapshot_download_progress())
+}
+
+/// ローカル Ollama 経由で AI モデルのオンデマンド取得（プル）をバックグラウンド開始する
+#[tauri::command]
+pub async fn start_ai_model_download() -> Result<AiDownloadProgress, String> {
+    {
+        let current = snapshot_download_progress();
+        if current.state == "downloading" {
+            return Ok(current);
+        }
+    }
+
+    let cancel_flag = Arc::clone(download_cancel_flag());
+    cancel_flag.store(false, Ordering::SeqCst);
+
+    update_download_progress(|p| {
+        p.state = "downloading".to_string();
+        p.model_name = MODEL_NAME.to_string();
+        p.status_text = "Ollama へダウンロードを要求しています...".to_string();
+        p.completed_bytes = 0;
+        p.total_bytes = 0;
+        p.percent = 0.0;
+        p.error_message = None;
+    });
+
+    tauri::async_runtime::spawn(async move {
+        let client = match reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(3))
+            .build()
+        {
+            Ok(c) => c,
+            Err(e) => {
+                update_download_progress(|p| {
+                    p.state = "error".to_string();
+                    p.status_text = "クライアントの初期化に失敗しました".to_string();
+                    p.error_message = Some(e.to_string());
+                });
+                return;
+            }
+        };
+
+        let url = format!("{}/api/pull", OLLAMA_BASE_URL);
+        let body = json!({
+            "name": MODEL_NAME,
+            "stream": true
+        });
+
+        let mut resp = match client.post(&url).json(&body).send().await {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r) => {
+                let code = r.status();
+                update_download_progress(|p| {
+                    p.state = "error".to_string();
+                    p.status_text = "モデルの取得に失敗しました".to_string();
+                    p.error_message = Some(format!(
+                        "Ollama からエラー応答が返りました (HTTP {})。",
+                        code
+                    ));
+                });
+                return;
+            }
+            Err(_) => {
+                update_download_progress(|p| {
+                    p.state = "error".to_string();
+                    p.status_text = "Ollama に接続できませんでした".to_string();
+                    p.error_message = Some(
+                        "Ollama が起動していないか、オフライン状態です。基本機能（編集・Python実行・機械的採点・保存）はそのまま利用できます。"
+                            .to_string(),
+                    );
+                });
+                return;
+            }
+        };
+
+        let mut leftover = String::new();
+        loop {
+            if cancel_flag.load(Ordering::SeqCst) {
+                update_download_progress(|p| {
+                    p.state = "cancelled".to_string();
+                    p.status_text = "ダウンロードを中断しました（再試行で途中から再開できます）".to_string();
+                });
+                return;
+            }
+
+            match resp.chunk().await {
+                Ok(Some(bytes)) => {
+                    leftover.push_str(&String::from_utf8_lossy(&bytes));
+                    while let Some(pos) = leftover.find('\n') {
+                        let line = leftover[..pos].trim().to_string();
+                        leftover.drain(..=pos);
+                        if line.is_empty() {
+                            continue;
+                        }
+                        if let Ok(ev) = serde_json::from_str::<OllamaPullEvent>(&line) {
+                            if let Some(err) = ev.error {
+                                update_download_progress(|p| {
+                                    p.state = "error".to_string();
+                                    p.status_text = "ダウンロード中にエラーが発生しました".to_string();
+                                    p.error_message = Some(err);
+                                });
+                                return;
+                            }
+                            update_download_progress(|p| {
+                                if let Some(ref st) = ev.status {
+                                    p.status_text = translate_pull_status(st);
+                                }
+                                if let Some(total) = ev.total {
+                                    if total > 0 {
+                                        p.total_bytes = total;
+                                    }
+                                }
+                                if let Some(comp) = ev.completed {
+                                    p.completed_bytes = comp;
+                                }
+                                if p.total_bytes > 0 {
+                                    p.percent = ((p.completed_bytes as f64 / p.total_bytes as f64)
+                                        * 100.0)
+                                        .clamp(0.0, 100.0);
+                                }
+                                if ev.status.as_deref() == Some("success") {
+                                    p.state = "completed".to_string();
+                                    p.percent = 100.0;
+                                    p.status_text = format!("{} の導入が完了しました！", MODEL_NAME);
+                                }
+                            });
+                        }
+                    }
+                }
+                Ok(None) => {
+                    update_download_progress(|p| {
+                        if p.state == "downloading" {
+                            p.state = "completed".to_string();
+                            p.percent = 100.0;
+                            p.status_text = format!("{} の導入が完了しました！", MODEL_NAME);
+                        }
+                    });
+                    return;
+                }
+                Err(e) => {
+                    update_download_progress(|p| {
+                        p.state = "error".to_string();
+                        p.status_text = "通信が中断されました".to_string();
+                        p.error_message = Some(format!(
+                            "ネットワーク断またはディスク容量不足の可能性があります（詳細: {}）。再試行で途中から再開できます。",
+                            e
+                        ));
+                    });
+                    return;
+                }
+            }
+        }
+    });
+
+    Ok(snapshot_download_progress())
+}
+
+fn translate_pull_status(raw: &str) -> String {
+    if raw.contains("pulling manifest") {
+        "モデル情報を確認しています...".to_string()
+    } else if raw.contains("pulling") {
+        "AIモデル本体をダウンロード中...".to_string()
+    } else if raw.contains("verifying sha256") {
+        "ファイル破損チェック（SHA-256検証）中...".to_string()
+    } else if raw.contains("writing manifest") {
+        "モデル情報を保存しています...".to_string()
+    } else if raw.contains("success") {
+        "モデルの導入が完了しました！".to_string()
+    } else {
+        raw.to_string()
+    }
+}
 
 #[derive(Serialize)]
 pub struct AiHintResult {
@@ -112,9 +363,14 @@ pub async fn ask_ai_hint(
     error_file: Option<String>,
     error_code: Option<String>,
     error_line: Option<usize>,
+    scenario: Option<String>,
+    actual_output: Option<String>,
 ) -> Result<AiHintResult, String> {
     let err_trimmed = error_message.unwrap_or_default().trim().to_string();
     let has_error = !err_trimmed.is_empty();
+    let scenario_trimmed = scenario.unwrap_or_default().trim().to_string();
+    let has_scenario = !scenario_trimmed.is_empty();
+    let actual_out_trimmed = actual_output.unwrap_or_default().trim().to_string();
 
     let caller_name = caller_file
         .filter(|s| !s.trim().is_empty())
@@ -133,6 +389,8 @@ pub async fn ask_ai_hint(
         "cross_file_error"
     } else if has_error {
         "error"
+    } else if has_scenario {
+        "scenario_review"
     } else {
         "logic"
     }
@@ -144,6 +402,15 @@ pub async fn ask_ai_hint(
         "小学生〜中学生にもわかるやさしい日本語（専門用語はかみ砕いて）で回答してください。"
     } else {
         "プログラミング初学者向けに丁寧でわかりやすい日本語で回答してください。"
+    };
+
+    let scenario_block = if has_scenario {
+        format!(
+            "\n\n【ユーザーが作りたいシナリオ・目標（この狙いに沿って期待結果を予測し助言すること）】\n{}",
+            scenario_trimmed
+        )
+    } else {
+        String::new()
     };
 
     let prompt = if is_cross_file {
@@ -163,7 +430,7 @@ pub async fn ask_ai_hint(
         };
 
         let level_instruction = match hint_level {
-            1 => "【第1段階（関係ファイルと場所）】：呼び出し元と呼び出し先のどちらのファイルの何行目に注目すべきか、そしてエラーの意味をやさしい日本語で1〜2文で伝えてください。修正コードはまだ書かないでください。",
+            1 => "【第1段階（関係ファイルと場所）】：呼び出し元と呼び出し先のどちらのファイルの何行目に注目すべきか、そしてエラーの意味をやさしい日本語で1〜2文で伝えてください。シナリオがある場合は、本来の狙いに近づく着眼点も1文添えてください。修正コードはまだ書かないでください。",
             2 => "【第2段階（両コードの原因解説）】：呼び出し元と呼び出し先の両方のコードを見比べて、なぜエラーが起きているのか（渡した引数の数や型、関数名・変数名のズレなど）を2〜3文でわかりやすく説明してください。",
             _ => "【第3段階（双方の視点からの具体的な修正提案）】：①呼び出し先ファイルを直す場合 と ②呼び出し元ファイルを直す場合（片方のみが適切ならその理由も含めて）の具体的な修正後のPythonコード例をファイル名付きで教えてください。",
         };
@@ -172,7 +439,7 @@ pub async fn ask_ai_hint(
             "あなたはプログラミング初学者向けのメンターAIです。{}\n\
             複数ファイルを連携（import）して実行した際にプログラムエラーが発生しました。\n\
             必ず「呼び出し元」と「エラー発生先」の両方のコードを参照して分析してください。\n\n\
-            【状況】\n{}\n{}\n\n\
+            【状況】\n{}\n{}{}\n\n\
             【呼び出し元コード: {}（行番号付き）】\n{}\n\n\
             【エラー発生先コード: {}（行番号付き）】\n{}\n\n\
             【発生したエラー内容】\n{}\n\n\
@@ -180,6 +447,7 @@ pub async fn ask_ai_hint(
             tone_instruction,
             task_prompt,
             relation_hint,
+            scenario_block,
             caller_name,
             numbered_caller,
             ef,
@@ -189,19 +457,54 @@ pub async fn ask_ai_hint(
         )
     } else if has_error {
         let level_instruction = match hint_level {
-            1 => "【第1段階（エラーの翻訳と場所）】：発生したエラーの意味をやさしい日本語で1文で説明し、コードの何行目に注目すべきかだけ伝えてください。修正後のコードはまだ書かないでください。",
+            1 => "【第1段階（エラーの翻訳と場所）】：発生したエラーの意味をやさしい日本語で1文で説明し、コードの何行目に注目すべきかだけ伝えてください。シナリオがある場合は、本来期待される動きも1文で予測して伝えてください。修正後のコードはまだ書かないでください。",
             2 => "【第2段階（エラーの原因解説）】：エラーメッセージの内容をもとに、なぜその行でエラーが起きたのか（文法ルールや型の違いなど）を2〜3文でわかりやすく説明してください。",
-            _ => "【第3段階（具体的な修正案）】：エラーを解消するために、何行目のどこをどう書き換えればよいか、具体的な修正後のPythonコード例を示して教えてください。",
+            _ => "【第3段階（具体的な修正案）】：エラーを解消し、目標（シナリオ）どおりに動かすために、何行目のどこをどう書き換えればよいか、具体的な修正後のPythonコード例を示して教えてください。",
         };
 
         format!(
             "あなたはプログラミング初学者向けのメンターAIです。{}\n\
             Pythonの実行中にプログラムエラーが発生しました。エラー内容と行番号付きコードの両方を分析してください。\n\n\
-            【課題内容】\n{}\n\n\
+            【課題内容】\n{}{}\n\n\
             【受講者のコード: {}（行番号付き）】\n{}\n\n\
             【発生したエラー内容】\n{}\n\n\
             【指示】\n{}",
-            tone_instruction, task_prompt, caller_name, numbered_caller, err_trimmed, level_instruction
+            tone_instruction,
+            task_prompt,
+            scenario_block,
+            caller_name,
+            numbered_caller,
+            err_trimmed,
+            level_instruction
+        )
+    } else if has_scenario {
+        let actual_display = if actual_out_trimmed.is_empty() {
+            "(出力なし)"
+        } else {
+            actual_out_trimmed.as_str()
+        };
+        let level_instruction = match hint_level {
+            1 => "【第1段階（シナリオからの結果予測と着眼点）】：まず「シナリオから予測される理想の結果」を1文で述べ、次に実際の出力・コードと見比べて、うまくいっている点や見直すべき行・処理の着眼点を1〜2文で伝えてください。まだ完成コードは書かないでください。",
+            2 => "【第2段階（予測結果とのズレ・改善ポイントの解説）】：シナリオから予測される動きと今のコード・実際の出力の差を比べ、足りない処理・条件分岐・計算ミスなどの原因と考え方を2〜3文でわかりやすく解説してください（完璧に満たしていれば次の発展アイデアを1つ提案してください）。",
+            _ => "【第3段階（シナリオに沿った具体的な修正・改善コード）】：シナリオの理想の動きを実現するために、コードのどの行をどう書き換えるべきか具体的なPythonコード例を挙げて教えてください。",
+        };
+
+        format!(
+            "あなたはプログラミング初学者向けのメンターAIです。{}\n\
+            受講者は自由制作モードで「自分で決めたシナリオ」に沿ってPythonコードを書いています。\n\
+            シナリオの内容から「本来こう動く・こういう結果になるはず」を予測し、実際のコードと実行結果を見比べて助言してください。\n\n\
+            【プロジェクト情報】\n{}\n\n\
+            【受講者が書いたシナリオ・作りたいもの】\n{}\n\n\
+            【受講者のコード: {}（行番号付き）】\n{}\n\n\
+            【実際の実行結果】\n{}\n\n\
+            【指示】\n{}",
+            tone_instruction,
+            task_prompt,
+            scenario_trimmed,
+            caller_name,
+            numbered_caller,
+            actual_display,
+            level_instruction
         )
     } else {
         let level_instruction = match hint_level {
@@ -231,7 +534,7 @@ pub async fn ask_ai_hint(
         "stream": false,
         "keep_alive": "10m",
         "options": {
-            "num_predict": 260,
+            "num_predict": 320,
             "temperature": 0.3
         }
     });
@@ -266,6 +569,8 @@ pub async fn ask_ai_hint(
         )
     } else if has_error {
         generate_error_fallback(&err_trimmed, &user_code, hint_level)
+    } else if has_scenario {
+        generate_scenario_fallback(&scenario_trimmed, &user_code, &actual_out_trimmed, hint_level)
     } else {
         generate_logic_fallback(&task_prompt, &user_code, hint_level)
     };
@@ -276,6 +581,55 @@ pub async fn ask_ai_hint(
         source: "fallback".to_string(),
         analysis_type,
     })
+}
+
+/// シナリオ設定時のオフラインフォールバック助言（簡易予測・コード照合）
+fn generate_scenario_fallback(scenario: &str, code: &str, actual_output: &str, level: u8) -> String {
+    let short_scenario: String = scenario.chars().take(60).collect();
+    let has_print = code.contains("print(");
+    let has_if = code.contains("if ");
+    let has_loop = code.contains("for ") || code.contains("while ");
+    let wants_branch = scenario.contains("もし") || scenario.contains("勝敗") || scenario.contains("判定") || scenario.contains("分岐") || scenario.contains("場合");
+    let wants_loop = scenario.contains("繰り返") || scenario.contains("何回") || scenario.contains("ループ") || scenario.contains("回");
+
+    match level {
+        1 => {
+            if actual_output.is_empty() && !has_print {
+                format!("📝 **【シナリオからの予測】** 「{}」の結果を画面に確認するため、出力が表示される想定だよ！まずは `print(...)` で途中の値や結果を出してみよう。", short_scenario)
+            } else if wants_branch && !has_if {
+                format!("📝 **【シナリオからの予測】** 「{}」では条件によって動きを変える必要がありそうだよ！今のコードに条件判定（`if`）が入っているか確認してみよう。", short_scenario)
+            } else if wants_loop && !has_loop {
+                format!("📝 **【シナリオからの予測】** 「{}」では同じ処理をくり返す動きが想定されるよ！`for` 文などのくり返しが使えるか見直してみよう。", short_scenario)
+            } else {
+                format!("📝 **【シナリオからの予測】** 目標「{}」に対して、今の実行結果（`{}`）が思いどおりか見比べてみよう！さらに詳しい予測とコード添削は Ollama を起動すると受けられるよ。", short_scenario, if actual_output.is_empty() { "出力なし" } else { actual_output })
+            }
+        }
+        2 => {
+            let mut tips = Vec::new();
+            if !has_print {
+                tips.push("結果が画面に見えるように `print(...)` を追加しよう");
+            }
+            if wants_branch && !has_if {
+                tips.push("シナリオに条件分けがあるので `if` / `else` を使うと意図どおりに動きやすいよ");
+            }
+            if wants_loop && !has_loop {
+                tips.push("シナリオにくり返し要素があるので `for i in range(...):` を検討してみよう");
+            }
+            if tips.is_empty() {
+                tips.push("変数の値や出力する文言が、シナリオに書いた条件・期待結果と一致しているか1行ずつ確認しよう");
+            }
+            format!("💡 **【シナリオとの照合ポイント】**\n- {}", tips.join("\n- "))
+        }
+        _ => {
+            if wants_branch && !has_if {
+                "🛠️ **【シナリオ実現のコード例】**\n条件分岐を追加して、状況ごとの結果を出力してみよう！\n\n```python\nif 条件:\n    print(\"条件に合うときの結果\")\nelse:\n    print(\"そうでないときの結果\")\n```".to_string()
+            } else if !has_print {
+                "🛠️ **【シナリオ実現のコード例】**\nまずはシナリオで表示したい結果を `print(...)` で確認してみよう！\n\n```python\nresult = \"ここに結果\"\nprint(result)\n```".to_string()
+            } else {
+                "🛠️ **【次のステップ】**\nシナリオの条件を1つずつ変数や `if` / `for` で表現し、途中で `print(変数)` を入れて動きを確かめながら仕上げていこう！（Ollama 起動時はあなたのシナリオ全文から専用コード案を作成できます）".to_string()
+            }
+        }
+    }
 }
 
 fn generate_cross_file_fallback(

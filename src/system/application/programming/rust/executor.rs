@@ -290,6 +290,9 @@ pub fn exec_python_blocking(
             Err(_) => continue,
         };
 
+        // OS レベル隔離（Windows Job Object: メモリ上限・子プロセス数上限・終了時全子プロセス強制掃除）
+        let job_guard = super::sandbox::ProcessSandboxGuard::attach(&child);
+
         let pid = child.id();
         let cancelled = Arc::new(AtomicBool::new(false));
         let limit_hit = Arc::new(AtomicBool::new(false));
@@ -352,6 +355,7 @@ pub fn exec_python_blocking(
         loop {
             if cancelled.load(Ordering::SeqCst) {
                 forced_stop = true;
+                job_guard.terminate_all();
                 let _ = child.kill();
                 kill_process_tree(pid);
                 let _ = child.wait();
@@ -360,6 +364,7 @@ pub fn exec_python_blocking(
 
             if limit_hit.load(Ordering::SeqCst) {
                 forced_stop = true;
+                job_guard.terminate_all();
                 let _ = child.kill();
                 kill_process_tree(pid);
                 let _ = child.wait();
@@ -369,6 +374,7 @@ pub fn exec_python_blocking(
             if start.elapsed() >= effective_timeout {
                 timed_out = true;
                 forced_stop = true;
+                job_guard.terminate_all();
                 let _ = child.kill();
                 kill_process_tree(pid);
                 let _ = child.wait();
@@ -391,6 +397,7 @@ pub fn exec_python_blocking(
                 }
                 Err(_) => {
                     forced_stop = true;
+                    job_guard.terminate_all();
                     let _ = child.kill();
                     kill_process_tree(pid);
                     let _ = child.wait();
@@ -398,6 +405,8 @@ pub fn exec_python_blocking(
                 }
             }
         }
+        // スコープ終了時に job_guard が Drop され、残留子プロセスを OS レベルで確実に掃除する
+        drop(job_guard);
 
         if track_as_active {
             if let Ok(mut guard) = active_process_slot().lock() {
@@ -539,8 +548,9 @@ pub fn stop_python_execution() -> Result<bool, String> {
 
 #[tauri::command]
 pub async fn run_python_code(code: String) -> Result<RunResult, String> {
+    let wrapped = super::sandbox::build_sandboxed_python_bootstrap(Some(&code), None, None);
     let res = exec_python_async(
-        vec!["-c".to_string(), code],
+        vec!["-c".to_string(), wrapped],
         None,
         None,
         DEFAULT_TIMEOUT_MS,
@@ -573,8 +583,10 @@ pub async fn run_project_file(
         return Err("無効なファイル名です".to_string());
     }
 
+    let wrapped =
+        super::sandbox::build_sandboxed_python_bootstrap(None, Some(trimmed), Some(&project_dir));
     let res = exec_python_async(
-        vec![trimmed.to_string()],
+        vec!["-c".to_string(), wrapped],
         Some(project_dir),
         None,
         DEFAULT_TIMEOUT_MS,
@@ -598,8 +610,9 @@ pub async fn grade_task_code(
     code: String,
     expected_output: String,
 ) -> Result<TaskGradeResult, String> {
+    let wrapped = super::sandbox::build_sandboxed_python_bootstrap(Some(&code), None, None);
     let res = exec_python_async(
-        vec!["-c".to_string(), code],
+        vec!["-c".to_string(), wrapped],
         None,
         None,
         DEFAULT_TIMEOUT_MS,
@@ -970,8 +983,9 @@ pub async fn grade_task_stage1(
             Some(tc.input.clone())
         };
 
+        let wrapped = super::sandbox::build_sandboxed_python_bootstrap(Some(&code), None, None);
         let run = exec_python_async(
-            vec!["-c".to_string(), code.clone()],
+            vec!["-c".to_string(), wrapped],
             None,
             stdin_opt,
             timeout_ms,
@@ -1445,6 +1459,106 @@ mod tests {
             assert_eq!(res.execution_status, "output_limit");
             assert!(res.output_truncated);
             assert!(res.output.len() <= 4_096);
+        }
+    }
+
+    #[test]
+    fn test_ac10_sandbox_blocks_network_external_file_and_subprocess() {
+        // 1. 外部ネットワーク通信の遮断検証
+        let net_code = "import socket\ns = socket.socket()\ns.connect(('1.1.1.1', 80))";
+        let wrapped_net =
+            super::super::sandbox::build_sandboxed_python_bootstrap(Some(net_code), None, None);
+        let res_net = exec_python_blocking(
+            vec!["-c".into(), wrapped_net],
+            None,
+            None,
+            3_000,
+            65_536,
+            false,
+        );
+        if res_net.execution_status != "environment_error" {
+            assert!(!res_net.success);
+            assert!(
+                res_net.error.contains("PermissionError"),
+                "ネットワーク遮断エラーが期待されます: {}",
+                res_net.error
+            );
+        }
+
+        // 2. プロジェクト外ファイル読取の遮断検証
+        let file_code = "open('C:/Windows/System32/drivers/etc/hosts', 'r').read()";
+        let wrapped_file =
+            super::super::sandbox::build_sandboxed_python_bootstrap(Some(file_code), None, None);
+        let res_file = exec_python_blocking(
+            vec!["-c".into(), wrapped_file],
+            None,
+            None,
+            3_000,
+            65_536,
+            false,
+        );
+        if res_file.execution_status != "environment_error" {
+            assert!(!res_file.success);
+            assert!(
+                res_file.error.contains("PermissionError"),
+                "外部ファイル遮断エラーが期待されます: {}",
+                res_file.error
+            );
+        }
+
+        // 3. サブプロセス起動の遮断検証
+        let proc_code = "import subprocess\nsubprocess.run(['cmd', '/c', 'echo hi'])";
+        let wrapped_proc =
+            super::super::sandbox::build_sandboxed_python_bootstrap(Some(proc_code), None, None);
+        let res_proc = exec_python_blocking(
+            vec!["-c".into(), wrapped_proc],
+            None,
+            None,
+            3_000,
+            65_536,
+            false,
+        );
+        if res_proc.execution_status != "environment_error" {
+            assert!(!res_proc.success);
+            assert!(
+                res_proc.error.contains("PermissionError"),
+                "サブプロセス遮断エラーが期待されます: {}",
+                res_proc.error
+            );
+        }
+    }
+
+    #[test]
+    fn test_ac11_sandbox_allows_project_import_and_local_file() {
+        let tmp = std::env::temp_dir().join(format!("codelab_ac11_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::write(tmp.join("helper.py"), "def greet():\n    return 'OK_IMPORT'\n").unwrap();
+        std::fs::write(
+            tmp.join("main.py"),
+            "import helper\nwith open('note.txt', 'w', encoding='utf-8') as f:\n    f.write(helper.greet())\nwith open('note.txt', 'r', encoding='utf-8') as f:\n    print(f.read())\n",
+        )
+        .unwrap();
+
+        let dir_str = tmp.to_string_lossy().to_string();
+        let wrapped = super::super::sandbox::build_sandboxed_python_bootstrap(
+            None,
+            Some("main.py"),
+            Some(&dir_str),
+        );
+        let res = exec_python_blocking(
+            vec!["-c".into(), wrapped],
+            Some(dir_str),
+            None,
+            3_000,
+            65_536,
+            false,
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+
+        if res.execution_status != "environment_error" {
+            assert!(res.success, "プロジェクト内実行エラー: {}", res.error);
+            assert_eq!(res.output.trim(), "OK_IMPORT");
         }
     }
 }

@@ -187,6 +187,7 @@ const dictionaryData = [
         desc: 'カッコの中に入れた文字列や数値、計算結果を画面（コンソール）に出力します。',
         langs: {
             python: { name: 'print() 関数', kana: 'プリント', syntax: 'print("表示したい文字")', example: 'print("こんにちは")\n# 出力: こんにちは', snippet: 'print("こんにちは")', note: '末尾に自動で改行がつきます。セミコロンは不要です。' },
+            java: { name: 'System.out.println()', kana: 'システム・アウト・プリントライン', syntax: 'System.out.println("表示したい文字");', example: 'System.out.println("こんにちは");\n// 出力: こんにちは', snippet: 'System.out.println("こんにちは");', note: 'クラスと main メソッド内に記述し、文末にセミコロン(;)が必要です。' },
             javascript: { name: 'console.log()', kana: 'コンソール・ログ', syntax: 'console.log("表示したい文字");', example: 'console.log("こんにちは");\n// 出力: こんにちは', snippet: 'console.log("こんにちは");', note: 'ブラウザやNode.jsでコンソールに出力します。末尾にセミコロン(;)が標準です。' },
             c: { name: 'printf() 関数', kana: 'プリント・エフ', syntax: 'printf("フォーマット文字列\\n", 値);', example: '#include <stdio.h>\nprintf("こんにちは\\n");', snippet: 'printf("こんにちは\\n");', note: '#include <stdio.h> が必須。改行には \\n が必要です。' }
         },
@@ -200,6 +201,7 @@ const dictionaryData = [
         desc: 'ユーザーがキーボードで打ち込んだテキストを受け取って変数に保存します。',
         langs: {
             python: { name: 'input() 関数', kana: 'インプット', syntax: 'name = input("お名前は？")', example: 'age = input("年齢を入れてね: ")\nprint(age + "歳ですね")', snippet: 'name = input("お名前は？: ")', note: '入力された値は常に「文字列(str)」型になります。' },
+            java: { name: 'Scanner.nextLine()', kana: 'スキャナー・ネクストライン', syntax: 'Scanner sc = new Scanner(System.in);\nString name = sc.nextLine();', example: 'Scanner sc = new Scanner(System.in);\nString age = sc.nextLine();\nSystem.out.println(age + "歳ですね");', snippet: 'Scanner sc = new Scanner(System.in);\nString name = sc.nextLine();', note: 'import java.util.Scanner; が必要です。' },
             javascript: { name: 'prompt()', kana: 'プロンプト', syntax: 'let name = prompt("お名前は？");', example: 'let age = prompt("年齢を入れてね:");\nconsole.log(age + "歳ですね");', snippet: 'let name = prompt("お名前は？:");', note: 'ブラウザでは prompt() ダイアログで入力できます。' },
             c: { name: 'scanf() 関数', kana: 'スキャン・エフ', syntax: 'scanf("%d", &変数名);', example: 'int age;\nscanf("%d", &age);', snippet: 'scanf("%d", &age);', note: '変数のアドレス（&変数名）を指定します。' }
         },
@@ -213,6 +215,7 @@ const dictionaryData = [
         desc: '数値を文字列データに変換して文字同士をつなげられるようにします。',
         langs: {
             python: { name: 'str() 関数', kana: 'ストリング', syntax: 'str(数値データ)', example: 'age = 10\nprint("年齢は " + str(age) + "歳")', snippet: 'str(10)', note: 'Pythonは文字と数値を自動で連結できないため str() が必要です。' },
+            java: { name: 'String.valueOf()', kana: 'ストリング・バリューオブ', syntax: 'String.valueOf(数値)', example: 'int age = 10;\nString s = String.valueOf(age);\nSystem.out.println("年齢は " + s + "歳");', snippet: 'String.valueOf(10)', note: 'Javaでは文字列との + 連結時に自動で文字列変換もされます。' },
             javascript: { name: 'String() / .toString()', kana: 'ストリング', syntax: 'String(数値)', example: 'let age = 10;\nconsole.log("年齢は " + String(age) + "歳");', snippet: 'String(10)', note: 'JSは暗黙の型変換があるため "年齢は " + age でも動作します。' },
             c: { name: 'sprintf() 関数', kana: 'エス・プリント・エフ', syntax: 'sprintf(char配列, "%d", 数値);', example: 'char buf[16];\nsprintf(buf, "%d", 10);', snippet: 'sprintf(buf, "%d", 10);', note: '文字配列（バッファ）を用意して数値を書き込みます。' }
         },
@@ -226,6 +229,7 @@ const dictionaryData = [
         desc: '文字列の数字を、計算ができる整数の数値データに変換します。',
         langs: {
             python: { name: 'int() 関数', kana: 'イント', syntax: 'int("100")', example: 'num = int("50") + 10\nprint(num) # 出力: 60', snippet: 'int("100")', note: '小数を整数に丸める（切り捨て）際にも使います。' },
+            java: { name: 'Integer.parseInt()', kana: 'インテジャー・パースイント', syntax: 'Integer.parseInt("100")', example: 'int num = Integer.parseInt("50") + 10;\nSystem.out.println(num); // 60', snippet: 'Integer.parseInt("100")', note: '数字以外の文字を渡すと NumberFormatException が発生します。' },
             javascript: { name: 'parseInt() / Number()', kana: 'パース・イント', syntax: 'parseInt("100", 10)', example: 'let num = parseInt("50", 10) + 10;\nconsole.log(num); // 60', snippet: 'parseInt("100", 10)', note: '第2引数に基数（10進数なら10）を指定するのが安全です。' },
             c: { name: 'atoi() 関数', kana: 'エー・トゥー・アイ', syntax: 'atoi("100")', example: '#include <stdlib.h>\nint num = atoi("50") + 10;', snippet: 'atoi("100")', note: '<stdlib.h> が必要です。' }
         },
@@ -239,6 +243,7 @@ const dictionaryData = [
         desc: '「もし〜なら」という条件判定を行います。',
         langs: {
             python: { name: 'if / elif / else', kana: 'イフ / エルイフ / エルス', syntax: 'if 条件式:\n    処理\nelif 別の条件:\n    処理\nelse:\n    処理', example: 'score = 80\nif score >= 70:\n    print("合格！")\nelse:\n    print("もう一息！")', snippet: 'if score >= 70:\n    print("合格！")\nelse:\n    print("もう一息！")', note: 'カッコは任意。末尾コロン(:)とインデントで表現します。' },
+            java: { name: 'if / else if / else', kana: 'イフ / エルス・イフ', syntax: 'if (条件式) {\n    処理;\n} else {\n    処理;\n}', example: 'int score = 80;\nif (score >= 70) {\n    System.out.println("合格！");\n} else {\n    System.out.println("もう一息！");\n}', snippet: 'if (score >= 70) {\n    System.out.println("合格！");\n}', note: '条件式は必ず boolean 型（true / false）にし、() と {} で囲みます。' },
             javascript: { name: 'if / else if / else', kana: 'イフ / エルス・イフ', syntax: 'if (条件式) {\n    処理;\n} else {\n    処理;\n}', example: 'let score = 80;\nif (score >= 70) {\n    console.log("合格！");\n} else {\n    console.log("もう一息！");\n}', snippet: 'if (score >= 70) {\n    console.log("合格！");\n}', note: '条件式を丸括弧 () で囲み、処理を波括弧 {} で囲みます。' },
             c: { name: 'if / else if / else', kana: 'イフ / エルス・イフ', syntax: 'if (条件式) {\n    処理;\n} else {\n    処理;\n}', example: 'int score = 80;\nif (score >= 70) {\n    printf("合格！\\n");\n}', snippet: 'if (score >= 70) {\n    printf("合格！\\n");\n}', note: '型宣言（int score;）と各行末のセミコロンが必須です。' }
         },
@@ -252,6 +257,7 @@ const dictionaryData = [
         desc: '指定した回数分だけ同じ処理を連続して実行します。',
         langs: {
             python: { name: 'for文 / range()', kana: 'フォー / レンジ', syntax: 'for i in range(回数):\n    繰り返す処理', example: 'for i in range(3):\n    print("やっほー")', snippet: 'for i in range(3):\n    print("こんにちは")', note: 'range(3) は 0, 1, 2 の3回繰り返します。' },
+            java: { name: 'for (初期化; 条件; 加算)', kana: 'フォー文', syntax: 'for (int i = 0; i < 回数; i++) {\n    処理;\n}', example: 'for (int i = 0; i < 3; i++) {\n    System.out.println("やっほー");\n}', snippet: 'for (int i = 0; i < 3; i++) {\n    System.out.println("こんにちは");\n}', note: 'カウンター変数に型宣言（int i = 0）が必要です。' },
             javascript: { name: 'for (初期化; 条件; 加算)', kana: 'フォー文', syntax: 'for (let i = 0; i < 回数; i++) {\n    処理;\n}', example: 'for (let i = 0; i < 3; i++) {\n    console.log("やっほー");\n}', snippet: 'for (let i = 0; i < 3; i++) {\n    console.log("こんにちは");\n}', note: 'カウンター変数 i の初期化、終了条件、増分を1行で定義します。' },
             c: { name: 'for (初期化; 条件; 加算)', kana: 'フォー文', syntax: 'for (int i = 0; i < 回数; i++) {\n    処理;\n}', example: 'for (int i = 0; i < 3; i++) {\n    printf("やっほー\\n");\n}', snippet: 'for (int i = 0; i < 3; i++) {\n    printf("こんにちは\\n");\n}', note: 'C99規格以降ならループ内で int i = 0 と宣言可能です。' }
         },
@@ -264,6 +270,7 @@ const projectsData = {
     'janken_game': {
         name: 'janken_game',
         desc: 'じゃんけんの手を判定して勝敗を出すミニゲームプログラム。',
+        scenario: '自分の手（グー）とCPUのランダムな手を表示し、rules.py の judge 関数を使って「あいこ」「勝ち！」「負け…」の勝敗結果を出力したい。',
         updated: '2026/11/16 10:15',
         files: {
             'main.py': `# [main.py] じゃんけんゲーム\nimport random\n\nuser_hand = "グー"\ncpu_hand = random.choice(["グー", "チョキ", "パー"])\nprint(f"あなた: {user_hand} / CPU: {cpu_hand}")\nif user_hand == cpu_hand:\n    print("結果: あいこ")\nelse:\n    print("結果: 勝負あり！")\n`,
@@ -273,6 +280,7 @@ const projectsData = {
     'calc_tool': {
         name: 'calc_tool',
         desc: '税込み計算や割り勘計算を行う計算スクリプト集。',
+        scenario: '商品の価格（1000円）に対して消費税10%を加えた税込金額を計算し、「税込: 1100円」のように分かりやすく画面へ表示したい。',
         updated: '2026/11/15 16:30',
         files: {
             'main.py': `# [main.py] 計算ツール\nprice = 1000\nprint("税込: " + str(int(price * 1.1)) + "円")\n`,

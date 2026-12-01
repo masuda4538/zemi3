@@ -161,6 +161,7 @@ function renderDictCards() {
         const matchFav = !showFavoritesOnly || item.isFavorite;
         const matchQuery = !query ||
             item.langs.python.name.toLowerCase().includes(query) ||
+            (item.langs.java && item.langs.java.name.toLowerCase().includes(query)) ||
             item.langs.javascript.name.toLowerCase().includes(query) ||
             item.langs.c.name.toLowerCase().includes(query) ||
             item.summary.toLowerCase().includes(query) ||
@@ -231,6 +232,7 @@ function renderDictCards() {
                     <span class="text-[10px] font-bold text-slate-400">言語を切り替えて比較：</span>
                     <div class="flex bg-slate-950 p-0.5 rounded gap-0.5">
                         <button onclick="switchCardLanguage('${item.id}', 'python', event)" data-lang="python" class="card-lang-tab px-2 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'python' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">Python</button>
+                        <button onclick="switchCardLanguage('${item.id}', 'java', event)" data-lang="java" class="card-lang-tab px-2 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'java' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">Java</button>
                         <button onclick="switchCardLanguage('${item.id}', 'javascript', event)" data-lang="javascript" class="card-lang-tab px-2 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'javascript' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">JS</button>
                         <button onclick="switchCardLanguage('${item.id}', 'c', event)" data-lang="c" class="card-lang-tab px-2 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'c' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">C</button>
                     </div>
