@@ -3,23 +3,34 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+fn url_encode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() * 3);
+    for b in input.as_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(*b as char);
+            }
+            b' ' => out.push_str("%20"),
+            _ => out.push_str(&format!("%{:02X}", b)),
+        }
+    }
+    out
+}
+
 /// アプリフォルダ直下・プロジェクトルート・実行ディレクトリから .env を探して読み込む
 fn load_env_map() -> HashMap<String, String> {
     let mut map = HashMap::new();
     let mut candidates: Vec<PathBuf> = Vec::new();
 
-    // 1. このソースファイル (rust/news.rs) から見たアプリフォルダ直下の .env
     if let Some(app_dir) = Path::new(file!()).parent().and_then(|p| p.parent()) {
         candidates.push(app_dir.join(".env"));
     }
 
-    // 2. カレントディレクトリと親ディレクトリの .env
     if let Ok(cwd) = std::env::current_dir() {
         candidates.push(cwd.join(".env"));
         if let Some(parent) = cwd.parent() {
             candidates.push(parent.join(".env"));
         }
-        // src-tauri から見た場合に備えてアプリ相対パスも探索
         if let Some(app_rel) = Path::new(file!()).parent().and_then(|p| p.parent()) {
             candidates.push(cwd.join(app_rel).join(".env"));
             if let Some(parent) = cwd.parent() {
@@ -28,7 +39,6 @@ fn load_env_map() -> HashMap<String, String> {
         }
     }
 
-    // 3. 実行ファイルの隣
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             candidates.push(dir.join(".env"));
