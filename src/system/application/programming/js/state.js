@@ -1,5 +1,5 @@
 // ===================================================================
-// 共有状態変数 & Tauri v2 通信・共通ユーティリティ
+// 共有状態変数 & ゼミ共通基盤 / Tauri v2 通信・共通ユーティリティ
 // ===================================================================
 
 let isKidMode = true;
@@ -21,13 +21,18 @@ let selectedDifficulty = 'all';
 let currentAiHintLevel = 1;
 let aiHintFetchedForCurrentRun = false;
 
-// 直近の実行結果（差分タブ・AIエラー分析・履歴用）
+// 直近の実行結果（差分タブ・単一/両コード参照AIエラー分析・行ジャンプ・履歴用）
 let lastRunState = {
     code: '',
     output: '',
     expected: '',
     passed: false,
-    error: ''
+    error: '',
+    callerFile: '',
+    callerLine: null,
+    errorFile: '',
+    errorCode: '',
+    errorLine: null
 };
 
 let editorPreferences = {
@@ -41,9 +46,8 @@ let layoutConfig = {
     dictPos: 'right'
 };
 
-// 共通の呼び出し関数
 async function invokeRust(cmd, args = {}) {
-    // 1. ゼミ共通基盤の app.invoke があれば優先して使用
+    // 1. ゼミ共通基盤の app.invoke を優先使用
     if (window.app && typeof window.app.invoke === 'function') {
         return await window.app.invoke(cmd, args);
     }
@@ -78,7 +82,12 @@ function resetLastRunState() {
         output: '',
         expected: '',
         passed: false,
-        error: ''
+        error: '',
+        callerFile: '',
+        callerLine: null,
+        errorFile: '',
+        errorCode: '',
+        errorLine: null
     };
 }
 

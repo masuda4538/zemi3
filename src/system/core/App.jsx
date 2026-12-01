@@ -8,6 +8,8 @@
 //    一度ログインしたら、ログアウトするまで覚えています（log_in/session.js の session.json）。
 //    ただし、最後に使ってから 3 か月以上たったら、もう一度ログインしてもらいます。
 //  ・keepAlive: true のページ（タイマー）は、ほかのページに切りかえても窓を消さずに裏で動かし続けます。
+//    タイマーが動いている・一時停止中なら、いちばん上の帯の まん中に 札を出します（TimerBadge）。
+//    起動したとき（ログインしたとき）に はじまっているタイマーがあれば、タイマーを 裏で読み込んで 動かしはじめます。
 //  ・アプリを押したときに、その画面のプログラムを読み込んで表示します（アニメーションなし）。
 //  ・左のサイドバーは、いちばん下のボタンで隠せます（左下の「»」で出す。保存はしない）。
 //  ・設定（src/system/pages/settings/settings.js）はここで持ち、画面全体に反映します。
@@ -18,6 +20,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import SidebarFrame from "./components/SidebarFrame";   // 左のサイドバー（中身は src/system/sidebar/index.html）
 import SideReveal from "./components/SideReveal";
 import WindowControls from "./components/WindowControls";
+import TimerBadge from "./components/TimerBadge";   // 上の帯の まん中：動いているタイマー
+import { timerStatus } from "../application/timer/js/status.js";
 import ConfirmDialog from "./components/ConfirmDialog";
 import Toaster from "./components/Toaster";
 import AppFrame from "./components/AppFrame";
@@ -169,6 +173,12 @@ export default function App() {
     return () => clearInterval(timer);
   }, [user]);
 
+  // 裏で動かし続ける一覧に入れる（タイマーなど keepAlive のページ）
+  const wake = useCallback((id) => setAlive((list) => (list.includes(id) ? list : [...list, id])), []);
+  // 起動したとき・ログインしたとき：はじまっているタイマーがあれば、タイマーを 裏で動かしはじめる
+  //   （終わったときの 音・お知らせ・ポモドーロの次の段階は、タイマーの窓が 動かしている）
+  useEffect(() => { if (user && timerStatus().length) wake("timer"); }, [user, wake]);
+
   // keepAlive のページ（タイマー）を一度開いたら、裏で動かし続ける一覧に入れる
   useEffect(() => {
     const page = findPage(current);
@@ -229,7 +239,9 @@ export default function App() {
           {/* サイドバーを隠しているときは、左下に「出す」ボタン（隠すボタンと同じ場所に残る） */}
           <SideReveal hidden={sideHidden} onShow={() => setSideHidden(false)} />
           <div className="main-col">
-            <WindowControls />
+            <WindowControls>
+              <TimerBadge onOpen={() => setCurrent("timer")} onWake={() => wake("timer")} />
+            </WindowControls>
             <main className="stage" ref={stageRef} style={{ "--accent": accent }} onScroll={onStageScroll}>
               {/* 裏で動かし続けるページ（タイマー）。見ていないときは隠すだけで、窓は消さない */}
               {alive.map((id) => (

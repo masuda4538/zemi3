@@ -1,4 +1,4 @@
-// --- AI SUMMARY & TRANSLATION MODULE (APIキーはサーバー側の .env で管理) ---
+// --- AI SUMMARY & TRANSLATION MODULE (TAURI RUST BACKEND) ---
 async function generateAiSummary() {
     const art = SAMPLE_ARTICLES.find(a => a.id === state.activeArticleId);
     if (!art) return;
@@ -19,14 +19,14 @@ async function generateAiSummary() {
         if (window.lucide) lucide.createIcons();
     }
 
-    try {
-        await fetch(API_CONFIG.AI_PROXY_ENDPOINT, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt: `${art.title}\n${art.description}` })
-        });
-    } catch (e) {
-        console.warn('AI proxy fallback:', e);
+    if (typeof app !== 'undefined' && typeof app.invoke === 'function') {
+        try {
+            await app.invoke(API_CONFIG.TAURI_CMD_AI_SUMMARY, {
+                prompt: `${art.title}\n${art.description}`
+            });
+        } catch (e) {
+            console.warn('AI Rust invoke fallback:', e);
+        }
     }
 
     setTimeout(() => {

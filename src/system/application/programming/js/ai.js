@@ -1,6 +1,16 @@
 // ===================================================================
-// AI (Ollama) 稼働ステータス監視 & 3段階エラー/差分分析
+// AI (Ollama) 稼働ステータス監視 & 3段階（単一・両コード参照）エラー/差分分析
 // ===================================================================
+
+function isCrossFileErrorState() {
+    return Boolean(
+        (lastRunState.error || '').trim() &&
+        lastRunState.errorFile &&
+        lastRunState.callerFile &&
+        lastRunState.errorFile !== lastRunState.callerFile &&
+        lastRunState.errorCode
+    );
+}
 
 function ensureAiStatusUi() {
     const aiPanelBtn = document.getElementById('headerAiPanelBtn');
@@ -114,13 +124,16 @@ function updateAiHintUiLevel(level) {
     const badge = document.getElementById('aiHintLevelBadge');
     const stepDesc = document.getElementById('aiHintStepDesc');
     const nextBtn = document.getElementById('btnNextHint');
+    const isCross = isCrossFileErrorState();
     const isErrMode = Boolean((lastRunState.error || '').trim());
 
     if (badge) badge.innerText = `ヒント ${level}/3`;
     if (stepDesc) {
-        const descs = isErrMode
-            ? ['第1段階: エラーの意味と場所', '第2段階: エラーの原因解説', '第3段階: 具体的な修正コード']
-            : ['第1段階: 着眼点', '第2段階: 考え方・原因', '第3段階: 具体的な修正コード'];
+        const descs = isCross
+            ? ['第1段階: 関係ファイルと場所', '第2段階: 両コードの原因解説', '第3段階: 双方の修正提案']
+            : isErrMode
+                ? ['第1段階: エラーの意味と場所', '第2段階: エラーの原因解説', '第3段階: 具体的な修正コード']
+                : ['第1段階: 着眼点', '第2段階: 考え方・原因', '第3段階: 具体的な修正コード'];
         stepDesc.innerText = descs[level - 1] || '';
     }
     if (nextBtn) {
@@ -142,29 +155,87 @@ function buildCurrentAiPrompt() {
         if (lastRunState.error) prompt += `\nエラー内容: ${lastRunState.error}`;
         return prompt;
     }
-    let prompt = `自由制作 (${currentProjectKey}/${currentFileKey})`;
+    let prompt = `自由制作プロジェクト: ${currentProjectKey}（実行ファイル: ${lastRunState.callerFile || currentFileKey}）`;
+    if (lastRunState.errorFile && lastRunState.errorFile !== lastRunState.callerFile) {
+        prompt += `\nエラー発生ファイル: ${lastRunState.errorFile}`;
+    }
     if (lastRunState.error) prompt += `\nエラー内容: ${lastRunState.error}`;
     return prompt;
+}
+
+function buildAiRequestPayload(userCode, taskPrompt, level) {
+    const currentError = (lastRunState.error || '').trim();
+    const isErrorAnalysis = currentError.length > 0;
+    const isCross = isCrossFileErrorState();
+
+    // 実行直後に別ファイルへ切り替えても、必ず呼び出し元コード（lastRunState.code）を基準にする
+    const effectiveCallerCode = (isCross && lastRunState.code) ? lastRunState.code : userCode;
+
+    return {
+        userCode: effectiveCallerCode,
+        taskPrompt,
+        hintLevel: level,
+        errorMessage: isErrorAnalysis ? currentError : null,
+        isKidMode,
+        callerFile: lastRunState.callerFile || (activeMode === 'free' ? currentFileKey : `task_${lastWorkedTaskId}.py`),
+        callerLine: lastRunState.callerLine || null,
+        errorFile: isCross ? lastRunState.errorFile : null,
+        errorCode: isCross ? lastRunState.errorCode : null,
+        errorLine: lastRunState.errorLine || null
+    };
 }
 
 function renderAiResultHtml(res, currentError) {
     const hint = res?.hint || (typeof res === 'string' ? res : '');
     const isOllama = res?.source === 'ollama';
-    const isErrResult = res?.analysis_type === 'error' || currentError.length > 0;
+    const isCross = res?.analysis_type === 'cross_file_error' || isCrossFileErrorState();
+    const isErrResult = isCross || res?.analysis_type === 'error' || currentError.length > 0;
 
     const sourceBadge = isOllama
         ? '<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">⚡ Ollama (gemma3:4b)</span>'
         : '<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 text-[10px] font-bold">📝 簡易分析</span>';
 
-    const modeBadge = isErrResult
-        ? '<span class="inline-block px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[10px] font-bold">🚨 エラー内容分析</span>'
-        : '<span class="inline-block px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 text-[10px] font-bold">🤔 出力の差分分析</span>';
+    const modeBadge = isCross
+        ? '<span class="inline-block px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 text-[10px] font-bold">🔗 両コード参照分析</span>'
+        : isErrResult
+            ? '<span class="inline-block px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[10px] font-bold">🚨 エラー内容分析</span>'
+            : '<span class="inline-block px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 text-[10px] font-bold">🤔 出力の差分分析</span>';
+
+    const relationBanner = isCross
+        ? `<div class="mb-2 p-1.5 rounded bg-purple-100/70 dark:bg-purple-950/60 border border-purple-300/60 dark:border-purple-700/60 text-[10px] text-purple-900 dark:text-purple-200 font-mono">
+            📄 ${escapeHtml(lastRunState.callerFile)}${lastRunState.callerLine ? `:${lastRunState.callerLine}行目` : ''}
+            → ⚠️ ${escapeHtml(lastRunState.errorFile)}${lastRunState.errorLine ? `:${lastRunState.errorLine}行目` : ''}
+           </div>`
+        : '';
 
     const errSummary = isErrResult && currentError
         ? `<div class="mb-2 p-1.5 rounded bg-rose-950/80 text-rose-200 font-mono text-[10px] border border-rose-500/40 overflow-x-auto whitespace-pre-wrap">${escapeHtml(currentError.split('\n').slice(-2).join('\n'))}</div>`
         : '';
 
-    return `<div class="mb-1.5 flex items-center gap-1.5 flex-wrap">${modeBadge}${sourceBadge}</div>${errSummary}${formatHintMarkdown(hint)}`;
+    let jumpButtonsHtml = '';
+    if (isErrResult && typeof jumpToErrorLine === 'function') {
+        const btns = [];
+        if (isCross && lastRunState.errorFile) {
+            const eLine = lastRunState.errorLine || 1;
+            btns.push(
+                `<button onclick="jumpToErrorLine('${escapeHtml(lastRunState.errorFile)}', ${eLine})" class="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[10px] font-bold transition-colors">👉 ${escapeHtml(lastRunState.errorFile)} の ${eLine}行目を開く</button>`
+            );
+            const cLine = lastRunState.callerLine || 1;
+            btns.push(
+                `<button onclick="jumpToErrorLine('${escapeHtml(lastRunState.callerFile)}', ${cLine})" class="px-2 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded text-[10px] font-bold transition-colors">📄 ${escapeHtml(lastRunState.callerFile)} の ${cLine}行目を開く</button>`
+            );
+        } else if (lastRunState.errorLine) {
+            const targetFile = lastRunState.errorFile || lastRunState.callerFile || currentFileKey;
+            btns.push(
+                `<button onclick="jumpToErrorLine('${escapeHtml(targetFile)}', ${lastRunState.errorLine})" class="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[10px] font-bold transition-colors">👉 ${lastRunState.errorLine}行目へ移動</button>`
+            );
+        }
+        if (btns.length > 0) {
+            jumpButtonsHtml = `<div class="mt-2.5 pt-2 border-t border-indigo-200/50 dark:border-indigo-800/50 flex flex-wrap gap-1.5">${btns.join('')}</div>`;
+        }
+    }
+
+    return `<div class="mb-1.5 flex items-center gap-1.5 flex-wrap">${modeBadge}${sourceBadge}</div>${relationBanner}${errSummary}${formatHintMarkdown(hint)}${jumpButtonsHtml}`;
 }
 
 async function nextAiHintStep() {
@@ -193,22 +264,20 @@ async function fetchAiHintIntoPanel(userCode, taskPrompt, level = 1) {
     if (!aiText) return;
 
     const currentError = (lastRunState.error || '').trim();
+    const isCross = isCrossFileErrorState();
     const isErrorAnalysis = currentError.length > 0;
 
     aiText.innerHTML = `<span class="text-indigo-500 font-bold animate-pulse">${
-        isErrorAnalysis
-            ? `🚨 AIがプログラムエラーを分析中... (${level}/3)`
-            : `AIがヒント(${level}/3)を分析中...`
+        isCross
+            ? `🔗 AIが2つのファイル (${escapeHtml(lastRunState.callerFile)} & ${escapeHtml(lastRunState.errorFile)}) を分析中... (${level}/3)`
+            : isErrorAnalysis
+                ? `🚨 AIがプログラムエラーを分析中... (${level}/3)`
+                : `AIがヒント(${level}/3)を分析中...`
     }</span>`;
 
     try {
-        const res = await invokeRust('ask_ai_hint', {
-            userCode,
-            taskPrompt,
-            hintLevel: level,
-            errorMessage: isErrorAnalysis ? currentError : null,
-            isKidMode
-        });
+        const payload = buildAiRequestPayload(userCode, taskPrompt, level);
+        const res = await invokeRust('ask_ai_hint', payload);
 
         if (res?.hint || typeof res === 'string') {
             aiText.innerHTML = renderAiResultHtml(res, currentError);

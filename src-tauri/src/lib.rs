@@ -13,10 +13,16 @@
 //  WSL で重くならないように、起動したときに WEBKIT_DISABLE_DMABUF_RENDERER=1 にしている（run の最初）
 //  WSL でスクロールがもたつかないように、「なめらかスクロール」を切っている（setup。Linux だけ）
 //
+//  データベース（MariaDB）… 起動したときに 裏で 1 回だけ つなぐ（src/db.rs。つなぎ先は src-tauri/.env）
+//    DB が無いときは つながずに そのまま起動する。各アプリの rust/main.rs からは crate::db::pool() で借りる
+//    画面からは どのアプリでも app.invoke("db_status") で つながっているかが分かる（下の invoke_handler で 先に受け取る）
+//
 //  使っているプラグイン
 //    opener … URL やフォルダーを開く（設定画面の「フォルダを開く」、app.openUrl）
 //    store  … 設定をファイル（AppData の settings.json）に保存する（src/system/pages/settings/settings.js）
 // ═══════════════════════════════════════════════════════════════
+pub mod db;   // データベースへの接続（src/db.rs）
+
 use tauri::ipc::{Invoke, InvokeBody};
 use tauri::Runtime;
 #[cfg(target_os = "linux")]
@@ -66,6 +72,7 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::new().build())
         // Linux（WSL）だけ：「なめらかスクロール」を切る（WSL では、ホイールを回してから動くまでに遅れが出て、ラグに感じるため）
         .setup(|_app| {
+            db::connect_in_background();   // データベースに 裏で つなぐ（つながらなくても 起動は続ける）
             #[cfg(target_os = "linux")]
             for (_, window) in _app.webview_windows() {
                 let _ = window.with_webview(|webview| {
@@ -78,9 +85,15 @@ pub fn run() {
             Ok(())
         })
         // どのアプリの rust/main.rs に渡すかを決める（どのアプリでもない →「コマンドが見つかりません」のエラー）
-        .invoke_handler(|invoke| match app_of(&invoke) {
-            Some(app) => route(&app, invoke),
-            None => false,
+        .invoke_handler(|invoke| {
+            // 本体の関数（どのアプリからでも呼べる）：db_status … データベースに つながっているか
+            if invoke.message.command() == "db_status" {
+                return typed::<tauri::Wry, _>(tauri::generate_handler![db::db_status])(invoke);
+            }
+            match app_of(&invoke) {
+                Some(app) => route(&app, invoke),
+                None => false,
+            }
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

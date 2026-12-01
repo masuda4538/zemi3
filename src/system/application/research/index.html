@@ -134,7 +134,7 @@
         </header>
 
         <!-- MAIN CONTENT AREA (Responsive Layout) -->
-        <div class="flex-1 flex overflow-hidden relative">
+        <div class="flex-1 flex min-h-0 overflow-hidden relative">
             
             <!-- MOBILE SIDEBAR BACKDROP -->
             <div id="sidebarBackdrop" onclick="toggleSidebar()" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-20 md:hidden opacity-0 pointer-events-none transition-opacity duration-200"></div>
@@ -205,7 +205,7 @@
             </aside>
 
             <!-- CENTER MAIN FEED AREA -->
-            <main class="flex-1 overflow-y-auto py-4 px-0 bg-slate-100/60 dark:bg-slate-950/60 relative min-w-0" id="mainScrollArea">
+            <main class="flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 px-0 bg-slate-100/60 dark:bg-slate-950/60 relative min-w-0" id="mainScrollArea">
                 
                 <!-- Active Title Header -->
                 <div class="w-full flex items-center justify-between mb-4 pb-2 border-b border-slate-200/80 dark:border-slate-800/80">
@@ -220,17 +220,48 @@
                 <div id="feedView" class="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 auto-rows-fr gap-4"></div>
 
                 <!-- Analytics View Dashboard -->
-                <div id="analyticsView" class="hidden space-y-6">
-                    <div class="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-                        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-                            <h3 class="font-bold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-2">
-                                <i data-lucide="line-chart" class="w-5 h-5 text-indigo-500"></i>
-                                <span>主要技術スタックの言及数トレンド (過去7日間)</span>
-                            </h3>
-                            <span class="text-xs text-slate-400">最終同期: リアルタイム</span>
+                <div id="analyticsView" class="hidden space-y-4">
+                    <!-- Top KPI Summary Row -->
+                    <div id="analyticsKpiRow" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+
+                    <!-- Main Charts Grid: Doughnut + Interactive Category Breakdown -->
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                        <div class="lg:col-span-6 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col">
+                            <div class="flex items-center justify-between gap-2 mb-3">
+                                <h3 class="font-bold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-2">
+                                    <i data-lucide="pie-chart" class="w-4 h-4 text-indigo-500"></i>
+                                    <span>カテゴリ別シェア</span>
+                                </h3>
+                                <span id="analyticsRegionTag" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">JP</span>
+                            </div>
+                            <div class="h-64 sm:h-72 w-full relative">
+                                <canvas id="trendChartCanvas"></canvas>
+                            </div>
                         </div>
-                        <div class="h-72 sm:h-80 w-full relative">
-                            <canvas id="trendChartCanvas"></canvas>
+
+                        <div class="lg:col-span-6 bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col">
+                            <div class="flex items-center justify-between gap-2 mb-3">
+                                <h3 class="font-bold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-2">
+                                    <i data-lucide="list-ordered" class="w-4 h-4 text-brand-500"></i>
+                                    <span>カテゴリ別ランキング</span>
+                                </h3>
+                                <span class="text-[11px] text-slate-400">クリックで絞り込み</span>
+                            </div>
+                            <div id="analyticsCategoryBars" class="space-y-3 flex-1 flex flex-col justify-center"></div>
+                        </div>
+                    </div>
+
+                    <!-- Keyword Mention Horizontal Bar Chart -->
+                    <div class="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <h3 class="font-bold text-sm sm:text-base text-slate-900 dark:text-white flex items-center gap-2">
+                                <i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-500"></i>
+                                <span>注目技術キーワード言及数</span>
+                            </h3>
+                            <span class="text-[11px] text-slate-400">取得記事タイトル・概要から自動集計</span>
+                        </div>
+                        <div class="h-56 sm:h-64 w-full relative">
+                            <canvas id="keywordBarCanvas"></canvas>
                         </div>
                     </div>
                 </div>
@@ -337,7 +368,7 @@
 
                     <!-- External Source Link Button -->
                     <div class="pt-2">
-                        <a id="detailExternalUrl" href="#" target="_blank" rel="noopener noreferrer" class="w-full py-3 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 text-white text-sm font-bold rounded-lg flex items-center justify-center space-x-2 transition-colors shadow-xs">
+                        <a id="detailExternalUrl" href="#" onclick="openExternalArticle(event)" class="w-full py-3 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white dark:text-slate-900 text-white text-sm font-bold rounded-lg flex items-center justify-center space-x-2 transition-colors shadow-xs">
                             <span>元記事を読む (外部サイト)</span>
                             <i data-lucide="external-link" class="w-4 h-4"></i>
                         </a>

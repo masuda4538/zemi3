@@ -25,17 +25,25 @@ pub struct RunResult {
     pub success: bool,
 }
 
-async fn exec_python(args: &[&str]) -> Result<(String, String, bool), String> {
+async fn exec_python(
+    args: &[&str],
+    cwd: Option<&str>,
+) -> Result<(String, String, bool), String> {
     let candidates = ["python", "py"];
     for cmd in candidates {
-        let child = match Command::new(cmd)
+        let mut command = Command::new(cmd);
+        command
             .args(args)
             .env("PYTHONIOENCODING", "utf-8")
             .env("PYTHONUTF8", "1")
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-        {
+            .stderr(Stdio::piped());
+
+        if let Some(dir) = cwd {
+            command.current_dir(dir);
+        }
+
+        let child = match command.spawn() {
             Ok(c) => c,
             Err(_) => continue,
         };
@@ -56,7 +64,28 @@ async fn exec_python(args: &[&str]) -> Result<(String, String, bool), String> {
 
 #[tauri::command]
 pub async fn run_python_code(code: String) -> Result<RunResult, String> {
-    let (stdout, stderr, success) = exec_python(&["-c", &code]).await?;
+    let (stdout, stderr, success) = exec_python(&["-c", &code], None).await?;
+    Ok(RunResult {
+        output: stdout,
+        error: stderr,
+        success,
+    })
+}
+
+#[tauri::command]
+pub async fn run_project_file(
+    project_dir: String,
+    entry_file: String,
+) -> Result<RunResult, String> {
+    let trimmed = entry_file.trim();
+    if trimmed.is_empty()
+        || trimmed.contains("..")
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+    {
+        return Err("無効なファイル名です".to_string());
+    }
+    let (stdout, stderr, success) = exec_python(&[trimmed], Some(&project_dir)).await?;
     Ok(RunResult {
         output: stdout,
         error: stderr,
@@ -69,7 +98,7 @@ pub async fn grade_task_code(
     code: String,
     expected_output: String,
 ) -> Result<TaskGradeResult, String> {
-    let (stdout, stderr, success) = exec_python(&["-c", &code]).await?;
+    let (stdout, stderr, success) = exec_python(&["-c", &code], None).await?;
 
     let norm_actual = stdout.replace("\r\n", "\n").trim().to_string();
     let norm_expected = expected_output.replace("\r\n", "\n").trim().to_string();
@@ -88,10 +117,10 @@ pub async fn grade_task_code(
 #[tauri::command]
 pub async fn check_python_syntax(code: String) -> Result<SyntaxCheckResult, String> {
     let script = format!(
-        "import py_compile, sys\ntry:\n    compile({:?}, '<string>', 'exec')\nexcept SyntaxError as e:\n    sys.stderr.write(str(e))\n    sys.exit(1)",
+        "import sys\ntry:\n    compile({:?}, '<string>', 'exec')\nexcept SyntaxError as e:\n    sys.stderr.write(str(e))\n    sys.exit(1)",
         code
     );
-    match exec_python(&["-c", &script]).await {
+    match exec_python(&["-c", &script], None).await {
         Ok((_, stderr, success)) => {
             if success {
                 Ok(SyntaxCheckResult {
