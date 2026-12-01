@@ -54,7 +54,7 @@ function initChart() {
     const counts = sortedEntries.map(([, v]) => v);
 
     const totalCount = counts.reduce((a, b) => a + b, 0);
-    const palette = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#64748b'];
+    const palette = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316', '#3b82f6', '#84cc16', '#64748b'];
 
     // --- 1. Render Top KPI Summary Cards ---
     const kpiRow = document.getElementById('analyticsKpiRow');

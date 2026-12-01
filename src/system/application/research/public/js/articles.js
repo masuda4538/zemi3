@@ -10,15 +10,29 @@ function resolveArticleRegion(art) {
     return isJapaneseText(combined) ? 'jp' : 'global';
 }
 
-function inferCategoryFromArticle(title, description, fallbackIdx) {
-    const catMap = ['AI/LLM', 'フロントエンド', 'バックエンド', 'Cloud/DevOps', 'セキュリティ', 'モバイル'];
+function isItArticle(title, description) {
     const text = `${title || ''} ${description || ''}`.toLowerCase();
-    if (/ai|llm|gpt|gemini|openai|anthropic|生成ai|人工知能|機械学習/.test(text)) return 'AI/LLM';
-    if (/react|vue|css|html|frontend|javascript|typescript|next\.js|フロントエンド|web/.test(text)) return 'フロントエンド';
-    if (/rust|go|python|java|node|backend|api|database|sql|サーバー/.test(text)) return 'バックエンド';
-    if (/docker|k8s|kubernetes|aws|gcp|azure|cloud|devops|terraform|クラウド/.test(text)) return 'Cloud/DevOps';
-    if (/security|sec|auth|sbom|cve|vulnerability|セキュリティ|サイバー|脆弱性|攻撃/.test(text)) return 'セキュリティ';
-    if (/ios|android|flutter|swift|kotlin|mobile|スマホ|iphone|アプリ/.test(text)) return 'モバイル';
+    const excludePattern = /セール|特価|福袋|ゲーム攻略|ガチャ|ファミ通|任天堂|switch|ps5|playstation|xbox|映画|ドラマ|アニメ|芸能|スポーツ|野球|サッカー|レシピ|グルメ|ファッション|占い|天気予報|家電量販/;
+    if (excludePattern.test(text)) return false;
+
+    const itPattern = /ai|llm|gpt|gemini|claude|openai|anthropic|生成ai|人工知能|機械学習|ディープラーニング|rag|mcp|react|vue|angular|svelte|next\.js|typescript|javascript|html|css|wasm|webassembly|rust|go言語|golang|python|java|c\+\+|c#|node\.js|deno|bun|api|graphql|grpc|docker|kubernetes|k8s|terraform|aws|gcp|azure|cloudflare|cloud|devops|ci\/cd|github|git|linux|ubuntu|oss|オープンソース|セキュリティ|サイバー|脆弱性|cve|sbom|ゼロトラスト|パスキー|暗号|データベース|postgresql|mysql|sqlite|redis|nosql|sql|ネットワーク|vlan|subnet|tcp|http|dns|vpn|モバイル|ios|android|flutter|swift|kotlin|ソフトウェア|プログラム|プログラミング|システム|サーバー|クラウド|データ|アプリ|開発|エンジニア|it|dx|テクノロジー|tech|software|developer|code|coding|cyber|chip|semiconductor|gpu|nvidia|apple|google|microsoft|meta|amazon|linux|半導体/;
+    return itPattern.test(text);
+}
+
+function inferCategoryFromArticle(title, description, fallbackIdx) {
+    const text = `${title || ''} ${description || ''}`.toLowerCase();
+    if (/ai|llm|gpt|gemini|claude|openai|anthropic|生成ai|人工知能|機械学習|ディープラーニング|rag|mcp/.test(text)) return 'AI/LLM';
+    if (/security|sec|auth|sbom|cve|vulnerability|ゼロトラスト|パスキー|セキュリティ|サイバー|脆弱性|攻撃|暗号/.test(text)) return 'セキュリティ';
+    if (/database|postgresql|mysql|sqlite|redis|valkey|nosql|sql|データベース|データ基盤/.test(text)) return 'データベース';
+    if (/network|vlan|subnet|tcp|http|dns|vpn|bgp|ネットワーク|通信|ルータ|ファイアウォール/.test(text)) return 'ネットワーク';
+    if (/docker|k8s|kubernetes|aws|gcp|azure|cloud|devops|terraform|ci\/cd|クラウド|インフラ|opentelemetry/.test(text)) return 'Cloud/DevOps';
+    if (/react|vue|angular|svelte|css|html|frontend|javascript|typescript|next\.js|tailwind|wasm|フロントエンド/.test(text)) return 'フロントエンド';
+    if (/ios|android|flutter|swift|kotlin|mobile|react native|モバイル|スマホアプリ/.test(text)) return 'モバイル';
+    if (/github|git|vscode|ide|cli|oss|オープンソース|tauri|linux|開発ツール|コンパイラ|ビルド/.test(text)) return '開発ツール/OSS';
+    if (/architecture|microservice|ddd|設計|アーキテクチャ|マイクロサービス|分散システム|システム設計/.test(text)) return 'アーキテクチャ';
+    if (/rust|go|python|java|node|backend|api|server|サーバー|バックエンド|graphql|grpc/.test(text)) return 'バックエンド';
+
+    const catMap = CATEGORIES.filter(c => c !== 'すべて');
     return catMap[fallbackIdx % catMap.length];
 }
 
@@ -42,9 +56,10 @@ async function fetchLiveNewsAPI(isManualRefresh = false) {
     if (syncIcon) syncIcon.classList.add('animate-spin');
     let addedJp = 0;
     let addedGlobal = 0;
+    let lastError = null;
 
+    // 1. 日本記事を取得
     try {
-        // GNews無料プランの1秒1リクエスト制限に配慮して順番に取得
         const jpData = await fetchRegionFromRust('jp');
         if (Array.isArray(jpData?.articles)) {
             jpData.articles.forEach((item, idx) => {
@@ -62,15 +77,21 @@ async function fetchLiveNewsAPI(isManualRefresh = false) {
                     isTrending: idx < 2,
                     viewsCount: (10 - idx) * 120 + 500
                 };
-                if (resolveArticleRegion(candidate) === 'jp' && !SAMPLE_ARTICLES.some(a => a.id === candidate.id)) {
+                if (resolveArticleRegion(candidate) === 'jp' && isItArticle(candidate.title, candidate.description) && !SAMPLE_ARTICLES.some(a => a.id === candidate.id)) {
                     SAMPLE_ARTICLES.push(candidate);
                     addedJp++;
                 }
             });
         }
+    } catch (err) {
+        lastError = err;
+        console.warn('JP fetch error:', err);
+    }
 
-        await sleep(1100);
+    await sleep(1100);
 
+    // 2. 海外記事を取得
+    try {
         const globalData = await fetchRegionFromRust('global');
         if (Array.isArray(globalData?.articles)) {
             globalData.articles.forEach((item, idx) => {
@@ -88,27 +109,30 @@ async function fetchLiveNewsAPI(isManualRefresh = false) {
                     isTrending: idx < 2,
                     viewsCount: (10 - idx) * 120 + 500
                 };
-                if (resolveArticleRegion(candidate) === 'global' && !SAMPLE_ARTICLES.some(a => a.id === candidate.id)) {
+                if (resolveArticleRegion(candidate) === 'global' && isItArticle(candidate.title, candidate.description) && !SAMPLE_ARTICLES.some(a => a.id === candidate.id)) {
                     SAMPLE_ARTICLES.push(candidate);
                     addedGlobal++;
                 }
             });
         }
-
-        if (isManualRefresh || addedJp > 0 || addedGlobal > 0) {
-            showToast(`GNews APIから記事を取得しました（JP: +${addedJp}件 / Global: +${addedGlobal}件）`);
-        }
     } catch (err) {
-        const msg = String(err || '');
+        lastError = err;
+        console.warn('Global fetch error:', err);
+    }
+
+    if (lastError && addedJp === 0 && addedGlobal === 0) {
+        const msg = String(lastError || '');
         if (msg.includes('GNEWS_API_KEY_NOT_SET')) {
             showToast('.env に GNEWS_API_KEY を設定してアプリを再起動してください');
         } else {
             showToast(`取得エラー: ${msg}`);
         }
-    } finally {
-        if (syncIcon) syncIcon.classList.remove('animate-spin');
-        updateUI();
+    } else if (isManualRefresh || addedJp > 0 || addedGlobal > 0) {
+        showToast(`GNews APIから記事を取得しました（JP: +${addedJp}件 / Global: +${addedGlobal}件）`);
     }
+
+    if (syncIcon) syncIcon.classList.remove('animate-spin');
+    updateUI();
 }
 
 function refreshArticlesFromAPI() {
