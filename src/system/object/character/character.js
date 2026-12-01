@@ -23,25 +23,44 @@
 //      onSay: (text) => {},     … ふきだしに出したい言葉が来る（自分のふきだしに入れる）
 //      onRestore: () => {},     … いつもの言葉にもどしてほしいとき
 //      onPet: (count) => {},    … なでたとき（count ＝ その日になでた回数）。アチーブなどに使う
+//      entrance: false,         … 開いたときに、空から 羽ばたいて おりてきて、着地して 羽をふる（登場）
+//      onEnter: (on) => {},     … 登場が はじまった（true）・おわった（false）とき（そのあいだ ふきだしを かくす など）
 //    });
 //    stappy.destroy();          … 片づける（React の useEffect のおわりで呼ぶ）
 //
 //  スタッピーがすること
 //    ・いつも … ふわふわ呼吸（少しふくらんだり しぼんだり）、ときどき まばたき
+//               目は いつも もとの絵の にっこり目（変えない）
+//               部品に分けた絵のときは、絵を「曲げて」動かす（mesh.js。Live2D のように、絵そのものを ゴムのように なめらかに曲げる）
+//                 しぐさの 表は motions.js。WebGL が 使えないときだけ、下の「部品を 回して動かす」やり方（character.css）になる
+//               部品に分けた絵（images.js の PARTS。今は jump）のときは、頭・羽・足・マント・帽子のふさが 別々に動く
+//                 ふだん … 頭が ゆっくり ゆれる・羽が パタパタ・ふさや マントが ゆらゆら・足が ぶらぶら
+//                 跳ねる・飛ぶ・つかまれる … 羽を すばやく羽ばたき、足を ぱたぱた、マントが はためく
+//                 動きには「ため」（動く前に しゃがむ など）と「余韻」（頭や ふさが 少しおくれて ついてくる）を 入れてある
+//                 動きは ゆっくり なめらかに。つぶれ・のびの あとは ゼリーのように ぷるんと ゆれて 落ち着く
+//                 動きが 切りかわるときは、今の形から 次の形へ ふわっと つなぐ（soft）
+//               follow のときは、マウスのほうへ 頭が少し先に向き、羽の 大きさや 部品の ずれ方で 立体っぽく見せる（--lx・--ly）
 //    ・ときどき自分から … きょろきょろ ／ 小さくジャンプ ／ くるっと回る ／ もじもじ ／ 羽ばたき ／ おじぎ ／ ダンス ／ よろこびジャンプ（IDLE_MOTIONS）
+//                         ＋ 空を飛ぶ（is-fly）／のびをする（is-stretch）／本を読む（is-read）／羽をふる（is-wave）
+//                           ／首をかしげる（is-tilt）／頭だけ きょろきょろ（is-peek）／羽づくろい（is-preen）／あくび（is-yawn）
+//                           ／くしゃみ（is-sneeze）／足ぶみ（is-stomp）（PART_MOTIONS。部品のある絵だけ）
 //                         ときどき ひとりごと（時間帯の言葉・talk の言葉。lines.js の TIME_LINES）
+//    ・entrance … 開いたとき、空から おりてきて、着地して 羽をふる
 //    ・なでる（上でマウスを左右に動かす・指でこする）… ほっぺが赤くなる・ハートやキラキラ・音符が出る・ゆれる
 //    ・押す（Enter キーでも）… ぴょんと大きく跳ねて、ひとこと
 //    ・follow … マウスのほうへ 立体的に かたむく（3D の回転。かたむいた がわは少し暗く）・向きを変える。近くに来ると よろこぶ（NEAR_LINES）
 //    ・grab   … マウスでつかむと持ち上がり、はなすと投げた勢いで飛んで、重力で落ちて、地面で ぽよんと はねる。止まったら歩いて帰る
 //    ・stroll … ときどき、枠の中をとことこ歩く（進む向きに体を向ける。rise があれば奥にも行く：奥ほど小さく）
-//    ・roam   … さわらずに少したつと、ぴょんぴょん歩いて画面の中をおさんぽ（進む向きに体を向ける）。
+//    ・歩くとき（stroll・roam）… 跳ねずに、足を かわりばんこに出して とことこ歩く（.chara.is-walking）。
+//               歩きだすときは 少し ためて 前のめりに（is-walk-start）、止まるときは ブレーキで ゆれてから 落ち着く（is-walk-stop）
+//    ・roam   … さわらずに少したつと、とことこ歩いて画面の中をおさんぽ（進む向きに体を向ける）。
 //               歩いているときも、なでる・押すができる。おさんぽ中の言葉は、自分の小さなふきだしに出す
 //    ・1 分さわらないと … いねむり（目をとじて Zzz）。なでる・押すと起きる（おさんぽ中なら、帰ってから ねる）
 //  見た目は character.css、言葉は lines.js、画像は images/（images.js）
 //  ※ 設定の「アニメーションを減らす」がオンのときは、自分から動く・まばたき・おさんぽはしない
 // ═══════════════════════════════════════════════════════════════
-import { IMAGES } from "./images.js";
+import { IMAGES, PARTS } from "./images.js";
+import { createMesh } from "./mesh.js";
 import {
   PET_LINES, CLICK_LINES, SLEEP_LINES, WAKE_LINES,
   TIME_LINES, NEAR_LINES, ROAM_START_LINES, ROAM_LINES, ROAM_BACK_LINES, GRAB_LINES, LAND_LINES,
@@ -57,6 +76,11 @@ const BLINK_MIN = 2500, BLINK_MAX = 6000;    // まばたきの間（ミリ秒�
 const TALK_RATE = 0.35;                      // 自分から動いたときに、ひとりごとを言う割合
 /** 自分から動くときの動き（character.css） */
 const IDLE_MOTIONS = ["is-look", "is-hop", "is-spin", "is-wiggle", "is-flap", "is-bow", "is-dance", "is-joy"];
+/** 部品を使う動き（部品に分けた絵のときだけ、IDLE_MOTIONS に足す）
+ *  空を飛ぶ／のびをする／本を読む／羽をふる／首をかしげる／頭だけ きょろきょろ／羽づくろい／あくび／くしゃみ／足ぶみ */
+const PART_MOTIONS = ["is-fly", "is-stretch", "is-read", "is-wave", "is-tilt", "is-peek", "is-preen", "is-yawn", "is-sneeze", "is-stomp"];
+const SOFT_MS = 300;           // 動きが 切りかわるとき、今の形から 次の形へ つなぐ時間（ミリ秒）
+const ENTER_MS = 1500;         // 登場（空から おりてくる）にかかる時間（ミリ秒。character.css の is-enter と同じ）
 // マウスを追う
 const NEAR_PX = 130;           // これより近くにマウスが来たら「近い」（よろこぶ）
 const NEAR_COOL = 20 * 1000;   // よろこぶのは、この間に 1 回まで（ミリ秒）
@@ -65,12 +89,12 @@ const TURN_Y = 22, TURN_X = 12;   // 立体的に回る いちばん大きな角
 // おさんぽ
 const ROAM_MIN = 15 * 1000, ROAM_MAX = 25 * 1000;   // さわらずに、これだけたつと出かける（ミリ秒）
 const ROAM_AGAIN_MIN = 40 * 1000, ROAM_AGAIN_MAX = 70 * 1000;   // 帰ってきてから、次に出かけるまで
-const STEP_PX = 70;            // 1 歩で進む長さ（px）
-const STEP_MS = 420;           // 1 歩にかかる時間（ミリ秒。character.css の is-step と同じ）
+const STEP_PX = 46;            // 1 歩で進む長さ（px）
+const STEP_MS = 420;           // 1 歩にかかる時間（ミリ秒。character.css の chara-walk（2 歩で 0.84 秒）と合わせる）
 const EDGE = 12;               // 画面のはしから、これだけはなれたところまで行ける（px）
 // その場の近くを歩く（stroll）
 const STROLL_MIN = 6000, STROLL_MAX = 12000;   // 歩きだすまでの間（ミリ秒）
-const STROLL_STEP = 38;        // 1 歩で進む長さ（px）
+const STROLL_STEP = 28;        // 1 歩で進む長さ（px）
 const STROLL_PAD = 6;          // 枠のはしから、これだけはなれたところまで行ける（px）
 // つかんで投げる（grab）
 const GRAB_PX = 10;            // つかんだまま これだけ動かしたら「持ち上げた」（px。少しなら ただ押しただけ）
@@ -135,14 +159,23 @@ function replay(node, cls, all) {
 // ───────── 本体 ─────────
 export function mountCharacter(host, {
   pose = "main", motion = "sway", shadow = false, follow = false, grab = false, roam = false, roamHeight = 0, ground = null, stroll = null, talk,
-  onSay, onRestore, onPet, onRoam,
+  onSay, onRestore, onPet, onRoam, entrance = false, onEnter,
 } = {}) {
   const face = FACE[pose] ?? FACE.main;
-
+  const parts = PARTS[pose] ?? null;   // 部品に分けた絵（なければ 1 まいの絵）
+  /** 部品の画像。cls ＝ 見た目の名前、p ＝ { src, origin }（images.js の PARTS） */
+  const partImg = (cls, p) => `<img class="chara-part ${cls}" src="${p.src}" style="transform-origin:${p.origin}" alt="" draggable="false">`;
+  /** ほっぺ（部品に分けた絵のときは、頭といっしょに動くように 頭の中に入れる） */
+  const cheeks = face.cheeks.map(([l, t, w, h]) => `<span class="chara-cheek" style="left:${l}%;top:${t}%;width:${w}%;height:${h}%"></span>`).join("");
+  /** 本を読むときに出す本（線の絵） */
+  const BOOK = `<span class="chara-book" aria-hidden="true"><svg viewBox="0 0 64 40"><path class="bk-cover" d="M32 8C24 3 12 3 4 6v30c8-3 20-3 28 2 8-5 20-5 28-2V6c-8-3-20-3-28 2z"/><path class="bk-line" d="M32 8v30M10 13c5-1 11-1 16 1M10 19c5-1 11-1 16 1M10 25c5-1 11-1 16 1M38 14c5-2 11-2 16-1M38 20c5-2 11-2 16-1M38 26c5-2 11-2 16-1"/><path class="bk-page" d="M32 8c6-4 15-5 22-3v28c-7-2-16-1-22 3z"/></svg></span>`;
   // 形：[ボタン（なでる・押す）[向き・かたむき[動き（反応・自分から）[呼吸[いつもの動き[絵・まぶた・ほっぺ]]]]] かげ・Zzz・小さなふきだし]
+  //   部品に分けた絵（parts）のときの「いつもの動き」の中（うしろから順に）：
+  //     マント左右 → 羽左右 → 体（.chara-img）→ 足左右 → 頭（.chara-head [頭の絵・ふさ・ほっぺ]）→ えり → 絵を曲げて かく canvas → 本
+  //     絵を曲げて かけるとき（.has-mesh）は canvas だけを見せる（.chara-img は 大きさを 決めるためだけに のこす）
   const root = document.createElement("button");
   root.type = "button";
-  root.className = `chara pose-${pose}`;   // pose-main ／ pose-jump（絵の種類）
+  root.className = `chara pose-${pose}${parts ? " has-parts" : ""}`;   // pose-main ／ pose-jump（絵の種類）。has-parts ＝ 羽・ふさが動く
   root.setAttribute("aria-label", "スタッピー（なでる・押すと反応します）");
   root.title = "なでてみよう！";
   root.innerHTML = `
@@ -150,8 +183,12 @@ export function mountCharacter(host, {
       <span class="chara-act">
         <span class="chara-breath">
           <span class="chara-base is-${motion}">
-            <img class="chara-img" src="${IMAGES[pose] ?? IMAGES.main}" alt="" draggable="false">
-            ${face.cheeks.map(([l, t, w, h]) => `<span class="chara-cheek" style="left:${l}%;top:${t}%;width:${w}%;height:${h}%"></span>`).join("")}
+            ${parts ? partImg("is-cape is-cape-l", parts.capeL) + partImg("is-cape is-cape-r", parts.capeR)
+              + partImg("is-wing is-wing-l", parts.wingL) + partImg("is-wing is-wing-r", parts.wingR) : ""}
+            <img class="chara-img" src="${parts?.body ?? IMAGES[pose] ?? IMAGES.main}" alt="" draggable="false">
+            ${parts ? partImg("is-foot is-foot-l", parts.footL) + partImg("is-foot is-foot-r", parts.footR)
+              + `<span class="chara-head" style="transform-origin:${parts.head.origin}"><img class="chara-head-img" src="${parts.head.src}" alt="" draggable="false">${partImg("is-tassel", parts.tassel)}${cheeks}</span>`
+              + partImg("is-collar", parts.collar) + `<canvas class="chara-canvas" aria-hidden="true"></canvas>` + BOOK : cheeks}
             ${face.lids.map(([l, t, w, h, r]) => `<span class="chara-lid" style="left:${l}%;top:${t}%;width:${w}%;height:${h}%;--r:${r}deg"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><ellipse cx="50" cy="50" rx="50" ry="50"/><path d="M14 54 Q50 82 86 54"/></svg></span>`).join("")}
           </span>
         </span>
@@ -165,11 +202,57 @@ export function mountCharacter(host, {
   const act = root.querySelector(".chara-act");
   const img = root.querySelector(".chara-img");
   const bubble = root.querySelector(".chara-say");
-  const ACTS = ["is-petted", "is-jump", "is-step", "is-land", ...IDLE_MOTIONS];
+  const idles = parts ? [...IDLE_MOTIONS, ...PART_MOTIONS] : IDLE_MOTIONS;   // 自分から動くときの動き
+  const ACTS = ["is-petted", "is-jump", "is-step", "is-land", "is-enter", "is-enter-wait", "is-walk-start", "is-walk-stop", ...IDLE_MOTIONS, ...PART_MOTIONS];
 
   let count = readCount();
-  let sayTimer = 0, idleTimer = 0, blinkTimer = 0, sleepTimer = 0, blushTimer = 0, roamTimer = 0, bubbleTimer = 0, strollTimer = 0;
+  let sayTimer = 0, idleTimer = 0, blinkTimer = 0, sleepTimer = 0, blushTimer = 0, roamTimer = 0, bubbleTimer = 0, strollTimer = 0, actTimer = 0;
   let sleeping = false, alive = true;
+
+  // ── 絵を曲げて動かす（mesh.js）：画像を 読みこんで じゅんびが できたら 切りかえる（それまでは 部品を 回して動かす） ──
+  let mesh = null, meshPending = !!parts;
+  if (parts) {
+    createMesh({ canvas: root.querySelector(".chara-canvas"), parts, cheeks: face.cheeks, root, act, shadow: root.querySelector(".chara-shadow"), reduced })
+      .then((m) => { if (!alive) { m.destroy(); return; } mesh = m; root.classList.add("has-mesh"); })
+      .catch(() => { /* WebGL が 使えない → 部品を 回す やり方のまま */ })
+      .finally(() => { meshPending = false; });
+  }
+  /** 動きを 切りかえる（fn の中で クラスを つけたり 外したりする）。
+   *  そのままだと 形が パッと 変わるので、切りかえる前の形を おぼえておき、そこから 新しい動きへ SOFT_MS かけて つなぐ */
+  const softEls = [act, root.querySelector(".chara-base"), ...root.querySelectorAll(".chara-head, .chara-part")];
+  const soft = (fn) => {
+    if (mesh || reduced()) { fn(); return; }   // 絵を曲げて動かすときは ばねで なめらかに つながるので いらない
+    const before = softEls.map((el) => getComputedStyle(el).transform);
+    fn();
+    softEls.forEach((el, i) => {
+      if (before[i] && before[i] !== "none") el.animate([{ transform: before[i] }], { duration: SOFT_MS, easing: "ease-out" });   // 前の形 → 今の動き
+    });
+  };
+  /** 動き（act の クラス）を 最初から はじめる。
+   *  絵を曲げて動かすときは mesh.js の しぐさを はじめ、しぐさの 長さ たったら クラスを 外す（css の アニメーションは 使わない）。
+   *  そうでないときは css の アニメーション（前の動きから ふわっと つなぐ。おわりは onEnd） */
+  const startAct = (cls) => {
+    if (!mesh) { soft(() => replay(act, cls, ACTS)); return; }
+    replay(act, cls, ACTS);   // クラスは つける（本・かげ など css で 見せるもの用）
+    const ms = mesh.play(cls) || 600;
+    clearTimeout(actTimer);
+    actTimer = setTimeout(() => act.classList.remove(...ACTS), ms);
+  };
+  /** 動き（反応・自分から）を はじめる */
+  const play = (cls) => startAct(cls);
+  // ── 歩く：跳ねずに とことこ（.is-walking のあいだ、character.css が 足を かわりばんこに動かす） ──
+  const startWalk = () => {
+    if (root.classList.contains("is-walking")) return;
+    root.classList.add("is-walking");
+    startAct("is-walk-start");   // 歩きだし：少し ためて 前のめり
+  };
+  /** brake … 止まるときに ブレーキで ゆれるか（つかまれた ときなどは ゆれない） */
+  const stopWalk = (brake = true) => {
+    if (!root.classList.contains("is-walking")) return;
+    root.classList.remove("is-walking");
+    if (brake) startAct("is-walk-stop");
+    else act.classList.remove("is-walk-start");
+  };
 
   // ── ことば ──
   /** ことばを出す（keep が true なら、もどさない：いねむり中）。おさんぽ中は、自分の小さなふきだしに出す */
@@ -194,7 +277,7 @@ export function mountCharacter(host, {
     if (sleeping) return;
     if (roaming) { sleepAfterRoam = true; return; }   // おさんぽ中なら、帰ってから ねる
     sleeping = true;
-    root.classList.add("is-sleeping");
+    soft(() => root.classList.add("is-sleeping"));
     say(pick(SLEEP_LINES), true);
   };
   /** さわったら呼ぶ：いねむりしていたら起きる。1 分後にまたいねむり。おさんぽの時計も 0 から */
@@ -205,8 +288,8 @@ export function mountCharacter(host, {
     planRoam(rand(ROAM_MIN, ROAM_MAX));
     if (!sleeping) return false;
     sleeping = false;
-    root.classList.remove("is-sleeping");
-    replay(act, "is-jump", ACTS);
+    soft(() => root.classList.remove("is-sleeping"));
+    play("is-jump");
     say(pick(WAKE_LINES));
     return true;
   };
@@ -223,16 +306,21 @@ export function mountCharacter(host, {
   };
   /** 自分から動く（ダンスのときは音符、よろこびジャンプのときはキラキラも出す） */
   const doMotion = (cls) => {
-    replay(act, cls, ACTS);
+    play(cls);
     const r = root.getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.top + r.height * 0.25;
     if (cls === "is-dance") [0, 500, 1000].forEach((ms, i) => setTimeout(() => burst(x + (i % 2 ? 18 : -18), y, "note"), ms));
     if (cls === "is-joy") { burst(x - 14, y, "sparkle"); setTimeout(() => burst(x + 14, y - 6, "sparkle"), 420); }
+    if (cls === "is-wave") setTimeout(() => burst(x + 24 * faceDir, y, "sparkle"), 300);   // 羽をふるほうに キラキラ
+    if (cls === "is-read") setTimeout(() => burst(x, y - 8, "note"), 1500);                 // 読み終わりに 音符
+    if (cls === "is-sneeze") setTimeout(() => { burst(x + 10 * faceDir, y + 6, "sparkle"); burst(x - 8 * faceDir, y, "sparkle"); }, 880);   // くしゅん！
+    if (cls === "is-preen") setTimeout(() => burst(x - 30 * faceDir, y + 20, "sparkle"), 1500);   // きれいになった
+    if (cls === "is-stomp") [0, 400, 800, 1200].forEach((ms) => setTimeout(() => burst(x + (ms % 800 ? 14 : -14), y + r.height * 0.6, "note"), ms + 150));
   };
   const idleLoop = () => {
     idleTimer = setTimeout(() => {
       if (!sleeping && !walking && !grabbing && !flying && !reduced() && act.classList.length === 1) {
-        doMotion(pick(IDLE_MOTIONS));
+        doMotion(pick(idles));
         if (Math.random() < TALK_RATE) say(pick(roaming ? [...ROAM_LINES, ...chatLines()] : chatLines()));
       }
       idleLoop();
@@ -241,9 +329,9 @@ export function mountCharacter(host, {
 
   // ── ほっぺを赤くする（なでているあいだ。少したつと もどる） ──
   const blush = () => {
-    root.classList.add("is-blush");
+    root.classList.add("is-blush"); mesh?.blush(true);
     clearTimeout(blushTimer);
-    blushTimer = setTimeout(() => root.classList.remove("is-blush"), 1600);
+    blushTimer = setTimeout(() => { root.classList.remove("is-blush"); mesh?.blush(false); }, 1600);
   };
 
   // ── なでる ──
@@ -253,7 +341,7 @@ export function mountCharacter(host, {
     count = readCount() + 1;   // ホームと記録で同じ数を使う
     saveCount(count);
     blush();
-    replay(act, "is-petted", ACTS);
+    play("is-petted");
     burst(x, y - 10, "heart");
     if (count >= 5 && Math.random() < 0.5) burst(x + 16, y - 2, pick(["sparkle", "note"]));
     if (count >= 20) burst(x - 14, y - 4, "heart");   // たくさんなでると、ハートがふえる
@@ -290,19 +378,23 @@ export function mountCharacter(host, {
     if (touch()) return;   // 起こしただけ
     const r = root.getBoundingClientRect();
     const x = e.clientX || r.left + r.width / 2, y = e.clientY || r.top + r.height / 3;   // Enter キーのときは まん中の上
-    replay(act, "is-jump", ACTS);
+    play("is-jump");
     burst(x, y - 10, "heart", true);
     burst(x + 18, y, "sparkle");
     say(pick([...CLICK_LINES, ...chatLines()]));
   };
   // ゆれる・跳ねるが終わったら、いつもの動きにもどす
   const onEnd = (e) => {
-    if (e.target === act) act.classList.remove(...ACTS);
+    if (e.target !== act) return;
+    soft(() => act.classList.remove(...ACTS));
   };
 
   // ── マウスを追う（follow）：かたむき・向き。近くに来たら よろこぶ ──
   let faceDir = 1, lastNear = 0, frame = 0;
-  const setFace = (dir) => { faceDir = dir; lean.style.setProperty("--face", String(dir)); };
+  const setFace = (dir) => {
+    if (dir !== faceDir) mesh?.turn(dir);   // 頭が 先に ふり向く
+    faceDir = dir; lean.style.setProperty("--face", String(dir));
+  };
   const onPointer = (e) => {
     if (frame) return;
     frame = requestAnimationFrame(() => {
@@ -322,6 +414,10 @@ export function mountCharacter(host, {
       lean.style.setProperty("--ry", `${ry.toFixed(1)}deg`);
       lean.style.setProperty("--rx", `${rx.toFixed(1)}deg`);
       lean.style.setProperty("--shade", (1 - Math.abs(ry) / 160).toFixed(3));
+      // 部品の ずれ（-1 〜 1）：頭が先に向き、羽の大きさや マント・足の ずれで 立体っぽく（character.css）。左向きのときは 反対
+      lean.style.setProperty("--lx", ((ry / TURN_Y) * faceDir).toFixed(3));
+      lean.style.setProperty("--ly", (rx / TURN_X).toFixed(3));
+      mesh?.look((ry / TURN_Y) * faceDir, rx / TURN_X, tilt);   // 絵を曲げて動かすとき：頭が 向き、体が 少し しなる
       // 近くに来たら よろこぶ（ときどき）
       if (dist < NEAR_PX && Date.now() - lastNear > NEAR_COOL && act.classList.length === 1) {
         lastNear = Date.now();
@@ -331,7 +427,12 @@ export function mountCharacter(host, {
     });
   };
   /** まっすぐにもどす（かたむき・立体の回転） */
-  const straighten = () => { ["--lean", "--ry", "--rx"].forEach((v) => lean.style.setProperty(v, "0deg")); lean.style.setProperty("--shade", "1"); };
+  const straighten = () => {
+    ["--lean", "--ry", "--rx"].forEach((v) => lean.style.setProperty(v, "0deg"));
+    lean.style.setProperty("--shade", "1");
+    lean.style.setProperty("--lx", "0"); lean.style.setProperty("--ly", "0");
+    mesh?.look(0, 0, 0);
+  };
   const onPointerOut = (e) => { if (!e.relatedTarget) straighten(); };   // 画面の外へ出たら まっすぐ
 
   // ── おさんぽ（roam）：画面の中を ぴょんぴょん歩いて、しばらくしたら もとの場所に帰る ──
@@ -396,8 +497,9 @@ export function mountCharacter(host, {
     walking = true;
     straighten();
     for (;;) {
-      if (!alive || job !== my) { walking = false; return false; }   // つかまれた・片づけた → やめる
-      if (hovered || sleeping) { await wait(300); continue; }
+      if (!alive || job !== my) { walking = false; stopWalk(false); return false; }   // つかまれた・片づけた → やめる
+      if (hovered || sleeping) { stopWalk(); await wait(300); continue; }              // 止まって待つ
+      startWalk();
       const left = parseFloat(root.style.left), top = parseFloat(root.style.top);
       const dx = x - left, dy = y - top, dist = Math.hypot(dx, dy);
       if (dist < 2) break;
@@ -405,10 +507,10 @@ export function mountCharacter(host, {
       const k = Math.min(1, STEP_PX / dist);
       root.style.left = `${left + dx * k}px`;
       root.style.top = `${top + dy * k}px`;
-      replay(act, "is-step", ACTS);
       await wait(STEP_MS);
     }
     walking = false;
+    stopWalk();
     return true;
   };
   async function startRoam() {
@@ -434,7 +536,8 @@ export function mountCharacter(host, {
     if (!(await walkTo(h.left + (h.width - homeBox.w) / 2, h.top + h.height - homeBox.h))) return;
     backHome();
     say(pick(ROAM_BACK_LINES));
-    replay(act, "is-joy", ACTS);
+    await wait(500);   // ブレーキが おわってから
+    if (alive && act.classList.length === 1) play("is-joy");
     if (sleepAfterRoam) { sleepAfterRoam = false; setTimeout(sleep, 1500); return; }
     planRoam(rand(ROAM_AGAIN_MIN, ROAM_AGAIN_MAX));
   }
@@ -445,6 +548,7 @@ export function mountCharacter(host, {
   const setStretch = (sx, sy, deg) => {
     root.style.setProperty("--sx", sx.toFixed(3)); root.style.setProperty("--sy", sy.toFixed(3));
     lean.style.setProperty("--lean", `${deg.toFixed(1)}deg`);
+    mesh?.stretch((sx - sy) / 2, deg);   // 絵を曲げて動かすとき：体が のびて、しなる
   };
   function startGrab(e) {
     pressed = null;
@@ -453,12 +557,12 @@ export function mountCharacter(host, {
     clearTimeout(roamTimer);
     job++;            // おさんぽ・帰るのを やめる
     walking = false;
+    stopWalk(false);
     if (!roaming) leaveHome();
     const left = parseFloat(root.style.left), top = parseFloat(root.style.top);
     grabbing = { ox: e.clientX - left, oy: e.clientY - top, x: left, y: top, t: performance.now(), vx: 0, vy: 0 };
     root.setPointerCapture?.(e.pointerId);   // 枠の外へ動かしても、ずっとつかめるように
-    root.classList.add("is-grabbed");
-    act.classList.remove(...ACTS);
+    soft(() => { root.classList.add("is-grabbed"); act.classList.remove(...ACTS); });
     straighten();
     say(pick(GRAB_LINES));
   }
@@ -477,9 +581,8 @@ export function mountCharacter(host, {
     const g = grabbing;
     grabbing = null;
     root.releasePointerCapture?.(e.pointerId);
-    root.classList.remove("is-grabbed");
     flying = true;
-    root.classList.add("is-flying");
+    soft(() => { root.classList.remove("is-grabbed"); root.classList.add("is-flying"); });
     let x = g.x, y = g.y, vx = Math.max(-2.5, Math.min(2.5, g.vx)), vy = Math.max(-2.5, Math.min(2.5, g.vy)), last = performance.now(), rest = 0;
     const step = (t) => {
       if (!alive) return;
@@ -494,7 +597,7 @@ export function mountCharacter(host, {
       let onFloor = false;
       if (y >= floor) {                                      // 地面
         y = floor; onFloor = true;
-        if (vy > 0.25) { vy = -vy * BOUNCE; replay(act, "is-land", ACTS); }   // ぽよん（つぶれて はねる）
+        if (vy > 0.25) { vy = -vy * BOUNCE; startAct("is-land"); }   // ぽよん（つぶれて はねる）
         else vy = 0;
         vx *= FRICTION;
       }
@@ -512,8 +615,7 @@ export function mountCharacter(host, {
   /** 止まった：ひとこと言って、少ししたら歩いて帰る */
   function land() {
     flying = false;
-    root.classList.remove("is-flying");
-    setStretch(1, 1, 0);
+    soft(() => { root.classList.remove("is-flying"); setStretch(1, 1, 0); });
     say(pick(LAND_LINES));
     const my = ++job;
     setTimeout(() => goHome(my), 2200);
@@ -554,15 +656,17 @@ export function mountCharacter(host, {
           straighten();
           setFace(to < strollX ? -1 : 1);
           while (alive && !roaming && (Math.abs(to - strollX) > 1 || Math.abs(toZ - strollZ) > 0.01)) {
-            if (hovered || sleeping) { await wait(300); continue; }   // なでられている・ねているあいだは止まる
+            if (hovered || sleeping) { stopWalk(); await wait(300); continue; }   // なでられている・ねているあいだは止まる
+            startWalk();
             const dx = to - strollX, dz = (toZ - strollZ) * rise * 2;   // 奥へは 2 倍の長さに数える（ゆっくり見える）
             const k = Math.min(1, STROLL_STEP / Math.max(1, Math.hypot(dx, dz)));
             setStroll(strollX + dx * k, strollZ + (toZ - strollZ) * k);
-            replay(act, "is-step", ACTS);
             await wait(STEP_MS);
           }
           walking = false;
-          if (alive && !roaming && Math.random() < 0.4) doMotion(pick(["is-look", "is-joy", "is-flap"]));   // 着いたら ひと動き
+          stopWalk();
+          await wait(650);   // ブレーキが おわってから
+          if (alive && !roaming && !walking && act.classList.length === 1 && Math.random() < 0.4) doMotion(pick(parts ? ["is-look", "is-joy", "is-flap", "is-wave", "is-stretch"] : ["is-look", "is-joy", "is-flap"]));   // 着いたら ひと動き
         }
       }
       if (alive) strollLoop();
@@ -603,11 +707,47 @@ export function mountCharacter(host, {
   }
   touch();
 
+  // ── 登場（entrance）：空から 羽ばたいて おりてくる → 着地で ぽよん → 羽をふって あいさつ ──
+  //   アプリのロード画面（「ホームを開いています…」）が出ているあいだは、かくれて待つ（見えるようになってから おりてくる）
+  //   とちゅうで押す・つかむ などしても、ENTER_MS たったら おわりにする
+  let enterTimer = 0;
+  /** 本体のロード画面が まだ出ているか（この画面が 本体の窓（iframe）の中のとき。core/components/AppFrame.jsx の .app-loading） */
+  const loadingShown = () => {
+    try { return !!window.frameElement?.parentElement?.querySelector(".app-loading.is-on"); } catch { return false; }
+  };
+  const enter = () => {
+    act.classList.remove("is-enter-wait");
+    startAct("is-enter");
+    enterTimer = setTimeout(() => {
+      root.classList.remove("is-entering");
+      act.classList.remove("is-enter");
+      onEnter?.(false);
+      if (!alive || act.classList.length > 1 || sleeping) return;   // ほかの動きの最中なら そのまま
+      doMotion(parts ? "is-wave" : "is-joy");
+      const r = root.getBoundingClientRect();
+      burst(r.left + r.width * 0.3, r.top + r.height * 0.3, "sparkle");
+      setTimeout(() => burst(r.left + r.width * 0.72, r.top + r.height * 0.2, "sparkle"), 250);
+    }, ENTER_MS);
+  };
+  if (entrance && !reduced()) {
+    root.classList.add("is-entering");    // かげが だんだん こくなる（character.css）
+    act.classList.add("is-enter-wait");   // 待っているあいだは 見えない
+    onEnter?.(true);
+    let tries = 0;
+    const waitShown = () => {
+      if (!alive) return;
+      if ((loadingShown() || meshPending) && ++tries < 50) { enterTimer = setTimeout(waitShown, 100); return; }   // 5 秒まで待つ（絵の じゅんびも）
+      enterTimer = setTimeout(enter, tries ? 250 : 0);   // ロード画面が ふわっと消えるのを待ってから
+    };
+    waitShown();
+  }
+
   return {
     root,
     destroy() {
       alive = false;
-      [sayTimer, idleTimer, blinkTimer, sleepTimer, blushTimer, roamTimer, bubbleTimer, strollTimer].forEach(clearTimeout);
+      [sayTimer, idleTimer, blinkTimer, sleepTimer, blushTimer, roamTimer, bubbleTimer, strollTimer, enterTimer, actTimer].forEach(clearTimeout);
+      mesh?.destroy();
       cancelAnimationFrame(frame);
       cancelAnimationFrame(flyFrame);
       document.removeEventListener("pointermove", onPointer);
