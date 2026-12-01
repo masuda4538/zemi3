@@ -185,7 +185,7 @@ body { padding: 0; overflow: hidden; }
   scale: calc(1 - var(--depth, 0) * .25);
   transition: scale .42s ease-in-out;
 }
-.home-records-owl .chara-img { height: clamp(80px, 50cqh, 170px); }   /* 空の枠の高さに合わせる（フレンドも歩けるように、少し小さめ） */
+.home-records-owl .chara-img { height: clamp(104px, 65cqh, 221px); }   /* 空の枠の高さに合わせる（前の 1.3 倍。もとは clamp(80px, 50cqh, 170px)） */
 .home-records-walker { z-index: 9; }   /* スタッピーとふきだしは、いつもフレンド（3〜8）より前 */
 /* ふきだし：スタッピーの右上。しっぽは左（スタッピーのほう）。右に寄ったら（is-left）、左がわに出して しっぽは右 */
 .home-records-bubble {
