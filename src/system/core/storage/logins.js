@@ -6,18 +6,20 @@
 //      （呼んでいるのは core/App.jsx の recordLogin）
 //    ・ゲスト（ログインしていない）のときは記録しない
 //
-//  ★ 保存先：PC の中のファイル（設定の settings.json と同じフォルダーの logins.json）
+//  ★ 保存先：データベース（MariaDB の login_history テーブル。1 日 1 行）
+//      記録するとき（その人の その日の 1 回目）に、Rust の account_login_days で DB に 入れて、
+//      DB に ある ログインした日 ぜんぶを 読みなおす（src-tauri/src/account.rs）
+//    DB に つながっていないときの ために、PC の中のファイルにも 同じものを 覚えておく（つながらないときは こちらを 使う）
 //      Windows のアプリ … C:\Users\<名前>\AppData\Roaming\com.nkc-user.tauri-app\logins.json
 //      WSL で開発中     … ~/.local/share/com.nkc-user.tauri-app/logins.json
-//    ファイルの中身：{ "version": 1, "users": { "ログイン ID": ["2026-11-09", "2026-11-10"] } }
+//    ファイルの中身：{ "version": 1, "users": { "ユーザ ID": ["2026-11-09", "2026-11-10"] } }
 //    ブラウザで開いたとき（npm run dev）は localStorage に保存します。
-//    あとで DB に保存するときは、この中の initLogins（読む）と writeAll（書く）だけを書きかえます。
 //
 //  窓の中（各アプリの js）からは app.loginDays() で読めます（core/frame/bridge.js）
 // ═══════════════════════════════════════════════════════════════
 import { load } from "@tauri-apps/plugin-store";
 import { inTauri } from "./account.js";
-import { currentUserId } from "../../log_in/session.js";
+import { currentUserId, callAccount } from "../../log_in/session.js";
 
 const FILE = "logins.json";
 const FILE_VERSION = 1;
@@ -79,8 +81,24 @@ export function recordLogin() {
       users = { ...users, [userId]: [...days, today].sort() };
       writeAll();
     }
+    syncWithDb(userId, today);
   }
   listeners.forEach((fn) => fn());
+}
+
+/** DB の login_history に 今日を 入れて、その人の ログインした日 ぜんぶを 読みなおす（ほかの PC で ログインした日も 入る）
+ *  DB に つながっていないときは 何もしない（PC の中のファイルの 記録の まま） */
+async function syncWithDb(userId, today) {
+  if (!inTauri) return;
+  try {
+    const days = await callAccount("account_login_days", { userId, day: today });
+    if (currentUserId() !== userId) return;   // とちゅうで ログアウト・別の人に なった
+    users = { ...users, [userId]: [...new Set([...days, ...(users[userId] ?? [])])].sort() };
+    writeAll();
+    listeners.forEach((fn) => fn());
+  } catch (err) {
+    console.warn("ログインした日を データベースに 記録できませんでした（PC の中にだけ 記録しました）。", err);
+  }
 }
 
 /** 前の日・次の日の "YYYY-MM-DD" */

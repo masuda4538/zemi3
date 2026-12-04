@@ -72,6 +72,7 @@
 .reg-viewport { overflow: hidden; margin: 0 -6px; padding: 0 6px; }
 .reg-step { display: flex; flex-direction: column; gap: 14px; min-height: 460px; }   /* いちばん高いステップ（プロフィール）に合わせる */
 .reg-fields { display: flex; flex-direction: column; gap: 10px; }
+.reg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }   /* 姓と名を 横に ならべる */
 .reg-step .lang-picker { flex: 1; min-height: 0; }
 .reg-step .lang-picker .chips { max-height: 232px; overflow-y: auto; padding: 2px; }
 .reg-step.slide-next { animation: reg-from-right .22s var(--ease) both; }

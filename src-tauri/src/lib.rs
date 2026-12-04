@@ -16,12 +16,15 @@
 //  データベース（MariaDB）… 起動したときに 裏で 1 回だけ つなぐ（src/db.rs。つなぎ先は src-tauri/.env）
 //    DB が無いときは つながずに そのまま起動する。各アプリの rust/main.rs からは crate::db::pool() で借りる
 //    画面からは どのアプリでも app.invoke("db_status") で つながっているかが分かる（下の invoke_handler で 先に受け取る）
+//  アカウント（ログイン・新規登録・プロフィール・ログインした日）… src/account.rs（DB の user などの テーブルを使う）
+//    画面の log_in/session.js などが invoke("account_login") のように呼ぶ（「account_」で はじまる名前は 下で 先に受け取る）
 //
 //  使っているプラグイン
 //    opener … URL やフォルダーを開く（設定画面の「フォルダを開く」、app.openUrl）
 //    store  … 設定をファイル（AppData の settings.json）に保存する（src/system/pages/settings/settings.js）
 // ═══════════════════════════════════════════════════════════════
 pub mod db;   // データベースへの接続（src/db.rs）
+pub mod account;   // アカウント（src/account.rs）
 
 use tauri::ipc::{Invoke, InvokeBody};
 use tauri::Runtime;
@@ -89,6 +92,10 @@ pub fn run() {
             // 本体の関数（どのアプリからでも呼べる）：db_status … データベースに つながっているか
             if invoke.message.command() == "db_status" {
                 return typed::<tauri::Wry, _>(tauri::generate_handler![db::db_status])(invoke);
+            }
+            // 本体の関数：account_… … ログイン・新規登録・プロフィール など（src/account.rs）
+            if invoke.message.command().starts_with("account_") {
+                return account::handler()(invoke);
             }
             match app_of(&invoke) {
                 Some(app) => route(&app, invoke),

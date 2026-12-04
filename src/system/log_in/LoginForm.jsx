@@ -1,12 +1,13 @@
 // ═══════════════════════════════════════════════════════════════
 //  アカウント：ログインしていないときの画面
-//    ログイン … ログイン ID とパスワード
-//    新規登録 … ステップごとに進む：① アカウント → ② プロフィール → ③ 言語・試験（任意）→ ④ 確認して登録
-//               （ステップの名前と項目は register.js の STEPS）
+//    ログイン … メールアドレス か ユーザ ID と パスワード（データベースの user テーブルで 確かめる）
+//    新規登録 … ステップごとに進む：① アカウント（メール・パスワード）→ ② プロフィール（ニックネーム・姓名・カタカナ・生年月日・性別）
+//               → ③ 言語・試験（任意）→ ④ 確認して登録（ステップの名前と項目は register.js の STEPS）
+//               ユーザ ID（英数字 8 けた）は 登録すると アプリが 作る（ようこそ画面に 出す）
 //    いちばん下の「新規登録」「ログイン」で切りかえる（横にすべって入れかわり、枠の高さもなめらかに変わる）
 //    ログイン・登録できたら onLogin(ログインした人, "login" か "register") を呼ぶ → LoginScreen.jsx がようこそ画面を出す
 //    使っているところ：起動したときのログインの画面（LoginScreen.jsx）
-//      initialId … ログイン ID の欄に、はじめから入れておく文字（3 か月使わずにログインし直すとき）
+//      initialId … ログインの欄に、はじめから入れておく文字（3 か月使わずにログインし直すとき。ユーザ ID）
 //      notice    … カードの上に出すお知らせ（3 か月たったので、もう一度ログインしてください など）
 //  ログイン・新規登録の関数は session.js、入力のチェックは register.js と core/utils/validate.js
 // ═══════════════════════════════════════════════════════════════
@@ -17,6 +18,7 @@ import { Field, PasswordInput, GenderPicker, BirthDateSelect, MessageSlot, Spinn
 import { getGenders, getLanguages } from "../core/storage/account.js";
 import { login, register } from "./session.js";
 import { emptyRegister, toRegisterInput, STEPS, stepErrors, firstInvalidStep } from "./register.js";
+import { toKatakana } from "../core/utils/validate.js";
 import "./login-form.css";
 
 export default function LoginForm({ onLogin, initialId = "", notice = "" }) {
@@ -74,7 +76,7 @@ function LoginTab({ onLogin, onRegister, initialId = "" }) {
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!userId.trim()) { setError("ログイン ID を入力してください。"); return; }
+    if (!userId.trim()) { setError("メールアドレス か ユーザ ID を入力してください。"); return; }
     setBusy(true);
     setError("");
     try {
@@ -90,10 +92,10 @@ function LoginTab({ onLogin, onRegister, initialId = "" }) {
     <form className="form acc-form" onSubmit={submit} noValidate>
       <div className="acc-head">
         <h2>おかえりなさい</h2>
-        <p>ログイン ID とパスワードを入力してください。</p>
+        <p>メールアドレス（または ユーザ ID）と パスワードを入力してください。</p>
       </div>
-      <Field label="ログイン ID">
-        <input className="input" value={userId} onChange={(e) => { setUserId(e.target.value); setError(""); }} autoComplete="username" spellCheck={false} autoFocus />
+      <Field label="メールアドレス か ユーザ ID">
+        <input className="input" value={userId} onChange={(e) => { setUserId(e.target.value); setError(""); }} autoComplete="username" spellCheck={false} autoFocus placeholder="例：taro@example.com ／ K7QD2M4X" />
       </Field>
       <Field label="パスワード">
         <PasswordInput value={password} onChange={setPassword} />
@@ -194,8 +196,8 @@ function RegisterForm({ onLogin, onSwitch }) {
 
           {step === 0 && (
             <div className="reg-fields">
-              <Field label="ログイン ID" help="半角英数字と _ - で 4〜16 文字" error={errors.userId}>
-                <input className="input" value={form.userId} onChange={(e) => set("userId")(e.target.value)} autoComplete="username" spellCheck={false} maxLength={16} />
+              <Field label="メールアドレス" help="ログインに 使います（ユーザ ID でも ログインできます）" error={errors.mail}>
+                <input className="input" type="email" value={form.mail} onChange={(e) => set("mail")(e.target.value)} autoComplete="email" spellCheck={false} />
               </Field>
               <Field label="パスワード" help="8〜64 文字" error={errors.password}>
                 <PasswordInput value={form.password} onChange={set("password")} autoComplete="new-password" />
@@ -208,12 +210,26 @@ function RegisterForm({ onLogin, onSwitch }) {
 
           {step === 1 && (
             <div className="reg-fields">
-              <Field label="名前" reserve error={errors.name}>
-                <input className="input" value={form.name} onChange={(e) => set("name")(e.target.value)} autoComplete="name" />
+              <Field label="ニックネーム" help="広場や フレンドの一覧に 出る 名前" error={errors.name}>
+                <input className="input" value={form.name} onChange={(e) => set("name")(e.target.value)} autoComplete="nickname" />
               </Field>
-              <Field label="メールアドレス" reserve error={errors.mail}>
-                <input className="input" type="email" value={form.mail} onChange={(e) => set("mail")(e.target.value)} autoComplete="email" spellCheck={false} />
-              </Field>
+              {/* 名前：姓と名を 別々に（漢字。外国の人は 本名）。その下に カタカナ（ひらがなで 入れても、欄から 出ると カタカナになる） */}
+              <div className="reg-row">
+                <Field label="姓" reserve error={errors.lastName}>
+                  <input className="input" value={form.lastName} onChange={(e) => set("lastName")(e.target.value)} autoComplete="family-name" placeholder="例：田中 ／ Smith" />
+                </Field>
+                <Field label="名" reserve error={errors.firstName}>
+                  <input className="input" value={form.firstName} onChange={(e) => set("firstName")(e.target.value)} autoComplete="given-name" placeholder="例：太郎 ／ Emily" />
+                </Field>
+              </div>
+              <div className="reg-row">
+                <Field label="姓（カタカナ）" reserve error={errors.lastNameKana}>
+                  <input className="input" value={form.lastNameKana} onChange={(e) => set("lastNameKana")(e.target.value)} onBlur={(e) => set("lastNameKana")(toKatakana(e.target.value))} placeholder="例：タナカ ／ スミス" />
+                </Field>
+                <Field label="名（カタカナ）" reserve error={errors.firstNameKana}>
+                  <input className="input" value={form.firstNameKana} onChange={(e) => set("firstNameKana")(e.target.value)} onBlur={(e) => set("firstNameKana")(toKatakana(e.target.value))} placeholder="例：タロウ ／ エミリー" />
+                </Field>
+              </div>
               <Field label="生年月日" reserve error={errors.birth}>
                 <BirthDateSelect value={form.birth} onChange={set("birth")} />
               </Field>
@@ -278,8 +294,13 @@ function Review({ form, genders, languages, onEdit }) {
   const langs = languages.filter((l) => form.languageIds.includes(l.languageId));
   const { year, month, day } = form.birth;
   const groups = [
-    { step: 0, rows: [["ログイン ID", form.userId.trim()], ["パスワード", "●".repeat(Math.min([...form.password].length, 16))]] },
-    { step: 1, rows: [["名前", form.name.trim()], ["メールアドレス", form.mail.trim()], ["生年月日", `${year}年 ${month}月 ${day}日`], ["性別", gender]] },
+    { step: 0, rows: [["メールアドレス", form.mail.trim()], ["パスワード", "●".repeat(Math.min([...form.password].length, 16))], ["ユーザ ID", "登録すると 作られます（英数字 8 けた）"]] },
+    { step: 1, rows: [
+      ["ニックネーム", form.name.trim()],
+      ["名前", `${form.lastName.trim()} ${form.firstName.trim()}`],
+      ["名前（カタカナ）", `${form.lastNameKana.trim()} ${form.firstNameKana.trim()}`],
+      ["生年月日", `${year}年 ${month}月 ${day}日`], ["性別", gender],
+    ] },
   ];
   return (
     <div className="reg-review">

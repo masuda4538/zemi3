@@ -3,13 +3,17 @@
 //  画面は LoginForm.jsx の RegisterForm、登録する関数は session.js の register
 // ═══════════════════════════════════════════════════════════════
 import {
-  checkUserId, checkPassword, checkConfirm, checkName, checkMail, checkGender, checkBirth, toDateString,
+  checkPassword, checkConfirm, checkNickname, checkRealName, checkKana, checkMail, checkGender, checkBirth, toDateString,
 } from "../core/utils/validate.js";
 
-/** 新規登録フォームの最初の値 */
+/** 新規登録フォームの最初の値
+ *  ユーザ ID（英数字 8 けた）は 入力しない（登録すると アプリが 作る。ログインは メールアドレス か ユーザ ID） */
 export const emptyRegister = () => ({
-  userId: "",
-  name: "",
+  name: "",            // ニックネーム（user.user_name）
+  lastName: "",        // 姓（漢字。外国の人は 本名）
+  firstName: "",       // 名
+  lastNameKana: "",    // 姓（カタカナ）
+  firstNameKana: "",   // 名（カタカナ）
   password: "",
   confirm: "",
   mail: "",
@@ -20,8 +24,11 @@ export const emptyRegister = () => ({
 
 /** 新規登録の入力チェック → 項目ごとのメッセージ（問題なければ ""） */
 export const checkRegister = (f) => ({
-  userId: checkUserId(f.userId.trim()),
-  name: checkName(f.name),
+  name: checkNickname(f.name),
+  lastName: checkRealName(f.lastName, "姓"),
+  firstName: checkRealName(f.firstName, "名"),
+  lastNameKana: checkKana(f.lastNameKana, "姓"),
+  firstNameKana: checkKana(f.firstNameKana, "名"),
   password: checkPassword(f.password),
   confirm: checkConfirm(f.password, f.confirm),
   mail: checkMail(f.mail),
@@ -33,8 +40,8 @@ export const checkRegister = (f) => ({
 //  ステップを増やす・入れかえるときは、ここと LoginForm.jsx の RegisterForm（ステップごとの中身）を直します。
 //  fields … そのステップで入力する項目（「次へ」を押したときに、ここだけチェックする）
 export const STEPS = [
-  { key: "account",   title: "アカウント",   desc: "ログインに使う ID とパスワードを決めます。",               fields: ["userId", "password", "confirm"] },
-  { key: "profile",   title: "プロフィール", desc: "名前・メールアドレス・生年月日・性別を入力します。",       fields: ["name", "mail", "birth", "genderId"] },
+  { key: "account",   title: "アカウント",   desc: "ログインに使う メールアドレスとパスワードを決めます。",   fields: ["mail", "password", "confirm"] },
+  { key: "profile",   title: "プロフィール", desc: "ニックネーム・名前（カタカナも）・生年月日・性別を入力します。", fields: ["name", "lastName", "firstName", "lastNameKana", "firstNameKana", "birth", "genderId"] },
   { key: "languages", title: "言語・試験",   desc: "勉強している言語や、受ける・持っている試験を選びます。", fields: [], optional: true },
   { key: "confirm",   title: "確認",         desc: "内容を確かめて「登録してはじめる」を押してください。", fields: [] },
 ];
@@ -53,10 +60,13 @@ export function firstInvalidStep(form, before = STEPS.length) {
   return -1;
 }
 
-/** session.js の register に送る形にする */
+/** session.js の register に送る形にする（Rust の account_register の input） */
 export const toRegisterInput = (f) => ({
-  userId: f.userId.trim(),
   name: f.name.trim(),
+  lastName: f.lastName.trim(),
+  firstName: f.firstName.trim(),
+  lastNameKana: f.lastNameKana.trim(),
+  firstNameKana: f.firstNameKana.trim(),
   password: f.password,
   mail: f.mail.trim(),
   genderId: f.genderId,

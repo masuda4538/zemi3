@@ -7,14 +7,51 @@
 //  画面：LoginScreen.jsx（起動したときの画面）・LoginForm.jsx（ログイン / 新規登録の入力）・register.js（新規登録の入力チェック）
 //  プロフィールの変更などは core/storage/account.js にあります。
 //
-//  ★ 今はデータベースを使っていません。ログインはログイン ID を入れれば入れます（パスワードはまだ確かめません）。
-//    あとでデータベースをつなぐときは、login・register の中身を Rust（invoke）を呼ぶ形に書きかえます。
+//  ★ データベース（MariaDB の user テーブル）を使います（Rust：src-tauri/src/account.rs）
+//    ・ログイン … 「メールアドレス か ユーザ ID」と パスワード（invoke("account_login")）
+//    ・新規登録 … user テーブルに 入れる。ユーザ ID（英数字 8 けた）は アプリが 作る（invoke("account_register")）
+//    ・DB に つながっていないときは、ログイン・新規登録が できない（理由の文が 出る）
+//      ただし、前に ログインして 覚えている人は、そのまま 使える（起動したときに DB に つながっていれば、DB の 最新の 情報に する）
+//    ・ブラウザで 開いたとき（npm run dev）は DB が 使えないので、ログイン・新規登録は できない
 // ═══════════════════════════════════════════════════════════════
 import { load } from "@tauri-apps/plugin-store";
-import { inTauri, makeUser } from "../core/storage/account.js";
+import { invoke } from "@tauri-apps/api/core";
+import { inTauri } from "../core/storage/account.js";
 
-const wait = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms)); // 通信しているように少し待つ
 const copy = (u) => JSON.parse(JSON.stringify(u));
+const pad = (n) => String(n).padStart(2, "0");
+/** 今日（PC の 日付）を "2026-12-04" の形で */
+export const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+// ───────── データベース（Rust）を 呼ぶ ─────────
+const NO_APP = "ログイン・新規登録は アプリ（npm run tauri dev）で 開いたときだけ できます（データベースを 使うため）。";
+
+/** 起動してすぐは DB に つないでいる とちゅうなので、結果が 出るまで 待つ（いちばん長く 5 秒）。つながっていれば true */
+export async function dbReady() {
+  if (!inTauri) return false;
+  for (let i = 0; i < 50; i++) {
+    try {
+      const s = await invoke("db_status");
+      if (s.connected) return true;
+      if (!s.message.includes("つないでいるところ")) return false;   // つながらなかった（理由は s.message）
+    } catch {
+      return false;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return false;
+}
+
+/** Rust の アカウントの 関数を呼ぶ（src-tauri/src/account.rs の account_…）。失敗したら 画面に出せる文を throw */
+export async function callAccount(name, args = {}) {
+  if (!inTauri) throw NO_APP;
+  await dbReady();
+  try {
+    return await invoke(name, args);
+  } catch (err) {
+    throw String(err);
+  }
+}
 
 let me = null;   // ログインしている人（ログアウト中は null）
 
@@ -28,7 +65,8 @@ const SESSION_FILE = "session.json";
 const SESSION_KEY = "session";       // ブラウザのとき（localStorage）
 let sessionStore = null;
 
-/** 起動したときに 1 回だけ呼ぶ：前にログインしていた人を読む（src/main.jsx） */
+/** 起動したときに 1 回だけ呼ぶ：前にログインしていた人を読む（src/main.jsx）
+ *  DB に つながっていれば、DB の 最新の 情報に する（DB に いない人・退会した人なら、ログアウトした ことにする） */
 export async function initSession() {
   try {
     if (inTauri) {
@@ -52,14 +90,28 @@ export async function initSession() {
       me = null;
     }
   }
+  // 覚えていた人を DB で 確かめる（DB に つながっていないときは、覚えていた 情報の まま 使う）
+  if (me && (await dbReady())) {
+    try {
+      me = await invoke("account_get_me", { userId: me.userId });
+      await saveSession();
+    } catch (err) {
+      if (String(err).includes("見つかりません")) {   // DB に いない人（前の 仮の ログインの人・退会した人）→ ログインし直してもらう
+        me = null;
+        await saveSession();
+      }
+    }
+  }
 }
 
 /** 起動したときに、期限が切れてログインし直してもらう人のログイン ID（なければ ""） */
 export const expiredUserId = () => expiredUser?.userId ?? "";
 
-/** 「今使っている」と記録する（ログインしている間、core/App.jsx が起動したときと 1 時間ごとに呼ぶ） */
+/** 「今使っている」と記録する（ログインしている間、core/App.jsx が起動したときと 1 時間ごとに呼ぶ）
+ *  DB の user.last_active_at も 今の 日時に する（オンラインの 表示に 使う。つながっていなければ しない） */
 export async function touchSession() {
   if (!me) return;
+  if (inTauri) invoke("account_touch", { userId: me.userId }).catch(() => { /* DB に つながっていなくても よい */ });
   lastActiveAt = new Date().toISOString();
   try {
     if (sessionStore) { await sessionStore.set("lastActiveAt", lastActiveAt); await sessionStore.save(); }
@@ -88,23 +140,22 @@ async function saveSession() {
 /** 起動したときにログインしている人（していなければ null）。App.jsx が最初に使う */
 export const savedUser = () => (me ? copy(me) : null);
 
-/** 新規登録（入力のチェックは register.js で済んでいる）。登録した人でログインした状態になる */
+/** 新規登録（入力のチェックは register.js で済んでいる）。DB の user に 入れて、その人で ログインした状態になる
+ *  ユーザ ID（英数字 8 けた）は Rust が 作る（返ってきた user.userId） */
 export async function register(input) {
-  await wait();
-  me = makeUser(input);
+  me = await callAccount("account_register", { input, day: today() });
   expiredUser = null;
   await saveSession();
   await touchSession();
   return copy(me);
 }
 
-/** ログイン：今はログイン ID を入れれば入れる（パスワードはまだ確かめない） */
-export async function login(userId, _password) {
-  await wait();
-  const id = (userId ?? "").trim();
-  if (!id) throw "ログイン ID を入力してください。";
-  // 期限が切れていた人が同じ ID でログインし直したときは、前の名前・アイコンなどをそのまま使う
-  me = expiredUser?.userId === id ? expiredUser : makeUser({ userId: id, name: id, mail: `${id}@example.com` });
+/** ログイン：loginId は メールアドレス か ユーザ ID。DB の パスワードと くらべる */
+export async function login(loginId, password) {
+  const id = (loginId ?? "").trim();
+  if (!id) throw "メールアドレス か ユーザ ID を入力してください。";
+  if (!password) throw "パスワードを入力してください。";
+  me = await callAccount("account_login", { loginId: id, password, day: today() });
   expiredUser = null;
   await saveSession();
   await touchSession();
