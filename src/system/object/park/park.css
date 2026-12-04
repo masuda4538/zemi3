@@ -1,0 +1,119 @@
+/* ═════════ 公園（広場の 景色と もの）の 見た目と 動き（park.js が 作る形） ═════════
+   .pk-backdrop … 奥の 街なみ（.pk-skyline）と 木のならび（.pk-treeline）
+   .pk-ground   … 地面　.pk-prop … もの 1 つ（--x 左右 % ／ --y 足もとの 高さ % ／ --h 高さ %）
+   外がわの data-time（morning 朝／day 昼／evening 夕方／night 夜）で 色が 変わる。夜は 街灯が 光る
+   使う画面で、.pk-backdrop・.pk-ground の 置く場所と、外がわに container-type: size（cqh を 使うため）を 決める */
+
+/* ── 色（平らな イラストの 明るい色） ── */
+.pk-bld-back { fill: #d3e9f8; }
+.pk-bld { fill: #b9dcf3; }
+.pk-win { fill: #e6f4fd; }
+.pk-bgtree .pk-leaf { fill: #69bf7b; } .pk-bgtree .pk-leaf-2 { fill: #58ad6b; }
+.pk-trunk { fill: #8b5e3c; }
+.pk-leaf { fill: #5cbd73; } .pk-leaf-2 { fill: #48a660; } .pk-leaf-hi { fill: #7fd08f; }
+.pk-hedge { fill: #4fae66; }
+.pk-fence-rail { fill: none; stroke: #c4573d; stroke-width: 5; }
+.pk-fence-post { fill: none; stroke: #c4573d; stroke-width: 3; }
+.pk-grass { fill: #bfe5b2; } .pk-grass-2 { fill: #aedda1; }   /* 人が 見やすいように 明るく うすい 色 */
+.pk-path { fill: #faeae3; } .pk-path-edge { fill: #efd5ca; } .pk-path-line { fill: none; stroke: #efd5ca; stroke-width: 4; }
+.pk-curb { fill: #d9cbc2; }
+.pk-stone { fill: #ece0d8; } .pk-stone-dot { fill: #dccbc0; } .pk-stone-light { fill: #f5ede7; }   /* 石だたみ：うすい ベージュ（人の色が うもれない） */
+.pk-sand { fill: #f9eed2; } .pk-step { fill: #e9edf2; }
+.pk-iron { fill: #2f3a46; }
+.pk-lamp-glass { fill: #fff6d6; }
+.pk-glow { fill: #ffe9a3; opacity: 0; transition: opacity .8s; filter: blur(4px); }
+.pk-wood { fill: #b85a32; } .pk-wood-2 { fill: #a24d29; }
+.pk-flower { fill: #ffd84a; }
+.pk-bin { fill: #4b5a68; }
+.pk-stone-w { fill: #f4f6fa; } .pk-stone-w2 { fill: #d9dfe8; }
+.pk-water { fill: #78c6f1; }
+.pk-ripple { fill: none; stroke: #bfe6fb; stroke-width: 3; stroke-linecap: round; }
+.pk-fall, .pk-jet { fill: none; stroke: #a9dcf8; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 10 8; }
+.pk-spray { fill: none; stroke: #a9dcf8; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 6 7; }
+.pk-bird { fill: #9aa6b4; } .pk-bird-2 { fill: #7d8a99; } .pk-eye { fill: #1f2933; } .pk-beak { fill: #f0a24a; }
+.pk-leg { fill: none; stroke: #e0836a; stroke-width: 2; stroke-linecap: round; }
+.pk-blue { fill: #3f7fd8; } .pk-red { fill: #e5573e; } .pk-red-2 { fill: #c8452f; } .pk-yellow { fill: #f4bf3a; }
+.pk-chain { fill: none; stroke: #7c8796; stroke-width: 2.5; }
+.pk-pool-top { fill: #f08a63; } .pk-pool-side { fill: #d9663f; }
+.pk-boat { fill: #fff; }
+
+/* ── 置き方 ── */
+.pk-backdrop { position: absolute; inset: 0; z-index: -2; pointer-events: none; }
+.pk-skyline { position: absolute; left: 0; width: 100%; bottom: 44%; height: 30%; display: block; }
+.pk-treeline { position: absolute; left: 0; width: 100%; bottom: 41.5%; height: 19%; display: block; }
+.pk-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 45%; z-index: -1; pointer-events: none; }
+.pk-ground-svg { display: block; width: 100%; height: 100%; }
+.pk-prop {
+  position: absolute; left: calc(var(--x) * 1%); bottom: calc(var(--y) * 1%); height: calc(var(--h) * 1cqh);
+  translate: -50% 0; pointer-events: none;
+}
+.pk-prop svg { display: block; height: 100%; width: auto; overflow: visible; }
+.pk-prop svg.is-flip { scale: -1 1; }
+
+/* ── 動き ── */
+/* 噴水・プールの 水：流れる（点線を ずらす） */
+.pk-fall, .pk-jet { animation: pk-flow .7s linear infinite; }
+.pk-spray { animation: pk-flow .5s linear infinite; }
+@keyframes pk-flow { to { stroke-dashoffset: -18; } }
+.pk-ripple { animation: pk-ripple 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 50%; }
+@keyframes pk-ripple { 0%, 100% { opacity: .9; scale: 1; } 50% { opacity: .4; scale: 1.08 1; } }
+/* ═════════ ハト（mountPigeons。1 羽ずつ ずらす：--pg-delay） ═════════
+   .pk-pg-all … 体ぜんたい（足もとを 中心に 前へ かたむく）　.pk-pigeon-head … 首と 頭（首の つけねを 中心に 回す）
+   つつく：体を 前に かたむけて（しっぽが 上がる）、頭を すばやく 3 回 つんつん → 頭を 上げて きょろきょろ */
+.pk-pg-all, .pk-pigeon-head { transform-box: view-box; animation-duration: 4.2s; animation-timing-function: ease-in-out; animation-iteration-count: infinite; animation-delay: var(--pg-delay, 0s); }
+.pk-pg-all { transform-origin: 18px 30px; animation-name: pk-tilt; }
+.pk-pigeon-head { transform-origin: 23px 21px; animation-name: pk-peck; }
+@keyframes pk-tilt { 0%, 36% { rotate: 0deg; } 41%, 60% { rotate: 12deg; } 68%, 100% { rotate: 0deg; } }
+@keyframes pk-peck {
+  0%, 36% { rotate: 0deg; }
+  42% { rotate: 56deg; } 46% { rotate: 32deg; }   /* つん */
+  50% { rotate: 58deg; } 54% { rotate: 32deg; }   /* つん */
+  58% { rotate: 55deg; }                          /* つん */
+  66% { rotate: 0deg; }
+  74%, 80% { rotate: -14deg; }                    /* 頭を 上げて きょろきょろ */
+  88%, 100% { rotate: 0deg; }
+}
+.pk-pg-fly { display: none; }
+/* 押せる ハト：押しやすいように 少し 大きめの 当たり */
+.pk-pigeon.is-bird { pointer-events: auto; cursor: pointer; padding: 6px; margin: -6px; box-sizing: content-box; }
+/* 歩くとき：首を 前後に ふって（ハトの 歩き方）、体が 小さく はずむ。つつかない */
+.pk-pigeon.is-walking .pk-pigeon-head { animation: pk-bob .3s ease-in-out infinite alternate; }
+.pk-pigeon.is-walking .pk-pg-all { animation: pk-hop .3s ease-in-out infinite alternate; }
+@keyframes pk-bob { from { translate: -2px 0; } to { translate: 2.5px 0; } }
+@keyframes pk-hop { from { translate: 0 0; } to { translate: 0 -1px; } }
+/* 飛んでいるあいだ：たたんだ 羽と 足を かくして、広げた 羽を ぱたぱた。首は つつかない */
+.pk-pigeon.is-flying .pk-pg-wing, .pk-pigeon.is-flying .pk-pg-legs { display: none; }
+.pk-pigeon.is-flying .pk-pg-fly { display: inline; transform-box: view-box; transform-origin: 18px 19px; animation: pk-flap .16s ease-in-out infinite alternate; }
+.pk-pigeon.is-flying :is(.pk-pigeon-head, .pk-pg-all) { animation: none; }
+.pk-pigeon.is-flying .pk-pigeon-head { rotate: -12deg; }
+@keyframes pk-flap { from { scale: 1 1; } to { scale: 1 -.55; } }
+/* 止まったとき：足が ついて ぽよん */
+.pk-pigeon.is-landing svg { transform-origin: 50% 100%; animation: pk-land .45s ease-out; }
+@keyframes pk-land { 0% { transform: scale(1.12, .84); } 50% { transform: scale(.96, 1.05); } 100% { transform: none; } }
+.pk-bird-neck { fill: #8e86b8; }   /* 首の むらさきっぽい つや */
+/* ブランコ：上の 棒を 中心に ゆれる（2 つ ずらす） */
+.pk-swing-a, .pk-swing-b { transform-box: view-box; transform-origin: 85px 14px; animation: pk-swing 3s ease-in-out infinite; }
+.pk-swing-b { animation-delay: -1.3s; animation-duration: 3.6s; }
+@keyframes pk-swing { 0%, 100% { rotate: -14deg; } 50% { rotate: 14deg; } }
+/* シーソー：ぎったん ばったん */
+.pk-seesaw-bar { transform-box: view-box; transform-origin: 80px 32px; animation: pk-seesaw 3.4s ease-in-out infinite; }
+@keyframes pk-seesaw { 0%, 100% { rotate: -9deg; } 50% { rotate: 9deg; } }
+/* プールの 小さな ふね：ぷかぷか */
+.pk-boat { animation: pk-boat 2.8s ease-in-out infinite; }
+@keyframes pk-boat { 0%, 100% { translate: 0 0; } 50% { translate: -10px 1px; } }
+.reduce-motion :is(.pk-fall, .pk-jet, .pk-spray, .pk-ripple, .pk-pigeon-head, .pk-pg-all, .pk-pg-fly, .pk-swing-a, .pk-swing-b, .pk-seesaw-bar, .pk-boat) { animation: none; }
+.reduce-motion .pk-pigeon.is-landing svg { animation: none; }
+
+/* ── 時間帯 ── */
+:is([data-time="morning"]) :is(.pk-backdrop, .pk-ground, .pk-prop) { filter: sepia(.12) saturate(1.05) brightness(1.02); }
+:is([data-time="evening"]) :is(.pk-backdrop, .pk-ground, .pk-prop) { filter: sepia(.3) saturate(1.15) hue-rotate(-8deg) brightness(.93); }
+:is([data-time="night"]) :is(.pk-backdrop, .pk-ground, .pk-prop) { filter: brightness(.5) saturate(.75) hue-rotate(8deg); }
+:is([data-time="night"]) .pk-lamp { filter: none; }   /* 街灯は 暗くしない（光っているので） */
+:is([data-time="night"]) .pk-lamp .pk-iron { fill: #1c242d; }
+:is([data-time="night"]) .pk-glow { opacity: .9; }
+:is([data-time="night"]) .pk-lamp-glass { fill: #fff3b8; }
+:is([data-time="night"]) .pk-win { fill: #ffe9a3; }   /* 夜は ビルの まどに あかり */
+:is([data-time="evening"]) .pk-glow { opacity: .35; }
+/* ダークモード：少し 暗く */
+:root[data-theme="dark"] :is([data-time="day"], [data-time="morning"]) :is(.pk-backdrop, .pk-ground, .pk-prop) { filter: brightness(.78) saturate(.9); }
+.pk-backdrop, .pk-ground, .pk-prop { transition: filter .8s; }

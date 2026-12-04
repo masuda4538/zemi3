@@ -1,9 +1,10 @@
 // ═══════════════════════════════════════════════════════════════
-//  ホーム：掲示板のランキング（お気に入りの広場の奥のコルクボード。今週の勉強時間。
-//          ★ フレンドの時間・連続日数と、仮のメンバー（RANKING_SAMPLE）は 今は仮のデータ）
+//  ホーム：掲示板のランキング（どの広場も 奥の まん中の コルクボード。その広場の人 ＋ 自分の、今週の勉強時間。
+//          ★ フレンド・おすすめの人の 時間・連続日数は 今は仮のデータ）
 //  掲示板の絵（木のわく ＋ コルクボード ＋ 足）は object/board。ここは、そのコルクボードの上に入れる中身
 //  使い方（js/main.js）
-//    const ranking = mountRanking({ board: 掲示板を入れる場所, getRows: () => [人], format: (秒) => "1時間20分", guestNote: () => "" });
+//    const ranking = mountRanking({ board: 掲示板を入れる場所, getRows: () => [人], format: (秒) => "1時間20分", guestNote: () => "", title: "お気に入りの ランキング" });
+//      title … 全員の順位の モーダルの 見出し（広場ごとに 変える）。広場 1 つにつき 1 回よぶ
 //    ranking.draw()   … 中身を書き直す（勉強時間・お気に入り・ログインしている人が変わったとき）
 //    人 … { userId, name, color, sec（今週の勉強時間・秒）, streak（連続日数）, me（自分なら true） }
 //  コルクボードの上に出すもの
@@ -26,7 +27,9 @@ import { drawBoard, boardIcon as icon } from "../../../object/board/board.js";  
 /** HTML に入れても こわれないように */
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-export function mountRanking({ board, getRows, format, guestNote = () => "" }) {
+let modalCount = 0;   // モーダルの 見出しの id を 広場ごとに 分ける
+export function mountRanking({ board, getRows, format, guestNote = () => "", title = "今週の勉強時間ランキング" }) {
+  const titleId = `rk-modal-title-${++modalCount}`;
   const { body } = drawBoard(board, { legs: true, sign: "今週の勉強時間" });   // 見出しの板は かかない。わくの上に アーチの看板を立てる
 
   /** 時間の長い順にならべて、順位をつける（同じ時間なら同じ順位） */
@@ -98,7 +101,7 @@ export function mountRanking({ board, getRows, format, guestNote = () => "" }) {
   // ───────── 全員の順位のモーダル（<dialog>。showModal で開くと、うしろは押せなくなり、Esc で とじる） ─────────
   const dialog = document.createElement("dialog");
   dialog.className = "rk-modal";
-  dialog.setAttribute("aria-labelledby", "rk-modal-title");
+  dialog.setAttribute("aria-labelledby", titleId);
   document.body.append(dialog);
   const CLOSE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
 
@@ -131,7 +134,7 @@ export function mountRanking({ board, getRows, format, guestNote = () => "" }) {
       <div class="rk-box">
         <header class="rk-head">
           <span class="rk-head-icon">${icon("crown")}</span>
-          <h2 id="rk-modal-title">今週の勉強時間ランキング</h2>
+          <h2 id="${titleId}">${esc(title)}<small class="rk-sub">今週の勉強時間</small></h2>
           <button type="button" class="rk-close" aria-label="とじる">${CLOSE}</button>
         </header>
         ${summary}
