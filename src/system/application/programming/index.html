@@ -93,9 +93,9 @@
                         <div class="relative flex items-center border-r border-slate-300 dark:border-slate-700 pr-1 shrink-0">
                             <i data-lucide="filter" class="w-3.5 h-3.5 absolute left-2 text-brand-600 dark:text-brand-400 pointer-events-none"></i>
                             <select id="headerCategoryDropdown" onchange="setCategory(this.value)" aria-label="カテゴリフィルター" class="appearance-none bg-transparent pl-7 pr-5 sm:pr-6 py-1 text-xs font-bold text-slate-800 dark:text-slate-200 rounded-lg cursor-pointer hover:text-brand-600 focus:outline-none transition-colors max-w-[110px] sm:max-w-none truncate">
-                                <option value="all">すべて (8)</option>
-                                <option value="output">基本出力 (2)</option>
-                                <option value="calc">変数・計算 (2)</option>
+                                <option value="all">すべて (10)</option>
+                                <option value="output">基本出力・入力 (3)</option>
+                                <option value="calc">変数・計算 (3)</option>
                                 <option value="branch">条件分岐 (2)</option>
                                 <option value="loop">リスト・ループ (2)</option>
                             </select>
@@ -178,7 +178,7 @@
                                     <i data-lucide="check-square" class="w-4 h-4"></i>
                                     <span>課題演習</span>
                                 </span>
-                                <span class="text-[10px] px-1.5 py-0.5 rounded-md font-bold">8</span>
+                                <span id="navTasksCountBadge" class="text-[10px] px-1.5 py-0.5 rounded-md font-bold">10</span>
                             </button>
                             <button onclick="switchView('projects')" id="nav-projects" class="focus-ring w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-all">
                                 <span class="flex items-center space-x-2">
@@ -214,9 +214,9 @@
                             <i data-lucide="layers" class="w-3 h-3 text-brand-500 mr-1"></i>問題カテゴリ
                         </p>
                         <div class="space-y-0.5">
-                            <button onclick="setCategory('all')" id="cat-all" class="cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-200/80 dark:bg-slate-800 text-brand-600 dark:text-brand-400 transition-all"><span>すべて</span><span class="text-[10px] font-mono text-slate-400">8</span></button>
-                            <button onclick="setCategory('output')" id="cat-output" class="cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-all"><span>基本出力 (print)</span><span class="text-[10px] font-mono text-slate-400">2</span></button>
-                            <button onclick="setCategory('calc')" id="cat-calc" class="cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-all"><span>変数・計算</span><span class="text-[10px] font-mono text-slate-400">2</span></button>
+                            <button onclick="setCategory('all')" id="cat-all" class="cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-200/80 dark:bg-slate-800 text-brand-600 dark:text-brand-400 transition-all"><span>すべて</span><span class="text-[10px] font-mono text-slate-400">10</span></button>
+                            <button onclick="setCategory('output')" id="cat-output" class="cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-all"><span>基本出力・入力</span><span class="text-[10px] font-mono text-slate-400">3</span></button>
+                            <button onclick="setCategory('calc')" id="cat-calc" class="cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-all"><span>変数・計算</span><span class="text-[10px] font-mono text-slate-400">3</span></button>
                             <button onclick="setCategory('branch')" id="cat-branch" class="cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-all"><span>条件分岐 (if)</span><span class="text-[10px] font-mono text-slate-400">2</span></button>
                             <button onclick="setCategory('loop')" id="cat-loop" class="cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-all"><span>リスト・ループ</span><span class="text-[10px] font-mono text-slate-400">2</span></button>
                         </div>
@@ -303,11 +303,12 @@
                             </select>
                         </div>
                         <textarea id="customTaskDescInput" rows="2" placeholder="問題文・お題の説明（例: 変数 name を使って「こんにちは〇〇さん」と出力しよう）" class="w-full px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs outline-none focus:ring-2 focus:ring-indigo-500/40"></textarea>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                            <input id="customTaskExpectedInput" type="text" placeholder="期待される出力（改行は \n で指定）" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-mono outline-none focus:ring-2 focus:ring-indigo-500/40">
-                            <input id="customTaskTokensInput" type="text" placeholder="必須キーワード（カンマ区切り 例: print,name）" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-mono outline-none focus:ring-2 focus:ring-indigo-500/40">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                            <input id="customTaskExpectedInput" type="text" placeholder="期待される出力（改行は \n）" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-mono outline-none focus:ring-2 focus:ring-indigo-500/40">
+                            <input id="customTaskStdinInput" type="text" placeholder="事前入力値 input()用（任意・\n区切り）" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-mono outline-none focus:ring-2 focus:ring-indigo-500/40">
+                            <input id="customTaskTokensInput" type="text" placeholder="必須キーワード（例: print,input）" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-mono outline-none focus:ring-2 focus:ring-indigo-500/40">
                             <select id="customTaskCatInput" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold outline-none">
-                                <option value="output">基本出力 (print)</option>
+                                <option value="output">基本出力・入力</option>
                                 <option value="calc">変数・計算</option>
                                 <option value="branch">条件分岐 (if)</option>
                                 <option value="loop">リスト・ループ</option>
@@ -321,31 +322,8 @@
                         </div>
                     </div>
 
-                    <!-- Hero Resume Task Banner (aligned with research Hero Featured Banner) -->
-                    <div id="resumeTaskSection" class="relative bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl overflow-hidden shadow-xl border border-indigo-500/30 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 card-hover-effect">
-                        <div class="absolute -right-20 -bottom-20 w-72 h-72 bg-brand-500/15 rounded-full blur-3xl pointer-events-none"></div>
-                        <div class="space-y-2 relative z-10 min-w-0">
-                            <div class="flex items-center flex-wrap gap-2">
-                                <span class="px-2.5 py-1 bg-gradient-to-r from-amber-500 to-rose-500 text-white font-black text-[10px] rounded-lg shadow-md flex items-center gap-1 uppercase tracking-wider">
-                                    <i data-lucide="play-circle" class="w-3.5 h-3.5"></i> 前回のつづきから
-                                </span>
-                                <span class="text-[11px] text-slate-300 font-mono" id="resumeLastAccess">最終学習: 2026/11/16 10:10</span>
-                            </div>
-                            <h3 class="font-black text-base sm:text-lg text-white leading-snug" id="resumeTaskTitle">
-                                課題03: 年齢を表示しよう
-                            </h3>
-                            <p class="text-xs text-slate-300 leading-relaxed" id="resumeTaskDesc">
-                                変数と数値を組み合わせて「ねんれいは 10さいです」と出力します。
-                            </p>
-                        </div>
-                        <button onclick="resumeLastTask()" class="focus-ring relative z-10 px-4 py-2.5 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white rounded-lg text-xs font-bold shadow-md flex items-center gap-1.5 shrink-0 transition-all active:scale-95">
-                            <span>続きを再開する</span>
-                            <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
-                        </button>
-                    </div>
-
-                    <!-- Difficulty Filter Bar -->
-                    <div class="bg-white dark:bg-slate-900 px-4 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-wrap items-center justify-between gap-2">
+                    <!-- Difficulty & Completion Filter Bar -->
+                    <div class="bg-white dark:bg-slate-900 px-4 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
                         <div class="flex items-center gap-1.5 flex-wrap">
                             <span class="text-xs font-bold text-slate-500 dark:text-slate-400 mr-1 flex items-center gap-1">
                                 <i data-lucide="filter" class="w-3.5 h-3.5 text-brand-500"></i>難易度:
@@ -355,11 +333,37 @@
                             <button onclick="setDifficulty('medium')" id="diff-medium" class="diff-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">中級 (★★☆)</button>
                             <button onclick="setDifficulty('hard')" id="diff-hard" class="diff-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">上級 (★★★)</button>
                         </div>
-                        <span class="text-[11px] text-slate-400 hidden sm:inline">カードをクリックしてエディタを起動</span>
+
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-xs font-bold text-slate-500 dark:text-slate-400 mr-0.5">状態:</span>
+                            <button onclick="setCompletionFilter('all')" id="comp-all" class="comp-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 dark:bg-slate-700 text-white shadow-xs transition-all">すべて</button>
+                            <button onclick="setCompletionFilter('incomplete')" id="comp-incomplete" class="comp-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">未完了のみ</button>
+                            <button onclick="setCompletionFilter('completed')" id="comp-completed" class="comp-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">クリア済み</button>
+                            <span id="taskProgressSummaryBadge" class="ml-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 text-[11px] font-bold font-mono">クリア 0/10</span>
+                        </div>
                     </div>
 
                     <!-- Task Cards Grid -->
-                    <div id="taskGrid" class="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 auto-rows-fr gap-4"></div>
+                    <div id="taskGrid" class="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 auto-rows-fr gap-4 pb-16"></div>
+
+                    <!-- 右下コンパクトフローティング「続きから再開」ウィジェット -->
+                    <div id="resumeTaskSection" class="fixed bottom-4 right-4 z-30 max-w-xs sm:max-w-sm bg-slate-900/95 dark:bg-slate-800/95 text-white border border-indigo-500/50 rounded-xl shadow-2xl px-3.5 py-2.5 backdrop-blur-sm flex items-center gap-2.5 transition-all">
+                        <div class="min-w-0 flex-1 cursor-pointer" onclick="resumeLastTask()">
+                            <div class="flex items-center gap-1.5 text-[10px] font-extrabold text-amber-400">
+                                <i data-lucide="play-circle" class="w-3 h-3 shrink-0"></i>
+                                <span>続きから再開</span>
+                                <span id="resumeLastAccess" class="text-[9px] text-slate-400 font-normal truncate"></span>
+                            </div>
+                            <div id="resumeTaskTitle" class="text-xs font-bold text-white truncate mt-0.5">課題01: helloを出力</div>
+                        </div>
+                        <button onclick="resumeLastTask()" class="px-2.5 py-1.5 bg-brand-600 hover:bg-brand-500 text-white rounded-lg text-[11px] font-bold shrink-0 flex items-center gap-1 transition-colors">
+                            <span>再開</span>
+                            <i data-lucide="play" class="w-3 h-3 fill-white"></i>
+                        </button>
+                        <button onclick="dismissResumeFloatingCard()" aria-label="閉じる" title="一時的に閉じる" class="p-1 text-slate-400 hover:text-white rounded transition-colors shrink-0">
+                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
 
                     <!-- Empty State (aligned with research) -->
                     <div id="emptyNotice" class="hidden py-16 text-center space-y-3">
@@ -428,7 +432,7 @@
                         </div>
                     </div>
 
-                    <div id="dictCardGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+                    <div id="dictCardGrid" class="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 auto-rows-fr gap-4"></div>
 
                     <div id="dictEmptyNotice" class="hidden py-16 text-center space-y-3">
                         <div class="w-16 h-16 mx-auto rounded-full bg-slate-200 dark:bg-slate-800 flex items-center justify-center text-slate-400">
@@ -491,64 +495,83 @@
                         </div>
                     </div>
 
-                    <!-- エディタ＆コンソールパネル -->
-                    <div class="flex-1 min-h-0 flex flex-col bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 overflow-hidden shadow-xs">
-                        <div class="px-3.5 py-2 bg-slate-50/80 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
-                            <div class="flex items-center gap-2 min-w-0">
-                                <span id="currentEditorFileName" class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 font-mono">
-                                    <i data-lucide="terminal" class="w-3.5 h-3.5 text-brand-500"></i> main.py
+                    <!-- エディタ＆左右ドック＆コンソールワークスペース（自由レイアウト対応） -->
+                    <div id="editorWorkspaceRow" class="flex-1 min-h-0 flex gap-3 overflow-hidden">
+                        <!-- 左側ドック（layoutConfig で 'left' 指定されたパネルを表示） -->
+                        <div id="editorLeftDock" class="hidden w-64 xl:w-72 shrink-0 min-h-0 overflow-y-auto space-y-3 pr-0.5 user-select-text"></div>
+
+                        <!-- 中央：コードエディタ＆標準入力＆下部コンソール -->
+                        <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 overflow-hidden shadow-xs">
+                            <div class="px-3.5 py-2 bg-slate-50/80 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <span id="currentEditorFileName" class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 font-mono">
+                                        <i data-lucide="terminal" class="w-3.5 h-3.5 text-brand-500"></i> main.py
+                                    </span>
+                                    <button id="btnOpenPromptReader" onclick="openPromptReaderModal()" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors shrink-0">
+                                        <i data-lucide="book-open-text" class="w-3.5 h-3.5"></i>
+                                        <span id="btnOpenPromptReaderLabel">問題文・期待結果を大きく見る</span>
+                                    </button>
+                                </div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button onclick="formatCode()" class="px-2.5 py-1 bg-slate-200/70 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300/50 dark:border-slate-700/60 text-[11px] font-bold rounded-lg text-slate-700 dark:text-slate-200 transition-colors">
+                                        ✨ 整形
+                                    </button>
+                                    <button onclick="insertSnippet('print')" class="px-2.5 py-1 bg-slate-200/70 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300/50 dark:border-slate-700/60 text-[11px] font-bold rounded-lg text-slate-700 dark:text-slate-200 transition-colors">
+                                        ＋ print
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- 行番号エリアとコードエディタ -->
+                            <div class="flex-1 min-h-0 flex bg-slate-900 overflow-hidden editor-container-inner">
+                                <div id="editorLineNumbers" class="line-numbers code-font">1</div>
+                                <textarea id="codeEditor" class="flex-1 code-font text-xs text-slate-100 resize-none outline-none leading-relaxed" spellcheck="false"></textarea>
+
+                                <!-- オートコンプリート候補ポップアップ -->
+                                <div id="editorAutocompletePopup" class="hidden absolute z-30 bg-slate-900/95 border border-slate-700 rounded-lg shadow-xl overflow-hidden backdrop-blur-sm">
+                                    <div id="editorAutocompleteList" class="max-h-36 overflow-y-auto divide-y divide-slate-800/70"></div>
+                                    <div class="px-2 py-0.5 bg-slate-950/90 border-t border-slate-800 flex items-center justify-between text-[9px] text-slate-400">
+                                        <span>↑↓選択 Tab/Enter補完</span>
+                                        <span>Esc閉じる</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 自由制作モード用：標準入力（input() 関数への入力値指定バー） -->
+                            <div id="freeStdinBar" class="hidden px-3.5 py-1.5 bg-slate-900/95 border-t border-slate-800 flex items-center gap-2 shrink-0">
+                                <span class="text-[11px] font-bold text-emerald-400 whitespace-nowrap flex items-center gap-1 shrink-0" title="input() で受け取る値を実行前に指定できます（複数回入力する場合は改行で区切る）">
+                                    <i data-lucide="keyboard" class="w-3.5 h-3.5"></i>
+                                    <span>標準入力 (input用):</span>
                                 </span>
-                                <button id="btnOpenPromptReader" onclick="openPromptReaderModal()" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors shrink-0">
-                                    <i data-lucide="book-open-text" class="w-3.5 h-3.5"></i>
-                                    <span id="btnOpenPromptReaderLabel">問題文・期待結果を大きく見る</span>
-                                </button>
+                                <textarea id="freeStdinInput" rows="1" placeholder="例: たろう（複数回 input() する場合は Shift+Enter で改行）" class="flex-1 px-2.5 py-1 rounded-md bg-slate-950 border border-slate-700 focus:border-emerald-500 text-xs font-mono text-slate-100 placeholder-slate-500 outline-none resize-y max-h-20"></textarea>
+                                <button type="button" onclick="clearFreeStdinInput()" class="px-2 py-1 text-[10px] font-bold text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded transition-colors shrink-0">クリア</button>
                             </div>
-                            <div class="flex items-center gap-1.5">
-                                <button onclick="formatCode()" class="px-2.5 py-1 bg-slate-200/70 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300/50 dark:border-slate-700/60 text-[11px] font-bold rounded-lg text-slate-700 dark:text-slate-200 transition-colors">
-                                    ✨ 整形
-                                </button>
-                                <button onclick="insertSnippet('print')" class="px-2.5 py-1 bg-slate-200/70 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300/50 dark:border-slate-700/60 text-[11px] font-bold rounded-lg text-slate-700 dark:text-slate-200 transition-colors">
-                                    ＋ print
-                                </button>
-                            </div>
-                        </div>
 
-                        <!-- 行番号エリアとコードエディタ -->
-                        <div class="flex-1 min-h-0 flex bg-slate-900 overflow-hidden editor-container-inner">
-                            <div id="editorLineNumbers" class="line-numbers code-font">1</div>
-                            <textarea id="codeEditor" class="flex-1 code-font text-xs text-slate-100 resize-none outline-none leading-relaxed" spellcheck="false"></textarea>
+                            <!-- 下部コンソール＆AI分析エリア -->
+                            <div class="h-44 border-t border-slate-200 dark:border-slate-800 flex flex-col bg-slate-950 shrink-0">
+                                <div class="flex items-center justify-between px-3.5 py-1.5 bg-slate-900 border-b border-slate-800">
+                                    <div class="flex space-x-3">
+                                        <button onclick="switchConsoleTab('output')" id="tabBtnOutput" class="text-xs font-bold text-white border-b-2 border-brand-500 pb-0.5 flex items-center gap-1">
+                                            💻 出力結果
+                                        </button>
+                                        <button onclick="switchConsoleTab('diff')" id="tabBtnDiff" class="text-xs font-bold text-slate-400 hover:text-white pb-0.5 flex items-center gap-1">
+                                            ⚖️ 期待値との差分(Diff)
+                                        </button>
+                                        <button onclick="switchConsoleTab('ai')" id="tabBtnAi" class="hidden text-xs font-bold text-indigo-400 hover:text-white pb-0.5 flex items-center gap-1">
+                                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> AIエラー分析
+                                        </button>
+                                    </div>
+                                    <span class="text-[10px] text-slate-500 font-mono" id="engineVersionLabel">Python 実行エンジン</span>
+                                </div>
 
-                            <!-- オートコンプリート候補ポップアップ -->
-                            <div id="editorAutocompletePopup" class="hidden absolute z-30 bg-slate-900/95 border border-slate-700 rounded-lg shadow-xl overflow-hidden backdrop-blur-sm">
-                                <div id="editorAutocompleteList" class="max-h-36 overflow-y-auto divide-y divide-slate-800/70"></div>
-                                <div class="px-2 py-0.5 bg-slate-950/90 border-t border-slate-800 flex items-center justify-between text-[9px] text-slate-400">
-                                    <span>↑↓選択 Tab/Enter補完</span>
-                                    <span>Esc閉じる</span>
+                                <div id="consoleBody" class="flex-1 p-3 font-mono text-xs overflow-y-auto text-slate-300 leading-relaxed user-select-text">
+                                    <span class="text-slate-500">「うごかす！」ボタンを押すと実行結果がここに表示されます。</span>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- 下部コンソール＆AI分析エリア -->
-                        <div class="h-44 border-t border-slate-200 dark:border-slate-800 flex flex-col bg-slate-950 shrink-0">
-                            <div class="flex items-center justify-between px-3.5 py-1.5 bg-slate-900 border-b border-slate-800">
-                                <div class="flex space-x-3">
-                                    <button onclick="switchConsoleTab('output')" id="tabBtnOutput" class="text-xs font-bold text-white border-b-2 border-brand-500 pb-0.5 flex items-center gap-1">
-                                        💻 出力結果
-                                    </button>
-                                    <button onclick="switchConsoleTab('diff')" id="tabBtnDiff" class="text-xs font-bold text-slate-400 hover:text-white pb-0.5 flex items-center gap-1">
-                                        ⚖️ 期待値との差分(Diff)
-                                    </button>
-                                    <button onclick="switchConsoleTab('ai')" id="tabBtnAi" class="hidden text-xs font-bold text-indigo-400 hover:text-white pb-0.5 flex items-center gap-1">
-                                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> AIエラー分析
-                                    </button>
-                                </div>
-                                <span class="text-[10px] text-slate-500 font-mono" id="engineVersionLabel">Python Engine (Rust)</span>
-                            </div>
-
-                            <div id="consoleBody" class="flex-1 p-3 font-mono text-xs overflow-y-auto text-slate-300 leading-relaxed user-select-text">
-                                <span class="text-slate-500">「うごかす！」ボタンを押すと実行結果がここに表示されます。</span>
-                            </div>
-                        </div>
+                        <!-- 右側ドック（layoutConfig で 'right' 指定されたパネルを表示・3カラム対応） -->
+                        <div id="editorRightDock" class="hidden w-64 xl:w-72 shrink-0 min-h-0 overflow-y-auto space-y-3 pl-0.5 user-select-text"></div>
                     </div>
                 </div>
 
@@ -594,281 +617,364 @@
 
                     <div id="historySyncMessageBar" class="hidden text-[11px] px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"></div>
 
-                    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 shadow-xs overflow-x-auto">
-                        <table class="w-full text-left text-xs">
-                            <thead>
-                                <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase tracking-wider text-[11px]">
-                                    <th class="pb-2.5 pr-3">日時</th>
-                                    <th class="pb-2.5 pr-3">課題 / プロジェクト</th>
-                                    <th class="pb-2.5 pr-3">結果・得点</th>
-                                    <th class="pb-2.5 pr-3">同期</th>
-                                    <th class="pb-2.5">エラー傾向 / 採点メモ</th>
-                                </tr>
-                            </thead>
-                            <tbody id="historyTableBody" class="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-                                <tr>
-                                    <td colspan="5" class="py-8 text-center text-slate-400">まだ学習履歴がありません。課題や自由制作を実行するとここに自動記録されます。</td>
-                                </tr>
-                            </tbody>
-                        </table>
+                    <!-- 学習サマリーカード（進捗・実行回数・傾向・直近学習日） -->
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 shadow-xs">
+                            <div class="text-[11px] font-bold text-slate-400 flex items-center gap-1"><i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-500"></i>クリア済み課題</div>
+                            <div id="historySummaryCleared" class="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-1 font-mono">0 / 10 問</div>
+                        </div>
+                        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 shadow-xs">
+                            <div class="text-[11px] font-bold text-slate-400 flex items-center gap-1"><i data-lucide="play" class="w-3.5 h-3.5 text-brand-500"></i>総実行回数</div>
+                            <div id="historySummaryTotalRuns" class="text-lg font-black text-slate-900 dark:text-white mt-1 font-mono">0 回</div>
+                        </div>
+                        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 shadow-xs">
+                            <div class="text-[11px] font-bold text-slate-400 flex items-center gap-1"><i data-lucide="alert-triangle" class="w-3.5 h-3.5 text-amber-500"></i>よくあるつまずき</div>
+                            <div id="historySummaryTopError" class="text-sm font-extrabold text-slate-800 dark:text-slate-200 mt-1.5 truncate">まだなし</div>
+                        </div>
+                        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-3.5 shadow-xs">
+                            <div class="text-[11px] font-bold text-slate-400 flex items-center gap-1"><i data-lucide="calendar-clock" class="w-3.5 h-3.5 text-indigo-500"></i>直近の学習日</div>
+                            <div id="historySummaryLastDate" class="text-sm font-extrabold text-slate-800 dark:text-slate-200 mt-1.5 font-mono">—</div>
+                        </div>
+                    </div>
+
+                    <!-- ステータス別絞り込みバー -->
+                    <div class="bg-white dark:bg-slate-900 px-3.5 py-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-xs font-bold text-slate-500 dark:text-slate-400 mr-1">ステータス:</span>
+                            <button onclick="setHistoryStatusFilter('all')" id="histFilter-all" class="hist-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-brand-600 text-white shadow-xs transition-all">すべて</button>
+                            <button onclick="setHistoryStatusFilter('passed')" id="histFilter-passed" class="hist-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-all">合格・成功</button>
+                            <button onclick="setHistoryStatusFilter('runtime')" id="histFilter-runtime" class="hist-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-all">実行・構文エラー</button>
+                            <button onclick="setHistoryStatusFilter('logic')" id="histFilter-logic" class="hist-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-all">結果のちがい</button>
+                            <button onclick="setHistoryStatusFilter('other')" id="histFilter-other" class="hist-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all">その他・未完了</button>
+                        </div>
+                        <span id="historyFilteredCountLabel" class="text-[11px] text-slate-400 font-mono">0 件表示</span>
+                    </div>
+
+                    <!-- 日付見出し付き 履歴一覧コンテナ -->
+                    <div id="historyGroupedContainer" class="space-y-4">
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-8 text-center text-xs text-slate-400">
+                            まだ学習履歴がありません。課題や自由制作を実行すると日付ごとに自動記録されます。
+                        </div>
                     </div>
                 </div>
 
-                <!-- VIEW 6: 設定画面 -->
+                <!-- VIEW 6: 設定画面（カテゴリ分割：画面設定 / AI設定 + D&Dレイアウト） -->
                 <div id="view-settings-container" class="hidden flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 px-4 sm:px-5 space-y-4">
-                    <div class="w-full flex items-center justify-between pb-2 border-b border-slate-200/80 dark:border-slate-800/80 gap-2">
+                    <div class="w-full flex flex-wrap items-center justify-between pb-2 border-b border-slate-200/80 dark:border-slate-800/80 gap-2">
                         <div class="text-base sm:text-lg font-bold flex items-center space-x-2 text-slate-900 dark:text-white">
                             <i data-lucide="settings" class="w-5 h-5 text-brand-500"></i>
-                            <span>環境設定・レイアウトカスタマイズ</span>
+                            <span>環境設定</span>
                         </div>
-                        <button onclick="resetAllSettingsToDefault()" class="focus-ring px-3 py-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95 shrink-0" title="すべての設定を初期状態に戻します">
-                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                            <span>初期設定にリセット</span>
-                        </button>
+                        <div class="flex items-center gap-2">
+                            <!-- カテゴリ切替タブ -->
+                            <div class="inline-flex bg-slate-200/80 dark:bg-slate-800 p-1 rounded-xl border border-slate-300/60 dark:border-slate-700/60">
+                                <button id="settingsTabBtn-display" onclick="switchSettingsCategory('display')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-brand-600 dark:text-white shadow-xs flex items-center gap-1.5 transition-all">
+                                    <i data-lucide="monitor" class="w-3.5 h-3.5"></i>
+                                    <span>画面設定</span>
+                                </button>
+                                <button id="settingsTabBtn-ai" onclick="switchSettingsCategory('ai')" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5 transition-all">
+                                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                                    <span>AI設定</span>
+                                </button>
+                            </div>
+                            <button onclick="resetAllSettingsToDefault()" class="focus-ring px-3 py-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95 shrink-0" title="すべての設定を初期状態に戻します">
+                                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                                <span>初期設定に戻す</span>
+                            </button>
+                        </div>
                     </div>
 
                     <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-                        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 space-y-5 shadow-xs">
+                        <!-- 設定本体カラム（画面設定時は 7/12、AI設定時はプレビュー非表示のため 12/12 全幅） -->
+                        <div id="settingsMainColumn" class="lg:col-span-7 space-y-4">
 
-                            <!-- 表示モード・ルビ設定 -->
-                            <div class="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/60 space-y-3">
+                            <!-- カテゴリ1：画面設定パネル -->
+                            <div id="settingsPanel-display" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 space-y-5 shadow-xs">
+                                <!-- テーマ切り替え -->
+                                <div class="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/60 space-y-3">
+                                    <div>
+                                        <h3 class="font-extrabold text-xs text-brand-600 dark:text-brand-400 uppercase tracking-wider">画面テーマ（カラーモード）</h3>
+                                        <p class="text-[11px] text-slate-500 dark:text-slate-400">アプリ全体の見た目をライト／ダークに切り替えます。</p>
+                                    </div>
+                                    <div class="flex items-center gap-3">
+                                        <button onclick="setThemeMode('light')" id="themeSelectLightBtn" class="flex-1 py-2 px-3 rounded-lg border-2 border-brand-500 bg-white text-slate-900 font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all">
+                                            <i data-lucide="sun" class="w-4 h-4 text-amber-500"></i>
+                                            <span>ライトモード（明るい）</span>
+                                        </button>
+                                        <button onclick="setThemeMode('dark')" id="themeSelectDarkBtn" class="flex-1 py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center justify-center gap-2 transition-all">
+                                            <i data-lucide="moon" class="w-4 h-4 text-indigo-400"></i>
+                                            <span>ダークモード（暗い）</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <hr class="border-slate-200/80 dark:border-slate-800">
+
+                                <!-- エディタ表示設定（行番号・フォントサイズ） -->
+                                <div class="space-y-4">
+                                    <h3 class="font-bold text-xs text-slate-700 dark:text-slate-300 uppercase tracking-wider">エディタ表示設定</h3>
+
+                                    <div class="flex items-center justify-between gap-3">
+                                        <div>
+                                            <h4 class="font-bold text-xs">行番号の表示</h4>
+                                            <p class="text-[11px] text-slate-500 dark:text-slate-400">コードエディタ左側の行番号を表示するかどうか</p>
+                                        </div>
+                                        <select id="settingShowLineNumbers" onchange="updateLineNumberSetting()" class="px-2.5 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none font-bold">
+                                            <option value="true" selected>表示する (推奨)</option>
+                                            <option value="false">非表示にする</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="flex items-center justify-between gap-3">
+                                        <div>
+                                            <h4 class="font-bold text-xs">エディタの文字の大きさ</h4>
+                                            <p class="text-[11px] text-slate-500 dark:text-slate-400">コード入力エリアのフォントサイズを変更します</p>
+                                        </div>
+                                        <select id="settingFontSize" onchange="updateEditorFontSize()" class="px-2.5 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none font-bold">
+                                            <option value="small">小 (12px)</option>
+                                            <option value="medium" selected>中 (標準 14px)</option>
+                                            <option value="large">大 (16px)</option>
+                                            <option value="xlarge">特大 (18px)</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <hr class="border-slate-200/80 dark:border-slate-800">
+
                                 <div>
-                                    <h3 class="font-extrabold text-xs text-brand-600 dark:text-brand-400 uppercase tracking-wider">表示モード（ふりがな・表記のやさしさ）</h3>
-                                    <p class="text-[11px] text-slate-500 dark:text-slate-400">漢字にルビを振る「こどもモード」と、通常の「大人モード」を切り替えます。</p>
+                                    <h3 class="font-bold text-xs text-brand-600 dark:text-brand-400 uppercase tracking-wider mb-2">画面レイアウトの配置パターン</h3>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                        <label class="border-2 border-brand-500 rounded-xl p-3 cursor-pointer bg-brand-50/50 dark:bg-brand-950/20 block relative transition-all" id="presetLabel-standard">
+                                            <input type="radio" name="layoutPreset" value="standard" checked onchange="applyLayoutPreset('standard')" class="absolute top-2.5 right-2.5 text-brand-600">
+                                            <div class="font-bold text-xs mb-1">① 標準 (右集約)</div>
+                                            <p class="text-[10px] text-slate-500 dark:text-slate-400">課題・AI・辞書を右側にまとめる構成</p>
+                                        </label>
+                                        <label class="border border-slate-300 dark:border-slate-700 rounded-xl p-3 cursor-pointer hover:border-brand-400 block relative transition-all" id="presetLabel-inline">
+                                            <input type="radio" name="layoutPreset" value="inline" onchange="applyLayoutPreset('inline')" class="absolute top-2.5 right-2.5 text-brand-600">
+                                            <div class="font-bold text-xs mb-1">② エディタ集中型</div>
+                                            <p class="text-[10px] text-slate-500 dark:text-slate-400">課題は上、AIは下、辞書は右側</p>
+                                        </label>
+                                        <label class="border border-slate-300 dark:border-slate-700 rounded-xl p-3 cursor-pointer hover:border-brand-400 block relative transition-all" id="presetLabel-leftAi">
+                                            <input type="radio" name="layoutPreset" value="leftAi" onchange="applyLayoutPreset('leftAi')" class="absolute top-2.5 right-2.5 text-brand-600">
+                                            <div class="font-bold text-xs mb-1">③ 左AI・右辞書 3カラム</div>
+                                            <p class="text-[10px] text-slate-500 dark:text-slate-400">左にAI、中央にコード、右に辞書・上にお題</p>
+                                        </label>
+                                        <label class="border border-slate-300 dark:border-slate-700 rounded-xl p-3 cursor-pointer hover:border-brand-400 block relative transition-all" id="presetLabel-separated">
+                                            <input type="radio" name="layoutPreset" value="separated" onchange="applyLayoutPreset('separated')" class="absolute top-2.5 right-2.5 text-brand-600">
+                                            <div class="font-bold text-xs mb-1">④ スリム構成</div>
+                                            <p class="text-[10px] text-slate-500 dark:text-slate-400">課題は上、AIは右、辞書は別画面</p>
+                                        </label>
+                                    </div>
                                 </div>
-                                <div class="flex items-center gap-3">
-                                    <button onclick="setAudienceMode(true)" id="audienceSelectKidBtn" class="flex-1 py-2 px-3 rounded-lg border-2 border-brand-500 bg-white text-slate-900 font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all">
-                                        <i data-lucide="smile" class="w-4 h-4 text-emerald-500"></i>
-                                        <span>こどもモード (ルビあり)</span>
-                                    </button>
-                                    <button onclick="setAudienceMode(false)" id="audienceSelectAdultBtn" class="flex-1 py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center justify-center gap-2 transition-all">
-                                        <i data-lucide="user" class="w-4 h-4 text-slate-400"></i>
-                                        <span>大人モード (標準表記)</span>
-                                    </button>
+
+                                <hr class="border-slate-200/80 dark:border-slate-800">
+
+                                <div class="space-y-4">
+                                    <div class="flex items-center justify-between">
+                                        <h3 class="font-bold text-xs text-slate-700 dark:text-slate-300 uppercase tracking-wider">各パーツの位置を個別に変更</h3>
+                                        <span class="text-[10px] text-indigo-500 font-bold">右のプレビュー上でドラッグ移動もできます</span>
+                                    </div>
+
+                                    <div class="flex items-center justify-between gap-3">
+                                        <div>
+                                            <h4 class="font-bold text-xs">🎯 課題・シナリオの位置</h4>
+                                            <p class="text-[11px] text-slate-500 dark:text-slate-400">問題文や期待出力をどこに置くか</p>
+                                        </div>
+                                        <select id="settingTaskPos" onchange="updatePartPositions()" class="px-2.5 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none font-bold">
+                                            <option value="top">上（エディタ直上バナー）</option>
+                                            <option value="left">左（コードの左側）</option>
+                                            <option value="right" selected>右（コードの右側）</option>
+                                            <option value="hide">非表示（集中モード）</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="flex items-center justify-between gap-3">
+                                        <div>
+                                            <h4 class="font-bold text-xs">🤖 AIパネルの位置</h4>
+                                            <p class="text-[11px] text-slate-500 dark:text-slate-400">エラー解説や段階的ヒントの表示場所</p>
+                                        </div>
+                                        <select id="settingAiPos" onchange="updatePartPositions()" class="px-2.5 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none font-bold">
+                                            <option value="left">左（コードの左側）</option>
+                                            <option value="right" selected>右（コードの右側）</option>
+                                            <option value="bottom">下（コンソールのタブ内）</option>
+                                            <option value="hide">非表示</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="flex items-center justify-between gap-3">
+                                        <div>
+                                            <h4 class="font-bold text-xs">📖 構文辞書の位置</h4>
+                                            <p class="text-[11px] text-slate-500 dark:text-slate-400">ピックアップ構文カードの表示場所</p>
+                                        </div>
+                                        <select id="settingDictPos" onchange="updatePartPositions()" class="px-2.5 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none font-bold">
+                                            <option value="left">左（コードの左側）</option>
+                                            <option value="right" selected>右（コードの右側）</option>
+                                            <option value="view">左メニューの全画面辞書のみ</option>
+                                            <option value="hide">非表示</option>
+                                        </select>
+                                    </div>
                                 </div>
                             </div>
 
-                            <hr class="border-slate-200/80 dark:border-slate-800">
-
-                            <!-- テーマ切り替え -->
-                            <div class="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/60 space-y-3">
-                                <div>
-                                    <h3 class="font-extrabold text-xs text-brand-600 dark:text-brand-400 uppercase tracking-wider">画面テーマ（カラーモード）</h3>
-                                    <p class="text-[11px] text-slate-500 dark:text-slate-400">アプリ全体の見た目をライト／ダークに切り替えます（ヘッダー右上のボタンとも連動します）。</p>
+                            <!-- カテゴリ2：AI設定パネル（選択時は右プレビュー非表示＆全幅表示） -->
+                            <div id="settingsPanel-ai" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 space-y-5 shadow-xs">
+                                <!-- 表示モード・口調設定 -->
+                                <div class="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200/80 dark:border-slate-700/60 space-y-3">
+                                    <div>
+                                        <h3 class="font-extrabold text-xs text-brand-600 dark:text-brand-400 uppercase tracking-wider">AI の口調・ふりがなモード</h3>
+                                        <p class="text-[11px] text-slate-500 dark:text-slate-400">AI の解説のやさしさや辞書のかな表示を切り替えます。</p>
+                                    </div>
+                                    <div class="flex items-center gap-3">
+                                        <button onclick="setAudienceMode(true)" id="audienceSelectKidBtn" class="flex-1 py-2.5 px-3 rounded-lg border-2 border-brand-500 bg-white text-slate-900 font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all">
+                                            <i data-lucide="smile" class="w-4 h-4 text-emerald-500"></i>
+                                            <span>こどもモード（やさしい口調・かなあり）</span>
+                                        </button>
+                                        <button onclick="setAudienceMode(false)" id="audienceSelectAdultBtn" class="flex-1 py-2.5 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center justify-center gap-2 transition-all">
+                                            <i data-lucide="user" class="w-4 h-4 text-slate-400"></i>
+                                            <span>大人モード（ていねいな標準表記）</span>
+                                        </button>
+                                    </div>
                                 </div>
-                                <div class="flex items-center gap-3">
-                                    <button onclick="setThemeMode('light')" id="themeSelectLightBtn" class="flex-1 py-2 px-3 rounded-lg border-2 border-brand-500 bg-white text-slate-900 font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all">
-                                        <i data-lucide="sun" class="w-4 h-4 text-amber-500"></i>
-                                        <span>ライトモード（明るい）</span>
-                                    </button>
-                                    <button onclick="setThemeMode('dark')" id="themeSelectDarkBtn" class="flex-1 py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center justify-center gap-2 transition-all">
-                                        <i data-lucide="moon" class="w-4 h-4 text-indigo-400"></i>
-                                        <span>ダークモード（暗い）</span>
-                                    </button>
+
+                                <!-- AI ヒントの出し方設定 -->
+                                <div class="space-y-4">
+                                    <h3 class="font-bold text-xs text-slate-700 dark:text-slate-300 uppercase tracking-wider">ヒントの出し方</h3>
+
+                                    <div class="flex items-center justify-between gap-3">
+                                        <div>
+                                            <h4 class="font-bold text-xs">エラー時の自動ヒント分析</h4>
+                                            <p class="text-[11px] text-slate-500 dark:text-slate-400">実行エラーや出力不一致が起きたとき、自動で第1段階ヒントを取得する</p>
+                                        </div>
+                                        <select id="settingAiAutoHint" onchange="updateAiBehaviorSettings()" class="px-2.5 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none font-bold">
+                                            <option value="true" selected>自動で取得する (おすすめ)</option>
+                                            <option value="false">ボタンを押したときだけ取得</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="flex items-center justify-between gap-3">
+                                        <div>
+                                            <h4 class="font-bold text-xs">最初に表示するヒントのくわしさ</h4>
+                                            <p class="text-[11px] text-slate-500 dark:text-slate-400">ヒントをどの段階（1:着眼点 / 2:原因解説 / 3:修正例）から始めるか</p>
+                                        </div>
+                                        <select id="settingAiDefaultLevel" onchange="updateAiBehaviorSettings()" class="px-2.5 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none font-bold">
+                                            <option value="1" selected>レベル 1：着眼点から（おすすめ）</option>
+                                            <option value="2">レベル 2：原因の解説から</option>
+                                            <option value="3">レベル 3：具体的な修正例をすぐ見る</option>
+                                        </select>
+                                    </div>
                                 </div>
-                            </div>
 
-                            <hr class="border-slate-200/80 dark:border-slate-800">
+                                <hr class="border-slate-200/80 dark:border-slate-800">
 
-                            <!-- エディタ表示設定（行番号・フォントサイズ） -->
-                            <div class="space-y-4">
-                                <h3 class="font-bold text-xs text-slate-700 dark:text-slate-300 uppercase tracking-wider">エディタ表示設定</h3>
+                                <!-- ローカル AI モデル管理（オンデマンド取得・進捗・キャンセル・再試行） -->
+                                <div id="aiModelManagerBox" class="bg-indigo-50/70 dark:bg-indigo-950/30 p-4 rounded-xl border border-indigo-200/80 dark:border-indigo-800/60 space-y-3">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <div>
+                                            <h3 class="font-extrabold text-xs text-indigo-700 dark:text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+                                                <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+                                                <span>ローカルAIモデル管理 (gemma3:4b)</span>
+                                            </h3>
+                                            <p id="aiManagerStatusText" class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">状態を確認しています...</p>
+                                        </div>
+                                        <button onclick="checkAiConnectionStatus(true)" class="px-2.5 py-1 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg text-[11px] font-bold shrink-0">
+                                            状態を再確認
+                                        </button>
+                                    </div>
 
+                                    <div id="aiDownloadProgressWrap" class="hidden space-y-1.5">
+                                        <div class="flex items-center justify-between text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                                            <span id="aiDownloadStepLabel">準備中...</span>
+                                            <span id="aiDownloadSizeLabel">0%</span>
+                                        </div>
+                                        <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                                            <div id="aiDownloadProgressBar" class="h-full bg-gradient-to-r from-indigo-500 to-brand-500 transition-all duration-300" style="width: 0%"></div>
+                                        </div>
+                                    </div>
+
+                                    <div id="aiDownloadErrorBox" class="hidden p-2 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-[11px] text-rose-700 dark:text-rose-300"></div>
+
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <button id="btnStartAiDownload" onclick="startAiModelDownloadUi()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95">
+                                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                                            <span>AIモデルを取得 / 再開</span>
+                                        </button>
+                                        <button id="btnCancelAiDownload" onclick="cancelAiModelDownloadUi()" class="hidden px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs">
+                                            <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
+                                            <span>ダウンロードを中断</span>
+                                        </button>
+                                        <span class="text-[10px] text-slate-500 dark:text-slate-400">※ 目安サイズ: 約 2.5〜3.3GB（未導入でも Python 実行・機械採点は動作します）</span>
+                                    </div>
+                                </div>
+
+                                <hr class="border-slate-200/80 dark:border-slate-800">
+
+                                <!-- ツアー再起動ボタン -->
                                 <div class="flex items-center justify-between gap-3">
                                     <div>
-                                        <h4 class="font-bold text-xs">行番号の表示</h4>
-                                        <p class="text-[11px] text-slate-500 dark:text-slate-400">コードエディタ左側の行番号を表示するかどうか</p>
+                                        <h4 class="font-bold text-xs">使い方ガイドツアー</h4>
+                                        <p class="text-[11px] text-slate-500 dark:text-slate-400">アプリの基本機能ツアーをもう一度確認します</p>
                                     </div>
-                                    <select id="settingShowLineNumbers" onchange="updateLineNumberSetting()" class="px-2.5 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none font-bold">
-                                        <option value="true" selected>表示する (推奨)</option>
-                                        <option value="false">非表示にする</option>
-                                    </select>
-                                </div>
-
-                                <div class="flex items-center justify-between gap-3">
-                                    <div>
-                                        <h4 class="font-bold text-xs">エディタの文字の大きさ</h4>
-                                        <p class="text-[11px] text-slate-500 dark:text-slate-400">コード入力エリアのフォントサイズを変更します</p>
-                                    </div>
-                                    <select id="settingFontSize" onchange="updateEditorFontSize()" class="px-2.5 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none font-bold">
-                                        <option value="small">小 (12px)</option>
-                                        <option value="medium" selected>中 (標準 14px)</option>
-                                        <option value="large">大 (16px)</option>
-                                        <option value="xlarge">特大 (18px)</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <hr class="border-slate-200/80 dark:border-slate-800">
-
-                            <!-- ツアー再起動ボタン -->
-                            <div class="flex items-center justify-between gap-3">
-                                <div>
-                                    <h4 class="font-bold text-xs">使い方ガイドツアー</h4>
-                                    <p class="text-[11px] text-slate-500 dark:text-slate-400">アプリの基本機能ツアーをもう一度確認します</p>
-                                </div>
-                                <button onclick="startTour()" class="focus-ring px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95">
-                                    <i data-lucide="play-circle" class="w-3.5 h-3.5"></i>
-                                    <span>ツアーを開始する</span>
-                                </button>
-                            </div>
-
-                            <hr class="border-slate-200/80 dark:border-slate-800">
-
-                            <!-- ローカル AI モデル管理（オンデマンド取得・進捗・キャンセル・再試行） -->
-                            <div id="aiModelManagerBox" class="bg-indigo-50/70 dark:bg-indigo-950/30 p-4 rounded-xl border border-indigo-200/80 dark:border-indigo-800/60 space-y-3">
-                                <div class="flex items-center justify-between gap-2">
-                                    <div>
-                                        <h3 class="font-extrabold text-xs text-indigo-700 dark:text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
-                                            <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
-                                            <span>ローカルAIモデル管理 (gemma3:4b)</span>
-                                        </h3>
-                                        <p id="aiManagerStatusText" class="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">状態を確認しています...</p>
-                                    </div>
-                                    <button onclick="checkAiConnectionStatus(true)" class="px-2.5 py-1 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg text-[11px] font-bold shrink-0">
-                                        状態を再確認
+                                    <button onclick="startTour()" class="focus-ring px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95">
+                                        <i data-lucide="play-circle" class="w-3.5 h-3.5"></i>
+                                        <span>ツアーを開始する</span>
                                     </button>
-                                </div>
-
-                                <div id="aiDownloadProgressWrap" class="hidden space-y-1.5">
-                                    <div class="flex items-center justify-between text-[11px] font-mono text-slate-600 dark:text-slate-300">
-                                        <span id="aiDownloadStepLabel">準備中...</span>
-                                        <span id="aiDownloadSizeLabel">0%</span>
-                                    </div>
-                                    <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-                                        <div id="aiDownloadProgressBar" class="h-full bg-gradient-to-r from-indigo-500 to-brand-500 transition-all duration-300" style="width: 0%"></div>
-                                    </div>
-                                </div>
-
-                                <div id="aiDownloadErrorBox" class="hidden p-2 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-[11px] text-rose-700 dark:text-rose-300"></div>
-
-                                <div class="flex items-center gap-2 flex-wrap">
-                                    <button id="btnStartAiDownload" onclick="startAiModelDownloadUi()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all active:scale-95">
-                                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                                        <span>AIモデルを取得 / 再開</span>
-                                    </button>
-                                    <button id="btnCancelAiDownload" onclick="cancelAiModelDownloadUi()" class="hidden px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs">
-                                        <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
-                                        <span>ダウンロードを中断</span>
-                                    </button>
-                                    <span class="text-[10px] text-slate-500 dark:text-slate-400">※ 目安サイズ: 約 2.5〜3.3GB（未導入でも Python 実行・機械採点は動作します）</span>
-                                </div>
-                            </div>
-
-                            <hr class="border-slate-200/80 dark:border-slate-800">
-
-                            <div>
-                                <h3 class="font-bold text-xs text-brand-600 dark:text-brand-400 uppercase tracking-wider mb-2">画面レイアウトの配置パターン</h3>
-                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                    <label class="border-2 border-brand-500 rounded-xl p-3 cursor-pointer bg-brand-50/50 dark:bg-brand-950/20 block relative transition-all" id="presetLabel-standard">
-                                        <input type="radio" name="layoutPreset" value="standard" checked onchange="applyLayoutPreset('standard')" class="absolute top-2.5 right-2.5 text-brand-600">
-                                        <div class="font-bold text-xs mb-1">① 標準 (右集約)</div>
-                                        <p class="text-[10px] text-slate-500 dark:text-slate-400">問題・AI・辞書を右パネルにまとめる構成</p>
-                                    </label>
-                                    <label class="border border-slate-300 dark:border-slate-700 rounded-xl p-3 cursor-pointer hover:border-brand-400 block relative transition-all" id="presetLabel-inline">
-                                        <input type="radio" name="layoutPreset" value="inline" onchange="applyLayoutPreset('inline')" class="absolute top-2.5 right-2.5 text-brand-600">
-                                        <div class="font-bold text-xs mb-1">② エディタ集中型</div>
-                                        <p class="text-[10px] text-slate-500 dark:text-slate-400">問題は上、AIは下、右は辞書のみ</p>
-                                    </label>
-                                    <label class="border border-slate-300 dark:border-slate-700 rounded-xl p-3 cursor-pointer hover:border-brand-400 block relative transition-all" id="presetLabel-separated">
-                                        <input type="radio" name="layoutPreset" value="separated" onchange="applyLayoutPreset('separated')" class="absolute top-2.5 right-2.5 text-brand-600">
-                                        <div class="font-bold text-xs mb-1">③ 3カラム並列型</div>
-                                        <p class="text-[10px] text-slate-500 dark:text-slate-400">問題は上、AIは右、辞書は画面切替</p>
-                                    </label>
-                                </div>
-                            </div>
-
-                            <hr class="border-slate-200/80 dark:border-slate-800">
-
-                            <div class="space-y-4">
-                                <h3 class="font-bold text-xs text-slate-700 dark:text-slate-300 uppercase tracking-wider">各パーツの位置を個別に変更</h3>
-
-                                <div class="flex items-center justify-between gap-3">
-                                    <div>
-                                        <h4 class="font-bold text-xs">問題・お題文の位置</h4>
-                                        <p class="text-[11px] text-slate-500 dark:text-slate-400">演習課題の目標・期待値をどこに置くか</p>
-                                    </div>
-                                    <select id="settingTaskPos" onchange="updatePartPositions()" class="px-2.5 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none font-bold">
-                                        <option value="top">エディタの直上（横長バナー）</option>
-                                        <option value="right" selected>右側パネルの上段</option>
-                                        <option value="hide">非表示（集中モード）</option>
-                                    </select>
-                                </div>
-
-                                <div class="flex items-center justify-between gap-3">
-                                    <div>
-                                        <h4 class="font-bold text-xs">AI分析・アドバイスの位置</h4>
-                                        <p class="text-[11px] text-slate-500 dark:text-slate-400">エラー解説や段階的ヒントの表示場所</p>
-                                    </div>
-                                    <select id="settingAiPos" onchange="updatePartPositions()" class="px-2.5 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none font-bold">
-                                        <option value="right" selected>右側パネル（中段）</option>
-                                        <option value="bottom">エディタ下部（コンソールのタブ内）</option>
-                                    </select>
-                                </div>
-
-                                <div class="flex items-center justify-between gap-3">
-                                    <div>
-                                        <h4 class="font-bold text-xs">構文辞書の位置</h4>
-                                        <p class="text-[11px] text-slate-500 dark:text-slate-400">関数の使い方やふりがな辞書の確認方法</p>
-                                    </div>
-                                    <select id="settingDictPos" onchange="updatePartPositions()" class="px-2.5 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none font-bold">
-                                        <option value="right" selected>右側パネルの下段（カードリスト）</option>
-                                        <option value="view">左メニューから開く全画面カードのみ</option>
-                                        <option value="hide">右パネル内は非表示</option>
-                                    </select>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- リアルタイムレイアウトプレビュー -->
-                        <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 space-y-3 sticky top-4 shadow-xs">
-                            <div class="flex items-center justify-between">
+                        <!-- リアルタイム・ドラッグ＆ドロップ レイアウトプレビュー（画面設定タブ時のみ表示） -->
+                        <div id="settingsPreviewColumn" class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-4 sm:p-5 space-y-3 sticky top-4 shadow-xs">
+                            <div class="flex items-center justify-between gap-2">
                                 <h3 class="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
                                     <i data-lucide="layout" class="w-4 h-4 text-brand-500"></i>
-                                    <span>レイアウト プレビュー</span>
+                                    <span>ドラッグ配置プレビュー</span>
                                 </h3>
-                                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">Real-time</span>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">ドラッグで移動OK</span>
                             </div>
 
-                            <div class="bg-slate-900 border border-slate-700 rounded-xl p-2 flex flex-col gap-1.5 h-64 text-[10px] font-bold text-center">
-                                <div class="bg-slate-800 text-slate-400 py-1 rounded flex items-center justify-between px-2 text-[9px]">
-                                    <span>CodeLab</span>
-                                    <span>[実行▶]</span>
-                                </div>
-
-                                <div class="flex-1 flex gap-1.5 overflow-hidden">
-                                    <div class="flex-1 flex flex-col gap-1">
-                                        <div id="previewTaskTop" class="bg-blue-600/30 border border-blue-500 text-blue-300 py-1 rounded text-[9px] flex items-center justify-center">
-                                            🎯 お題バナー
-                                        </div>
-                                        <div class="flex-1 bg-slate-950 border border-slate-800 rounded flex items-center justify-center text-slate-500 font-mono text-[9px]">
-                                            コードエディタ
-                                        </div>
-                                        <div class="h-14 bg-slate-950 border border-slate-800 rounded flex flex-col p-1 gap-1 text-[8px] text-left">
-                                            <div class="flex gap-1 text-slate-400 border-b border-slate-800 pb-0.5">
-                                                <span>💻 出力</span>
-                                                <span id="previewAiTab" class="hidden text-indigo-400 font-bold">✨ AI分析</span>
-                                            </div>
-                                            <div class="text-slate-600">結果出力エリア</div>
-                                        </div>
-                                    </div>
-
-                                    <div id="previewRightPanel" class="w-28 bg-slate-800/80 border border-slate-700 rounded p-1 flex flex-col gap-1">
-                                        <div id="previewTaskRight" class="bg-blue-900/40 border border-blue-700/60 text-blue-300 p-1 rounded text-[8px]">
-                                            🎯 お題（右パネル）
-                                        </div>
-                                        <div id="previewAiRight" class="bg-indigo-900/40 border border-indigo-700/60 text-indigo-300 p-1 rounded text-[8px]">
-                                            🤖 AIアドバイス
-                                        </div>
-                                        <div id="previewDictRight" class="bg-slate-900/60 border border-slate-700 text-slate-400 p-1 rounded text-[8px] flex-1">
-                                            📖 辞書カード
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
                             <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                                設定を変更するとプレビューが即座に連動し、次回以降も自動で保存・復元されます。
+                                「🎯 課題」「🤖 AI」「📖 辞書」のブロックをドラッグして、<strong>上・左・右・下・非表示</strong>の好きな場所へドロップできます。
                             </p>
+
+                            <!-- D&D 配置ボード -->
+                            <div class="bg-slate-900 border border-slate-700 rounded-xl p-2 flex flex-col gap-1.5 text-[10px] font-bold text-center select-none">
+                                <div class="bg-slate-800 text-slate-400 py-1 rounded flex items-center justify-between px-2 text-[9px]">
+                                    <span>CodeLab エディタ画面</span>
+                                    <span>[▶ うごかす！]</span>
+                                </div>
+
+                                <!-- 上エリア（バナー） -->
+                                <div id="dropZone-top" data-zone="top" ondragover="handleLayoutDragOver(event)" ondragleave="handleLayoutDragLeave(event)" ondrop="handleLayoutDrop(event, 'top')" class="layout-dropzone min-h-[2.1rem] rounded border border-dashed border-slate-600/80 bg-slate-950/50 p-1 flex items-center justify-center gap-1 flex-wrap transition-colors">
+                                    <span class="zone-placeholder text-[9px] text-slate-500 pointer-events-none">上エリア（お題バナーをドロップ）</span>
+                                </div>
+
+                                <!-- 中央行：左エリア / 中央エディタ / 右エリア -->
+                                <div class="flex gap-1.5 min-h-[10.5rem]">
+                                    <div id="dropZone-left" data-zone="left" ondragover="handleLayoutDragOver(event)" ondragleave="handleLayoutDragLeave(event)" ondrop="handleLayoutDrop(event, 'left')" class="layout-dropzone w-24 sm:w-28 rounded border border-dashed border-slate-600/80 bg-slate-950/50 p-1 flex flex-col gap-1 transition-colors">
+                                        <span class="zone-placeholder text-[8px] text-slate-500 my-auto pointer-events-none">左エリア<br>(コード左側)</span>
+                                    </div>
+
+                                    <div class="flex-1 flex flex-col gap-1 min-w-0">
+                                        <div class="flex-1 bg-slate-950 border border-slate-700 rounded flex flex-col items-center justify-center text-slate-300 font-mono text-[10px] px-1">
+                                            <span>💻 コードエディタ</span>
+                                            <span class="text-[8px] text-slate-500 mt-0.5">中央固定スペース</span>
+                                        </div>
+                                        <!-- 下エリア（コンソールタブ） -->
+                                        <div id="dropZone-bottom" data-zone="bottom" ondragover="handleLayoutDragOver(event)" ondragleave="handleLayoutDragLeave(event)" ondrop="handleLayoutDrop(event, 'bottom')" class="layout-dropzone min-h-[2.8rem] rounded border border-dashed border-slate-600/80 bg-slate-950/70 p-1 flex flex-col justify-center gap-1 transition-colors">
+                                            <span class="zone-placeholder text-[8px] text-slate-500 pointer-events-none">下コンソール（AIタブをドロップ可）</span>
+                                        </div>
+                                    </div>
+
+                                    <div id="dropZone-right" data-zone="right" ondragover="handleLayoutDragOver(event)" ondragleave="handleLayoutDragLeave(event)" ondrop="handleLayoutDrop(event, 'right')" class="layout-dropzone w-24 sm:w-28 rounded border border-dashed border-slate-600/80 bg-slate-950/50 p-1 flex flex-col gap-1 transition-colors">
+                                        <span class="zone-placeholder text-[8px] text-slate-500 my-auto pointer-events-none">右エリア<br>(コード右側)</span>
+                                    </div>
+                                </div>
+
+                                <!-- 非表示・別画面トレイ -->
+                                <div id="dropZone-hide" data-zone="hide" ondragover="handleLayoutDragOver(event)" ondragleave="handleLayoutDragLeave(event)" ondrop="handleLayoutDrop(event, 'hide')" class="layout-dropzone min-h-[2rem] rounded border border-dashed border-slate-700 bg-slate-950/40 p-1 flex items-center justify-center gap-1 flex-wrap transition-colors">
+                                    <span class="zone-placeholder text-[8px] text-slate-500 pointer-events-none">非表示トレイ（使わないパネルをここへドロップ）</span>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1024,53 +1130,35 @@
         </div>
     </div>
 
-    <!-- 自由制作：新規プロジェクト作成モーダル（任意シナリオ入力対応） -->
-    <div id="newProjectModal" onclick="if (event.target === this) closeNewProjectModal()" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden user-select-text">
-            <div class="px-5 py-4 bg-gradient-to-r from-emerald-700 via-teal-700 to-brand-700 text-white flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                    <i data-lucide="folder-plus" class="w-5 h-5"></i>
-                    <h3 class="text-sm sm:text-base font-extrabold">新しい自由制作プロジェクトを作成</h3>
-                </div>
-                <button onclick="closeNewProjectModal()" aria-label="閉じる" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors">
+    <!-- 自由制作：新規プロジェクト作成モーダル（シンプル構成） -->
+    <div id="newProjectModal" onclick="if (event.target === this) closeNewProjectModal()" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden user-select-text">
+            <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">新規プロジェクト作成</h3>
+                <button onclick="closeNewProjectModal()" aria-label="閉じる" class="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded">
                     <i data-lucide="x" class="w-4 h-4"></i>
                 </button>
             </div>
 
-            <div class="p-5 space-y-4">
-                <div class="space-y-1.5">
-                    <label for="newProjectNameInput" class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center justify-between">
-                        <span>プロジェクト名（必須）</span>
-                        <span class="text-[10px] text-slate-400 font-normal">半角英数字・_・- のみ</span>
-                    </label>
-                    <input id="newProjectNameInput" type="text" placeholder="例: my_janken_game" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm font-mono text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-emerald-500/50">
+            <div class="p-5 space-y-3.5">
+                <div class="space-y-1">
+                    <label for="newProjectNameInput" class="text-xs font-bold text-slate-700 dark:text-slate-200">プロジェクト名</label>
+                    <input id="newProjectNameInput" type="text" placeholder="my_project（半角英数字・_・-）" class="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-brand-500/40">
                     <p id="newProjectNameError" class="hidden text-[11px] text-rose-500 font-bold"></p>
                 </div>
 
-                <div class="space-y-1.5">
-                    <label for="newProjectDescInput" class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center justify-between">
-                        <span>ひとこと概要（任意）</span>
-                        <span class="text-[10px] text-slate-400 font-normal">一覧カードに表示されます</span>
-                    </label>
-                    <input id="newProjectDescInput" type="text" placeholder="例: じゃんけんの勝敗を判定するミニゲーム" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-emerald-500/50">
-                </div>
-
-                <div class="space-y-1.5">
-                    <label for="newProjectScenarioInput" class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center justify-between">
-                        <span>作りたいシナリオ・目標（任意）</span>
-                        <span class="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">🤖 AIが読んで結果を予測・助言します</span>
-                    </label>
-                    <textarea id="newProjectScenarioInput" rows="4" placeholder="どんなプログラムを作りたいか、どんな結果が出てほしいかを自由に書いてみよう！（空欄のままでも作れます・あとから変更もOK）&#10;例：1〜100の合計を計算して「合計は5050です」と表示し、偶数か奇数かも判定したい。" class="w-full p-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 leading-relaxed outline-none focus:ring-2 focus:ring-emerald-500/50"></textarea>
+                <div class="space-y-1">
+                    <label for="newProjectScenarioInput" class="text-xs font-bold text-slate-700 dark:text-slate-200">シナリオ・メモ（任意）</label>
+                    <textarea id="newProjectScenarioInput" rows="3" placeholder="作りたい動きやメモ（入力するとAIの助言にも使われます）" class="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 leading-relaxed outline-none focus:ring-2 focus:ring-brand-500/40"></textarea>
                 </div>
             </div>
 
-            <div class="px-5 py-3.5 bg-slate-50 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
-                <button onclick="closeNewProjectModal()" class="px-3.5 py-2 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold">
+            <div class="px-5 py-3 bg-slate-50 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
+                <button onclick="closeNewProjectModal()" class="px-3 py-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-bold">
                     キャンセル
                 </button>
-                <button onclick="submitNewProjectModal()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5">
-                    <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
-                    <span>作成して開く</span>
+                <button onclick="submitNewProjectModal()" class="px-4 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-xs font-bold shadow-xs">
+                    作成
                 </button>
             </div>
         </div>

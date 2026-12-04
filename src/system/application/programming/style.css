@@ -175,3 +175,16 @@ header:has(.tour-highlight) {
     z-index: 70 !important;
     position: fixed !important;
 }
+
+/* D&D レイアウトビルダー用ハイライト */
+.layout-dropzone.drop-active {
+    border-color: #3b82f6 !important;
+    background-color: rgba(59, 130, 246, 0.2) !important;
+    box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.7);
+}
+.layout-draggable-chip {
+    cursor: grab;
+}
+.layout-draggable-chip:active {
+    cursor: grabbing;
+}

@@ -176,6 +176,53 @@ const tasks = [
             { caseId: 'tc_1', input: '', expectedOutput: '合計: 60', points: 30, isHidden: false }
         ],
         limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 9,
+        taskId: 'task_python_009',
+        category: 'output',
+        difficulty: 'easy',
+        diffLabel: '初級',
+        title: '課題09: 名前を入力してあいさつ',
+        desc: 'input() 関数で名前を受け取り、「こんにちは、〇〇さん」と画面に表示しましょう（採点時は自動で「たろう」が入力されます）。',
+        time: '5分',
+        stdin: 'たろう',
+        expected: 'こんにちは、たろうさん',
+        code: `name = input()\nprint("こんにちは、" + name + "さん")\n`,
+        relatedDictIds: ['input', 'print'],
+        requirements: [
+            { reqId: 'req_1', description: 'input() 関数で文字を受け取っていること', points: 25, checkType: 'contains_call', tokens: ['input'] },
+            { reqId: 'req_2', description: 'print() 関数であいさつを出力していること', points: 25, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: 'たろう', expectedOutput: 'こんにちは、たろうさん', points: 15, isHidden: false },
+            { caseId: 'tc_2', input: 'はなこ', expectedOutput: 'こんにちは、はなこさん', points: 15, isHidden: true }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 10,
+        taskId: 'task_python_010',
+        category: 'calc',
+        difficulty: 'medium',
+        diffLabel: '中級',
+        title: '課題10: 入力した数字を2倍しよう',
+        desc: 'input() で受け取った数字を int() で整数に変換し、2倍にした結果を出力しましょう（採点時は自動で「7」などが入力されます）。',
+        time: '8分',
+        stdin: '7',
+        expected: '14',
+        code: `num = int(input())\nprint(num * 2)\n`,
+        relatedDictIds: ['input', 'int', 'print'],
+        requirements: [
+            { reqId: 'req_1', description: 'input() 関数で値を受け取っていること', points: 20, checkType: 'contains_call', tokens: ['input'] },
+            { reqId: 'req_2', description: 'int() 関数で整数に変換していること', points: 15, checkType: 'contains_call', tokens: ['int'] },
+            { reqId: 'req_3', description: 'print() 関数で計算結果を出力していること', points: 15, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '7', expectedOutput: '14', points: 15, isHidden: false },
+            { caseId: 'tc_2', input: '25', expectedOutput: '50', points: 15, isHidden: true }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
     }
 ];
 
@@ -205,7 +252,7 @@ const dictionaryData = [
             javascript: { name: 'prompt()', kana: 'プロンプト', syntax: 'let name = prompt("お名前は？");', example: 'let age = prompt("年齢を入れてね:");\nconsole.log(age + "歳ですね");', snippet: 'let name = prompt("お名前は？:");', note: 'ブラウザでは prompt() ダイアログで入力できます。' },
             c: { name: 'scanf() 関数', kana: 'スキャン・エフ', syntax: 'scanf("%d", &変数名);', example: 'int age;\nscanf("%d", &age);', snippet: 'scanf("%d", &age);', note: '変数のアドレス（&変数名）を指定します。' }
         },
-        relatedTaskIds: [],
+        relatedTaskIds: [9, 10],
         isFavorite: false
     },
     {
