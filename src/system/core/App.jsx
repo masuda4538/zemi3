@@ -13,6 +13,7 @@
 //  ・アプリを押したときに、その画面のプログラムを読み込んで表示します（アニメーションなし）。
 //  ・左のサイドバーは、いちばん下のボタンで隠せます（左下の「»」で出す。保存はしない）。
 //  ・設定（src/system/pages/settings/settings.js）はここで持ち、画面全体に反映します。
+//    ダーク／ホワイトは、どこで 切りかえても（設定・上のバー・サイドバー・各アプリの中の ボタン）全部が 同じに なります（core/frame/bridge.js）
 //  ・各画面には次のものを渡します：
 //      page / user / onUserChange / onLogin / onLogout / settings / onSettings / onResetSettings / confirm / onOpenPage
 // ═══════════════════════════════════════════════════════════════
@@ -39,6 +40,7 @@ import { APP_TITLE, START_PAGE, findPage } from "./page-list";
 import { comboFromEvent, actionOfCombo } from "./shortcuts.js";
 import { watchExit } from "../start-end/exit-confirm.js";   // 終了画面（閉じる前の確認）
 import { ThemeContext } from "./theme-context.js";   // ダーク／ホワイトの切り替え（上のバーのボタンで使う）
+import { setThemeHandler } from "./frame/bridge.js";   // アプリの中の ボタンで ダーク／ホワイトを 切りかえたとき、全部を そろえる
 import "./App.css";
 
 // 一度読み込んだ画面は覚えておく（2 回目からはすぐ出る）
@@ -93,6 +95,9 @@ export default function App() {
 
   const changeSettings = useCallback((patch) => setSettings((s) => ({ ...s, ...patch })), []);
   const resetSettings = useCallback(() => setSettings({ ...DEFAULTS }), []);
+
+  // ───── アプリの中の ボタンで ダーク／ホワイトを 切りかえたら、本体の 設定も 同じにする（→ 全部の アプリに 広がる。core/frame/bridge.js） ─────
+  useEffect(() => setThemeHandler((theme) => changeSettings({ theme })), [changeSettings]);
 
   // ───── 確認のダイアログ：await confirm({...}) で はい/いいえ が返る ─────
   const confirm = useCallback((options) => new Promise((resolve) => setDialog({ ...options, resolve })), []);

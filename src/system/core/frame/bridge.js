@@ -36,6 +36,9 @@
 //
 //  ほかに、ここでしていること
 //    ・ホワイト／ダーク・アニメーションを減らす・サイドバーを小さく・細いスクロールバー を、窓の中にも同じように付ける
+//    ・ホワイト／ダークを 全部で そろえる（下の「ホワイト／ダークを 全部で そろえる」）
+//        本体（設定・上のバー・サイドバー）で 切りかえたら、全部の アプリの 窓も 同じに なる
+//        アプリの中の ボタンで 切りかえても、本体と ほかの アプリも 同じに なる（各アプリの ファイルは 変えずに、ここで 合わせる）
 //    ・窓の中で押したショートカット（Ctrl + 1 など）を、外の画面に伝える
 // ═══════════════════════════════════════════════════════════════
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
@@ -59,6 +62,33 @@ const onUserChange = (fn) => { userListeners.add(fn); return () => userListeners
 
 /** AppFrame.jsx から呼ぶ：ログインしている人（名前・アイコン）が変わったことを、窓の中に知らせる */
 export function userChanged() { userListeners.forEach((fn) => fn()); }
+
+// ═════════ ホワイト／ダークを 全部で そろえる ═════════
+//  ・本体の モードは <html data-theme="light|dark">（pages/settings/settings.js の applySettings が 付ける）
+//  ・アプリの 窓には 次の 2 つを 付ける：data-theme（本体と 同じ形）と、class="dark"（Tailwind を使う アプリ用）
+//  ・アプリが 自分で 覚えている 保存先（localStorage）も 同じ値に しておく → アプリを 開きなおしても 同じ モードで はじまる
+//  ・アプリに 自分の 切りかえ関数（ボタンの 見た目も 変える）が あれば、それも 呼ぶ
+//    ★ アプリを 増やして、自分で 保存先や 関数を 持つときは、下の APP_THEME に 1 行 足す
+const APP_THEME = {
+  programming: { key: "codelab_theme", apply: (win, t) => win.setThemeMode?.(t, false) },   // プログラム学習（js/settings.js の setThemeMode）
+  quiz:        { key: "app_quiz_theme", apply: (win, t) => win.applyTheme?.(t) },            // 問題作成（index.html の applyTheme）
+  zukan:       { key: "zukan_theme" },                                                       // デジタル図鑑（js/common.js：data-theme）
+  // research（情報収集）は 保存先が ないので、class="dark" だけで 合う
+};
+
+/** 本体の モードを 変える 関数（core/App.jsx が setThemeHandler で わたす）。アプリの 中で 切りかえたときに 呼ぶ */
+let themeHandler = null;
+export function setThemeHandler(fn) { themeHandler = fn; return () => { if (themeHandler === fn) themeHandler = null; }; }
+
+/** 今の 本体の モード（"light" ／ "dark"） */
+const mainTheme = () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+
+/** アプリが 覚えている 保存先を ぜんぶ 同じ モードに する（窓は 本体と 同じ 場所の localStorage を 使っている） */
+function saveAppThemes(theme) {
+  for (const { key } of Object.values(APP_THEME)) {
+    try { if (key && localStorage.getItem(key) !== theme) localStorage.setItem(key, theme); } catch { /* 保存できなくても よい */ }
+  }
+}
 
 /** 窓（iframe）→ { page, getUser, open, extra, stop: 前の app の後片付け } */
 const frames = new Map();
@@ -98,19 +128,56 @@ function createApp(win) {
   const { page } = info;
 
   // ───────── ホワイト／ダーク・アニメーションを減らす を、窓の中にも付ける ─────────
+  //   ホワイト／ダークは 上の「ホワイト／ダークを 全部で そろえる」。窓の中の 変化（アプリの ボタン）は mine で 見張る
+  let mine = null;   // 窓の中の <html> を 見張る（下）
+  let lastInput = 0; // 窓の中で 最後に 押した・キーを 打った 時刻（アプリの ボタンで 切りかえたかを 見分ける）
+  const applyTheme = (theme) => {
+    const to = win.document?.documentElement;
+    if (!to) return;
+    saveAppThemes(theme);
+    if (to.dataset.theme !== theme) to.dataset.theme = theme;
+    if (to.classList.contains("dark") !== (theme === "dark")) to.classList.toggle("dark", theme === "dark");
+    try { APP_THEME[page.id]?.apply?.(win, theme); } catch (err) { console.warn("アプリの モードを 切りかえられませんでした。", err); }
+    mine?.takeRecords();   // 自分で 変えた分は「アプリの ボタン」と まちがえないように 捨てる
+  };
   const copyLook = () => {
     const to = win.document?.documentElement;
     if (!to) return;
     const from = document.documentElement;
-    to.dataset.theme = from.dataset.theme ?? "light";
+    applyTheme(mainTheme());
     to.classList.toggle("reduce-motion", from.classList.contains("reduce-motion"));
     to.classList.toggle("compact-sidebar", from.classList.contains("compact-sidebar"));
+    mine?.takeRecords();
   };
   copyLook();
   installScrollbars(win.document);   // 細いスクロールバー（core/effects/scrollbar.js）
   const look = new MutationObserver(copyLook);
   look.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class", "style"] });
   stops.push(() => look.disconnect());
+
+  // 窓の中で モードが 変わったとき（アプリの ボタン）：本体を 同じ モードに する → 全部の 窓に 広がる
+  //   押してから 1.5 秒の あいだの 変化だけを「切りかえた」と みなす（アプリが はじまるときの 変化は、本体の モードに もどす）
+  const markInput = () => { lastInput = Date.now(); };
+  win.addEventListener("pointerdown", markInput, true);
+  win.addEventListener("keydown", markInput, true);
+  stops.push(() => { try { win.removeEventListener("pointerdown", markInput, true); win.removeEventListener("keydown", markInput, true); } catch { /* 窓がもうない */ } });
+  mine = new MutationObserver((records) => {
+    const to = win.document?.documentElement;
+    if (!to) return;
+    // 最後に 変わったのが class なら class="dark" で、data-theme なら data-theme で 見る
+    const last = records[records.length - 1]?.attributeName;
+    const theme = last === "class" ? (to.classList.contains("dark") ? "dark" : "light") : (to.dataset.theme === "dark" ? "dark" : "light");
+    if (theme === mainTheme()) { applyTheme(theme); return; }            // 本体と 同じ（片方だけ 変わった）→ もう片方も そろえる
+    if (Date.now() - lastInput < 1500 && themeHandler) themeHandler(theme);   // アプリの ボタン → 本体を 変える（全部に 広がる）
+    else applyTheme(mainTheme());                                        // アプリが 勝手に 変えた → 本体の モードに もどす
+  });
+  mine.observe(win.document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
+  stops.push(() => mine.disconnect());
+  // アプリの 画面が できあがったら、もう一度 そろえる（ボタンの 見た目も 合わせる）
+  const onReady = () => applyTheme(mainTheme());
+  win.addEventListener("DOMContentLoaded", onReady);
+  win.addEventListener("load", onReady);
+  stops.push(() => { try { win.removeEventListener("DOMContentLoaded", onReady); win.removeEventListener("load", onReady); } catch { /* 窓がもうない */ } });
 
   // ───────── 窓の中のマウスの動き・クリックを、外の画面のカーソルの効果に伝える（core/effects/mouse-effects.js） ─────────
   const iframe = frame[0];
