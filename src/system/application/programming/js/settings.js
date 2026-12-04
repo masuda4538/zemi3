@@ -189,7 +189,7 @@ function toggleDarkMode() {
 function changeGlobalLanguage(lang) {
     currentSelectedLang = lang;
 
-    ['python', 'javascript', 'c'].forEach(l => {
+    ['python', 'java', 'javascript', 'c'].forEach(l => {
         const btn = document.getElementById(`langBtn-${l}`);
         if (btn) {
             btn.className = (l === lang)
@@ -198,13 +198,15 @@ function changeGlobalLanguage(lang) {
         }
     });
 
+    // 実行対象は Python のみ（他言語は構文比較表示専用・AC-09準拠）
     const engineNames = {
-        'python': 'Python Engine (Rust)',
-        'javascript': 'Node.js / V8 Engine',
-        'c': 'GCC / Clang Engine'
+        'python': 'Python 実行エンジン',
+        'java': 'Python 実行エンジン（辞書比較: Java）',
+        'javascript': 'Python 実行エンジン（辞書比較: JS）',
+        'c': 'Python 実行エンジン（辞書比較: C言語）'
     };
     const engineLabel = document.getElementById('engineVersionLabel');
-    if (engineLabel) engineLabel.innerText = engineNames[lang];
+    if (engineLabel) engineLabel.innerText = engineNames[lang] || engineNames.python;
 
     renderDictCards();
     renderSideDictCards();
@@ -275,12 +277,14 @@ function saveLayoutToStorage() {
 
 function renderDynamicLayout() {
     const topTaskBanner = document.getElementById('taskBanner');
+    const freeScenarioBanner = document.getElementById('freeScenarioBanner');
     const rightTaskBox = document.getElementById('rightTaskBox');
     const rightAiBox = document.getElementById('rightAiBox');
     const tabBtnAi = document.getElementById('tabBtnAi');
     const rightDictBox = document.getElementById('rightDictBox');
 
     if (activeMode === 'task') {
+        if (freeScenarioBanner) freeScenarioBanner.classList.add('hidden');
         if (layoutConfig.taskPos === 'top') {
             topTaskBanner.classList.remove('hidden');
             rightTaskBox.classList.add('hidden');
@@ -291,8 +295,17 @@ function renderDynamicLayout() {
             topTaskBanner.classList.add('hidden');
             rightTaskBox.classList.add('hidden');
         }
+    } else if (activeMode === 'free') {
+        topTaskBanner.classList.add('hidden');
+        if (freeScenarioBanner) freeScenarioBanner.classList.remove('hidden');
+        if (layoutConfig.taskPos === 'hide') {
+            rightTaskBox.classList.add('hidden');
+        } else {
+            rightTaskBox.classList.remove('hidden');
+        }
     } else {
         topTaskBanner.classList.add('hidden');
+        if (freeScenarioBanner) freeScenarioBanner.classList.add('hidden');
         rightTaskBox.classList.add('hidden');
     }
 

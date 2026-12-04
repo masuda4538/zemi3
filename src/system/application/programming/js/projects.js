@@ -4,34 +4,67 @@
 
 let projectAutoSaveTimer = null;
 
+/**
+ * 自由制作プロジェクトの保存状態インジケータを更新（saved / saving / error）
+ */
+function setProjectSaveStatus(status) {
+    const badge = document.getElementById('projectSaveStatusBadge');
+    if (!badge) return;
+    if (status === 'saving') {
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60 shrink-0';
+        badge.innerText = '● 保存中...';
+    } else if (status === 'error') {
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60 shrink-0';
+        badge.innerText = '● 保存失敗';
+    } else {
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60 shrink-0';
+        badge.innerText = '● 保存済み';
+    }
+}
+
 function formatNowStamp() {
     const now = new Date();
     return `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 }
 
-// 起動時にディスク上のプロジェクトを読み込む（初回はサンプルを書き出す）
+// 起動時にディスク上のプロジェクトと project.json メタデータを読み込む（初回はサンプルを書き出す）
 async function loadProjectsFromDisk() {
     try {
         const savedList = await invokeRust('list_projects');
         if (Array.isArray(savedList) && savedList.length > 0) {
             savedList.forEach(p => {
                 const existing = projectsData[p.name];
+                const formattedUpdated = p.updated_at
+                    ? formatDisplayTimestamp(p.updated_at)
+                    : (existing?.updated || '保存済み');
                 projectsData[p.name] = {
                     name: p.name,
-                    desc: existing?.desc || 'ローカルに保存されたプロジェクト',
-                    updated: existing?.updated || '保存済み',
+                    projectId: p.project_id || `proj_${p.name}`,
+                    entryFile: p.entry_file || 'main.py',
+                    desc: (p.desc && p.desc !== 'ローカルに保存されたプロジェクト')
+                        ? p.desc
+                        : (existing?.desc || p.desc || 'ローカルに保存されたプロジェクト'),
+                    scenario: (typeof p.scenario === 'string' && p.scenario.trim().length > 0)
+                        ? p.scenario
+                        : (existing?.scenario || ''),
+                    updated: formattedUpdated,
                     files: Object.keys(p.files || {}).length > 0
                         ? p.files
                         : { 'main.py': `# [${p.name}/main.py]\n` }
                 };
             });
         } else {
-            // 初回起動時はサンプルプロジェクトをローカルへ保存しておく
+            // 初回起動時はサンプルプロジェクトと初期シナリオをローカルへ保存しておく
             for (const key of Object.keys(projectsData)) {
                 await invokeRust('save_all_project_files', {
                     projectName: key,
                     files: projectsData[key].files
                 });
+                await invokeRust('update_project_metadata', {
+                    projectName: key,
+                    desc: projectsData[key].desc || null,
+                    scenario: projectsData[key].scenario || ''
+                }).catch(() => {});
             }
         }
     } catch (e) {
@@ -42,6 +75,7 @@ async function loadProjectsFromDisk() {
 // 編集中のファイルを少し待ってから自動保存
 function scheduleProjectFileSave() {
     if (activeMode !== 'free' || !currentProjectKey || !currentFileKey) return;
+    setProjectSaveStatus('saving');
     clearTimeout(projectAutoSaveTimer);
     projectAutoSaveTimer = setTimeout(async () => {
         const proj = projectsData[currentProjectKey];
@@ -55,8 +89,10 @@ function scheduleProjectFileSave() {
                 fileName: currentFileKey,
                 content
             });
+            setProjectSaveStatus('saved');
         } catch (e) {
             console.warn('自動保存エラー:', e);
+            setProjectSaveStatus('error');
         }
     }, 500);
 }
@@ -97,14 +133,25 @@ function renderProjectCards() {
                     </button>
                 </div>
                 <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-[1.45] line-clamp-2">${escapeHtml(proj.desc)}</p>
+                <button type="button" onclick="openProjectScenarioPreview('${escapeHtml(key)}', event)" title="クリックしてシナリオ全文を確認・編集" class="mt-2 w-full text-left px-2 py-1 rounded-md border text-[10px] transition-colors flex items-center justify-between gap-1.5 ${
+                    (proj.scenario && proj.scenario.trim())
+                        ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 border-emerald-200/80 dark:border-emerald-800/70 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                }">
+                    <span class="truncate">${(proj.scenario && proj.scenario.trim()) ? `📝 ${escapeHtml(proj.scenario.trim())}` : '📝 シナリオ未設定'}</span>
+                    <span class="shrink-0 font-bold underline text-[9px]">確認</span>
+                </button>
             </div>
             <div>
                 <div class="text-[10px] text-slate-400 font-mono mb-2 flex items-center justify-between">
                     <span>ファイル: ${Object.keys(proj.files).length}件</span>
                     <span>${escapeHtml(proj.updated)}</span>
                 </div>
-                <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex justify-between items-center text-xs">
-                    <span class="text-[10px] text-slate-400 font-mono">Python</span>
+                <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex justify-between items-center gap-1.5 text-xs">
+                    <button type="button" onclick="openProjectScenarioPreview('${escapeHtml(key)}', event)" class="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800 rounded text-[10px] font-bold transition-colors flex items-center gap-1">
+                        <i data-lucide="scroll-text" class="w-3 h-3"></i>
+                        <span>シナリオ確認</span>
+                    </button>
                     <span class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 group-hover:bg-brand-500 group-hover:text-white dark:group-hover:bg-brand-600 text-slate-700 dark:text-slate-200 rounded text-[11px] font-bold transition-all flex items-center space-x-0.5">
                         <span>開く</span>
                         <i data-lucide="chevron-right" class="w-3 h-3"></i>
@@ -118,7 +165,58 @@ function renderProjectCards() {
     if (window.lucide) lucide.createIcons();
 }
 
+/**
+ * プロジェクト一覧から開く前にシナリオ内容を押して確認・編集する
+ */
+function openProjectScenarioPreview(key, event) {
+    if (event) event.stopPropagation();
+    if (typeof openPromptReaderModal === 'function') {
+        openPromptReaderModal('free', key);
+    }
+}
+
+/**
+ * 自由制作エディタのシナリオバナーと右パネルお題枠を最新化する
+ */
+function renderFreeScenarioUi() {
+    const proj = projectsData[currentProjectKey];
+    const scenarioText = (proj?.scenario || '').trim();
+
+    const bannerText = document.getElementById('freeScenarioBannerText');
+    const bannerAction = document.getElementById('freeScenarioBannerActionLabel');
+    if (bannerText) {
+        bannerText.innerText = scenarioText
+            ? scenarioText.replace(/\s+/g, ' ')
+            : 'シナリオを設定すると、問題文のように表示され AI が結果を予測して修正を助言してくれます（クリックして入力）';
+    }
+    if (bannerAction) {
+        bannerAction.innerText = scenarioText ? '拡大・編集' : 'シナリオを書く';
+    }
+
+    const readerBtnLabel = document.getElementById('btnOpenPromptReaderLabel');
+    if (readerBtnLabel) {
+        readerBtnLabel.innerText = scenarioText ? '📝 シナリオを大きく見る・編集' : '📝 シナリオを設定する';
+    }
+
+    if (activeMode === 'free' && proj) {
+        const rightKind = document.getElementById('rightTaskKindLabel');
+        if (rightKind) {
+            rightKind.innerHTML = '<i data-lucide="scroll-text" class="w-3.5 h-3.5 text-emerald-500"></i> 制作シナリオ';
+        }
+        const rightTitle = document.getElementById('rightTaskTitle');
+        const rightDesc = document.getElementById('rightTaskDesc');
+        const rightExpectedWrap = document.getElementById('rightTaskExpectedWrap');
+        if (rightTitle) rightTitle.innerText = proj.desc ? `${proj.name}（${proj.desc}）` : proj.name;
+        if (rightDesc) {
+            rightDesc.innerText = scenarioText || 'シナリオ未設定（クリックして作りたい動きや目標を書くと、AIが結果を予測して助言してくれます）';
+        }
+        if (rightExpectedWrap) rightExpectedWrap.classList.add('hidden');
+    }
+    if (window.lucide) lucide.createIcons();
+}
+
 async function openProject(key) {
+    invalidateAsyncRequests();
     currentProjectKey = key;
     const proj = projectsData[key];
     if (!proj) return;
@@ -132,13 +230,17 @@ async function openProject(key) {
     resetAiHintLevel();
     aiHintFetchedForCurrentRun = false;
 
+    setProjectSaveStatus('saving');
     try {
-        await invokeRust('save_all_project_files', {
+        const dir = await invokeRust('save_all_project_files', {
             projectName: key,
             files: proj.files
         });
+        if (dir) projectDirCache[key] = dir;
+        setProjectSaveStatus('saved');
     } catch (e) {
         console.warn('プロジェクト同期エラー:', e);
+        setProjectSaveStatus('error');
     }
 
     document.getElementById('activeProjectBreadcrumb').innerText = `${proj.name} / ${firstFile}`;
@@ -148,6 +250,7 @@ async function openProject(key) {
     document.getElementById('consoleBody').innerHTML = `<span class="text-slate-500">「うごかす！」ボタンを押すとプロジェクトフォルダ内で Python が実行されます（別ファイルの import も可能です）。</span>`;
 
     switchView('editor-free');
+    renderFreeScenarioUi();
     updateLineNumbers();
     scheduleSyntaxCheck();
 }
@@ -176,15 +279,19 @@ function renderFileTree() {
 }
 
 async function selectFile(f) {
+    invalidateAsyncRequests();
     const proj = projectsData[currentProjectKey];
     if (proj && currentFileKey) {
         const prevContent = document.getElementById('codeEditor').value;
         proj.files[currentFileKey] = prevContent;
+        setProjectSaveStatus('saving');
         invokeRust('save_project_file', {
             projectName: currentProjectKey,
             fileName: currentFileKey,
             content: prevContent
-        }).catch(() => {});
+        })
+            .then(() => setProjectSaveStatus('saved'))
+            .catch(() => setProjectSaveStatus('error'));
     }
     currentFileKey = f;
     document.getElementById('codeEditor').value = proj.files[f] || '';
@@ -195,32 +302,95 @@ async function selectFile(f) {
     scheduleSyntaxCheck();
 }
 
-async function promptNewFolder() {
-    const name = prompt("新しいプロジェクト名（英数字・ハイフン・アンダースコア）を入力してください：", "my_new_game");
-    if (!name) return;
-    const clean = name.trim().replace(/[^a-zA-Z0-9_-]/g, "");
-    if (!clean || projectsData[clean]) {
-        alert("無効な名前か、すでに存在しているプロジェクト名です。");
+function promptNewFolder() {
+    openNewProjectModal();
+}
+
+function openNewProjectModal() {
+    const modal = document.getElementById('newProjectModal');
+    const nameInput = document.getElementById('newProjectNameInput');
+    const descInput = document.getElementById('newProjectDescInput');
+    const scenarioInput = document.getElementById('newProjectScenarioInput');
+    const errEl = document.getElementById('newProjectNameError');
+    if (!modal) return;
+
+    if (nameInput) nameInput.value = '';
+    if (descInput) descInput.value = '';
+    if (scenarioInput) scenarioInput.value = '';
+    if (errEl) {
+        errEl.innerText = '';
+        errEl.classList.add('hidden');
+    }
+
+    modal.classList.remove('hidden');
+    if (window.lucide) lucide.createIcons();
+    if (nameInput) setTimeout(() => nameInput.focus(), 30);
+}
+
+function closeNewProjectModal() {
+    const modal = document.getElementById('newProjectModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+async function submitNewProjectModal() {
+    const nameInput = document.getElementById('newProjectNameInput');
+    const descInput = document.getElementById('newProjectDescInput');
+    const scenarioInput = document.getElementById('newProjectScenarioInput');
+    const errEl = document.getElementById('newProjectNameError');
+
+    const rawName = (nameInput?.value || '').trim();
+    const clean = rawName.replace(/[^a-zA-Z0-9_-]/g, '');
+
+    if (!rawName || rawName !== clean) {
+        if (errEl) {
+            errEl.innerText = 'プロジェクト名は半角英数字・アンダースコア(_)・ハイフン(-)のみで入力してください。';
+            errEl.classList.remove('hidden');
+        }
         return;
     }
+    if (projectsData[clean]) {
+        if (errEl) {
+            errEl.innerText = `「${clean}」はすでに存在します。別の名前を入力してください。`;
+            errEl.classList.remove('hidden');
+        }
+        return;
+    }
+
+    const desc = (descInput?.value || '').trim() || '新規作成されたプロジェクトフォルダ。';
+    const scenario = (scenarioInput?.value || '').trim();
+    const scenarioHeader = scenario
+        ? `# シナリオ: ${scenario.split('\n')[0]}\n`
+        : '';
+
     const initialFiles = {
-        'main.py': `# [main.py] 新しいプログラム\nprint("Hello from ${clean}!")\n`
+        'main.py': `# [main.py] ${clean}\n${scenarioHeader}print("Hello from ${clean}!")\n`
     };
     projectsData[clean] = {
         name: clean,
-        desc: '新規作成されたプロジェクトフォルダ。',
+        desc,
+        scenario,
         updated: formatNowStamp(),
         files: initialFiles
     };
+
     try {
-        await invokeRust('save_all_project_files', {
+        const dir = await invokeRust('save_all_project_files', {
             projectName: clean,
             files: initialFiles
+        });
+        if (dir) projectDirCache[clean] = dir;
+        await invokeRust('update_project_metadata', {
+            projectName: clean,
+            desc,
+            scenario
         });
     } catch (e) {
         console.warn('プロジェクト保存エラー:', e);
     }
+
+    closeNewProjectModal();
     renderProjectCards();
+    await openProject(clean);
 }
 
 async function deleteFolder(key) {
@@ -233,6 +403,7 @@ async function deleteFolder(key) {
         console.warn('フォルダ削除エラー:', e);
     }
     delete projectsData[key];
+    delete projectDirCache[key];
     renderProjectCards();
 }
 

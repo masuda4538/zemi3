@@ -1,5 +1,5 @@
 // ===================================================================
-// 共有状態変数 & ゼミ共通基盤 / Tauri v2 通信・共通ユーティリティ
+// 共有状態変数 & ゼミ共通基盤 / Tauri v2 通信・共通ユーティリティ・履歴永続化
 // ===================================================================
 
 let isKidMode = true;
@@ -8,7 +8,7 @@ let activeMode = 'task';
 let currentProjectKey = 'janken_game';
 let currentFileKey = 'main.py';
 const navigationHistoryStack = [];
-let lastWorkedTaskId = 3;
+let lastWorkedTaskId = 1;
 const userTaskCodes = {};
 let currentSelectedLang = 'python';
 
@@ -21,13 +21,35 @@ let selectedDifficulty = 'all';
 let currentAiHintLevel = 1;
 let aiHintFetchedForCurrentRun = false;
 
-// 直近の実行結果（差分タブ・単一/両コード参照AIエラー分析・行ジャンプ・履歴用）
+// 非同期レース防止トークン（問題・ファイル切替や再実行でインクリメントし古い応答を破棄）
+let aiRequestToken = 0;
+let syntaxCheckToken = 0;
+let gradeFinalizeToken = 0;
+
+// 自由制作プロジェクトの作業フォルダパスキャッシュ（毎回全ファイル再保存するI/Oを削減）
+const projectDirCache = {};
+
+// 実行中状態フラグ（手動停止ボタン表示・二重実行防止用）
+let isCodeRunning = false;
+
+// 学習履歴のローカル永続化キー・状態（syncStatus: pending / synced / failed）
+const STUDY_HISTORY_STORAGE_KEY = 'codelab_study_history';
+const PASSED_TASKS_STORAGE_KEY = 'codelab_passed_tasks';
+const DICT_FAVORITES_STORAGE_KEY = 'codelab_dict_favorites';
+let studyHistoryRecords = [];
+
+// 直近の実行結果（差分タブ・単一/両コード参照AIエラー分析・2段階採点・行ジャンプ用）
 let lastRunState = {
     code: '',
     output: '',
     expected: '',
     passed: false,
     error: '',
+    errorType: null,
+    executionStatus: 'completed',
+    evaluationStatus: 'completed',
+    score: null,
+    evaluationBreakdown: null,
     callerFile: '',
     callerLine: null,
     errorFile: '',
@@ -46,6 +68,15 @@ let layoutConfig = {
     dictPos: 'right'
 };
 
+/**
+ * 問題・ファイル切替時に進行中の非同期応答（AIヒント・構文チェック）を無効化する
+ */
+function invalidateAsyncRequests() {
+    aiRequestToken++;
+    syntaxCheckToken++;
+    gradeFinalizeToken++;
+}
+
 async function invokeRust(cmd, args = {}) {
     // 1. ゼミ共通基盤の app.invoke を優先使用
     if (window.app && typeof window.app.invoke === 'function') {
@@ -56,6 +87,59 @@ async function invokeRust(cmd, args = {}) {
         return await window.__TAURI__.core.invoke(cmd, args);
     }
     throw new Error('Rust バックエンドに接続できません。zemi3 の npm run tauri dev から開いてください。');
+}
+
+/**
+ * 共通基盤の実績（アチーブ）を安全に解除する
+ */
+function unlockAppAchievement(achId) {
+    try {
+        if (window.app && typeof window.app.unlock === 'function') {
+            window.app.unlock(achId);
+        }
+    } catch (e) {
+        console.warn('実績解除スキップ:', e);
+    }
+}
+
+/**
+ * 共通基盤の進捗型実績（アチーブ）を安全に加算する
+ */
+function addAppAchievementProgress(achId, amount = 1) {
+    try {
+        if (window.app && typeof window.app.addProgress === 'function') {
+            window.app.addProgress(achId, amount);
+        }
+    } catch (e) {
+        console.warn('実績進捗加算スキップ:', e);
+    }
+}
+
+/**
+ * 共通基盤の進捗型実績（アチーブ）の現在値を安全に設定する
+ */
+function setAppAchievementProgress(achId, value) {
+    try {
+        if (window.app && typeof window.app.setProgress === 'function') {
+            window.app.setProgress(achId, value);
+        }
+    } catch (e) {
+        console.warn('実績進捗設定スキップ:', e);
+    }
+}
+
+/**
+ * 合格済み課題IDをローカルに記録する
+ */
+function recordPassedTaskId(taskId) {
+    try {
+        const raw = localStorage.getItem(PASSED_TASKS_STORAGE_KEY);
+        const list = Array.isArray(JSON.parse(raw || '[]')) ? JSON.parse(raw || '[]') : [];
+        if (!list.includes(taskId)) {
+            list.push(taskId);
+            localStorage.setItem(PASSED_TASKS_STORAGE_KEY, JSON.stringify(list));
+        }
+    } catch (e) {}
 }
 
 function escapeHtml(str) {
@@ -83,6 +167,11 @@ function resetLastRunState() {
         expected: '',
         passed: false,
         error: '',
+        errorType: null,
+        executionStatus: 'completed',
+        evaluationStatus: 'completed',
+        score: null,
+        evaluationBreakdown: null,
         callerFile: '',
         callerLine: null,
         errorFile: '',
@@ -91,17 +180,397 @@ function resetLastRunState() {
     };
 }
 
-function appendHistoryRow(taskTitle, statusText, badgeClass, memoText) {
-    const tbody = document.querySelector('#view-history-container tbody');
+/**
+ * ISO 8601 タイムゾーン付き日時を生成する（例: 2026-12-01T11:35:00+09:00）
+ */
+function nowIsoWithTimezone() {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const offsetMin = -d.getTimezoneOffset();
+    const sign = offsetMin >= 0 ? '+' : '-';
+    const absOff = Math.abs(offsetMin);
+    const offH = pad(Math.floor(absOff / 60));
+    const offM = pad(absOff % 60);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${sign}${offH}:${offM}`;
+}
+
+/**
+ * ISO 8601 日時を読みやすい表示（YYYY/MM/DD HH:MM）へ変換する
+ */
+function formatDisplayTimestamp(isoStr) {
+    if (!isoStr) return '';
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return String(isoStr);
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/**
+ * 内部 errorType（6種固定）を初学者向けのやさしい日本語ラベルに変換する
+ */
+function formatErrorTypeLabel(errorType) {
+    const map = {
+        SyntaxError: '書き方のミス',
+        RuntimeError: '実行中のエラー',
+        LogicError: '結果のちがい',
+        Timeout: '時間切れ（停止）',
+        EnvironmentError: '実行環境のエラー',
+        AIError: 'AI採点未完了'
+    };
+    return map[errorType] || 'エラー';
+}
+
+/**
+ * 保存済みの学習履歴を localStorage から読み込む
+ */
+function loadStudyHistory() {
+    try {
+        const raw = localStorage.getItem(STUDY_HISTORY_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        studyHistoryRecords = Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+        studyHistoryRecords = [];
+    }
+    renderStudyHistory();
+}
+
+/**
+ * 学習履歴を localStorage へ保存する（最新200件まで保持）
+ */
+function saveStudyHistory() {
+    try {
+        const trimmed = studyHistoryRecords.slice(0, 200);
+        studyHistoryRecords = trimmed;
+        localStorage.setItem(STUDY_HISTORY_STORAGE_KEY, JSON.stringify(trimmed));
+    } catch (e) {
+        console.warn('学習履歴の保存エラー:', e);
+    }
+}
+
+/**
+ * 復元不可な SHA-256 コードハッシュを生成する（コード本文はクラウドへ送信しない）
+ */
+async function computeCodeHashSha256(code) {
+    try {
+        if (!code || !window.crypto?.subtle) return null;
+        const data = new TextEncoder().encode(code);
+        const hashBuf = await window.crypto.subtle.digest('SHA-256', data);
+        const hex = Array.from(new Uint8Array(hashBuf))
+            .map(b => b.toString(16).padStart(2, '0'))
+            .join('');
+        return `sha256:${hex}`;
+    } catch (e) {
+        return null;
+    }
+}
+
+/**
+ * 現在のログインユーザーIDを取得（未ログイン時は 'guest'）
+ */
+function getCurrentSyncUserId() {
+    const uid = window.app?.user?.userId;
+    return (typeof uid === 'string' && uid.trim()) ? uid.trim() : 'guest';
+}
+
+/**
+ * 正規スキーマ準拠で学習記録を追加・永続化し、履歴ビューへ反映する
+ */
+function recordStudyLog(entry) {
+    const uid = getCurrentSyncUserId();
+    const record = {
+        recordId: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        userId: uid,
+        timestamp: entry.timestamp || nowIsoWithTimezone(),
+        language: 'python',
+        mode: entry.mode || activeMode,
+        taskId: entry.taskId || null,
+        title: entry.title || '無題',
+        statusText: entry.statusText || '実行完了',
+        badgeClass: entry.badgeClass || 'bg-slate-100 text-slate-700',
+        isPassed: Boolean(entry.isPassed),
+        score: typeof entry.score === 'number' ? entry.score : null,
+        evaluationStatus: entry.evaluationStatus || 'completed',
+        errorType: entry.errorType || null,
+        callerFile: entry.callerFile || null,
+        callerLine: entry.callerLine || null,
+        errorFile: entry.errorFile || null,
+        errorLine: entry.errorLine || null,
+        codeHash: entry.codeHash || null,
+        memo: entry.memo || '',
+        syncStatus: entry.syncStatus || 'pending',
+        syncError: null
+    };
+
+    studyHistoryRecords.unshift(record);
+    saveStudyHistory();
+    renderStudyHistory();
+
+    // 復元不可 SHA-256 ハッシュを非同期付与し、ログイン中なら自動同期を試行
+    const sourceCode = entry.codeForHash || lastRunState?.code || '';
+    computeCodeHashSha256(sourceCode).then(hash => {
+        if (hash) {
+            record.codeHash = hash;
+            saveStudyHistory();
+        }
+        if (uid !== 'guest' && navigator.onLine) {
+            syncPendingStudyLogs(false);
+        }
+    });
+
+    return record;
+}
+
+/**
+ * 未同期・同期失敗キュー（pending / failed）をバックエンド経由で DB 同期する（AC-07）
+ */
+let isSyncingStudyLogs = false;
+async function syncPendingStudyLogs(manual = false) {
+    if (isSyncingStudyLogs) return;
+    const uid = getCurrentSyncUserId();
+    const msgBar = document.getElementById('historySyncMessageBar');
+
+    if (uid === 'guest') {
+        if (manual && msgBar) {
+            msgBar.classList.remove('hidden');
+            msgBar.innerText = 'ℹ️ ゲストモードのため端末内のみ保存されています。ログインするとクラウド同期できます。';
+        }
+        updateHistorySyncSummaryBadge();
+        return;
+    }
+
+    const targets = studyHistoryRecords.filter(
+        r => r.userId === uid && (r.syncStatus === 'pending' || r.syncStatus === 'failed')
+    );
+
+    if (targets.length === 0) {
+        if (manual && msgBar) {
+            msgBar.classList.remove('hidden');
+            msgBar.innerText = '✔ すべての学習記録が同期済みです。';
+        }
+        updateHistorySyncSummaryBadge();
+        return;
+    }
+
+    isSyncingStudyLogs = true;
+    try {
+        const payloadRecords = targets.map(r => ({
+            recordId: r.recordId,
+            taskId: r.taskId || null,
+            timestamp: r.timestamp,
+            isPassed: Boolean(r.isPassed),
+            score: typeof r.score === 'number' ? r.score : null,
+            errorType: r.errorType || null,
+            title: r.title || null,
+            memo: r.memo || null,
+            callerFile: r.callerFile || null,
+            callerLine: r.callerLine || null,
+            errorFile: r.errorFile || null,
+            errorLine: r.errorLine || null,
+            codeHash: r.codeHash || null
+        }));
+
+        const res = await invokeRust('sync_study_logs', {
+            userId: uid,
+            records: payloadRecords
+        });
+
+        const syncedSet = new Set(res?.syncedIds || []);
+        const failedMap = new Map((res?.failedItems || []).map(f => [f.recordId, f.reason]));
+
+        studyHistoryRecords.forEach(r => {
+            if (syncedSet.has(r.recordId)) {
+                r.syncStatus = 'synced';
+                r.syncError = null;
+            } else if (failedMap.has(r.recordId)) {
+                r.syncStatus = res?.connected ? 'failed' : 'pending';
+                r.syncError = failedMap.get(r.recordId);
+            }
+        });
+
+        saveStudyHistory();
+        renderStudyHistory();
+
+        if (manual && msgBar) {
+            msgBar.classList.remove('hidden');
+            msgBar.innerText = res?.message || '同期処理が完了しました。';
+        }
+    } catch (e) {
+        if (manual && msgBar) {
+            msgBar.classList.remove('hidden');
+            msgBar.innerText = `⚠️ 同期に失敗しました（ローカル記録は保持されています）: ${e?.message || e}`;
+        }
+    } finally {
+        isSyncingStudyLogs = false;
+        updateHistorySyncSummaryBadge();
+    }
+}
+
+/**
+ * 同期状態サマリーバッジ（同期済み / 同期待ち / 同期失敗）を更新する
+ */
+function updateHistorySyncSummaryBadge() {
+    const badge = document.getElementById('historySyncSummaryBadge');
+    if (!badge) return;
+    const uid = getCurrentSyncUserId();
+    const pendingCount = studyHistoryRecords.filter(r => r.syncStatus === 'pending').length;
+    const failedCount = studyHistoryRecords.filter(r => r.syncStatus === 'failed').length;
+
+    if (uid === 'guest') {
+        badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+        badge.innerText = `ゲスト（ローカル保存 ${studyHistoryRecords.length}件）`;
+    } else if (failedCount > 0) {
+        badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-md bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800';
+        badge.innerText = `● 同期失敗 ${failedCount}件（再試行可能）`;
+    } else if (pendingCount > 0) {
+        badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-md bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800';
+        badge.innerText = `● 同期待ち ${pendingCount}件`;
+    } else {
+        badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800';
+        badge.innerText = '● 同期済み';
+    }
+}
+
+let guestMergeBannerDismissed = false;
+
+/**
+ * ゲスト中の記録をログインアカウントへ統合する確認バナーを更新する（AC-08）
+ */
+async function refreshGuestMergeBanner() {
+    const banner = document.getElementById('guestMergeBanner');
+    const detail = document.getElementById('guestMergeDetailText');
+    if (!banner || !detail) return;
+
+    const uid = getCurrentSyncUserId();
+    const guestRecs = studyHistoryRecords.filter(r => r.userId === 'guest');
+    if (uid === 'guest' || guestRecs.length === 0 || guestMergeBannerDismissed) {
+        banner.classList.add('hidden');
+        return;
+    }
+
+    const sortedTs = guestRecs.map(r => r.timestamp).filter(Boolean).sort();
+    const guestRange = sortedTs.length > 0
+        ? `${formatDisplayTimestamp(sortedTs[0])} 〜 ${formatDisplayTimestamp(sortedTs[sortedTs.length - 1])}`
+        : '期間不明';
+
+    let cloudText = 'クラウド記録を確認中...';
+    try {
+        const summary = await invokeRust('fetch_cloud_study_summary', { userId: uid });
+        cloudText = summary?.connected
+            ? `クラウド記録: ${summary.count}件${summary.oldestAt ? `（${summary.oldestAt} 〜 ${summary.newestAt}）` : ''}`
+            : 'クラウド未接続（統合後は同期待ちキューへ積まれます）';
+    } catch (e) {
+        cloudText = 'クラウド未接続（ローカルで安全に統合できます）';
+    }
+
+    detail.innerText = `ローカル（ゲスト）: ${guestRecs.length}件（${guestRange}） ／ ${cloudText}。既存記録を上書き削除せず recordId で重複排除して統合します。`;
+    banner.classList.remove('hidden');
+    if (window.lucide) lucide.createIcons();
+}
+
+function dismissGuestMergeBanner() {
+    guestMergeBannerDismissed = true;
+    const banner = document.getElementById('guestMergeBanner');
+    if (banner) banner.classList.add('hidden');
+}
+
+async function mergeGuestRecordsToCurrentUser() {
+    const uid = getCurrentSyncUserId();
+    if (uid === 'guest') return;
+
+    const guestCount = studyHistoryRecords.filter(r => r.userId === 'guest').length;
+    if (guestCount === 0) return;
+    if (!confirm(`ゲスト中の学習記録 ${guestCount} 件をアカウント「${uid}」へ統合しますか？\n（既存記録は消去されず、重複なしでマージされます）`)) {
+        return;
+    }
+
+    const seenIds = new Set();
+    const merged = [];
+    for (const rec of studyHistoryRecords) {
+        if (seenIds.has(rec.recordId)) continue;
+        seenIds.add(rec.recordId);
+        if (rec.userId === 'guest') {
+            rec.userId = uid;
+            rec.syncStatus = 'pending';
+            rec.syncError = null;
+        }
+        merged.push(rec);
+    }
+
+    studyHistoryRecords = merged;
+    saveStudyHistory();
+    renderStudyHistory();
+    dismissGuestMergeBanner();
+    await syncPendingStudyLogs(true);
+}
+
+/**
+ * 学習履歴テーブルを描画する
+ */
+function renderStudyHistory() {
+    const tbody = document.getElementById('historyTableBody') || document.querySelector('#view-history-container tbody');
+    const countBadge = document.getElementById('historyCountBadge');
+    if (countBadge) {
+        countBadge.innerText = `${studyHistoryRecords.length} 件`;
+    }
+    updateHistorySyncSummaryBadge();
+    refreshGuestMergeBanner();
     if (!tbody) return;
-    const now = new Date();
-    const stamp = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-        <td class="py-2.5 font-mono">${escapeHtml(stamp)}</td>
-        <td>${escapeHtml(taskTitle)}</td>
-        <td><span class="px-1.5 py-0.5 rounded ${badgeClass} text-[10px] font-bold">${escapeHtml(statusText)}</span></td>
-        <td>${escapeHtml(memoText)}</td>
-    `;
-    tbody.prepend(tr);
+
+    if (studyHistoryRecords.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" class="py-8 text-center text-slate-400">まだ学習履歴がありません。課題や自由制作を実行するとここに自動記録されます。</td>
+            </tr>
+        `;
+        return;
+    }
+
+    const syncBadgeMap = {
+        synced: { text: '同期済み', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' },
+        pending: { text: '同期待ち', cls: 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' },
+        failed: { text: '同期失敗', cls: 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' }
+    };
+
+    tbody.innerHTML = studyHistoryRecords.map(rec => {
+        const sync = syncBadgeMap[rec.syncStatus] || syncBadgeMap.pending;
+        const scoreLabel = typeof rec.score === 'number' ? ` (${rec.score}点)` : '';
+        const errTag = rec.errorType
+            ? `<span class="ml-1 text-[10px] font-mono text-slate-400">[${escapeHtml(formatErrorTypeLabel(rec.errorType))}]</span>`
+            : '';
+        const syncTitle = rec.syncError ? ` title="${escapeHtml(rec.syncError)}"` : '';
+
+        return `
+            <tr>
+                <td class="py-2.5 pr-3 font-mono whitespace-nowrap">${escapeHtml(formatDisplayTimestamp(rec.timestamp))}</td>
+                <td class="py-2.5 pr-3 font-bold">${escapeHtml(rec.title)}</td>
+                <td class="py-2.5 pr-3 whitespace-nowrap">
+                    <span class="px-2 py-0.5 rounded-md ${escapeHtml(rec.badgeClass)} text-[10px] font-bold">${escapeHtml(rec.statusText)}${escapeHtml(scoreLabel)}</span>
+                </td>
+                <td class="py-2.5 pr-3 whitespace-nowrap">
+                    <span class="px-1.5 py-0.5 rounded ${sync.cls} text-[10px] font-bold"${syncTitle}>${sync.text}</span>
+                </td>
+                <td class="py-2.5">${escapeHtml(rec.memo)}${errTag}</td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function clearStudyHistory() {
+    if (!confirm('保存されている学習履歴をすべて削除しますか？')) return;
+    studyHistoryRecords = [];
+    saveStudyHistory();
+    renderStudyHistory();
+}
+
+/**
+ * 後方互換ラッパー（既存呼び出しを維持）
+ */
+function appendHistoryRow(taskTitle, statusText, badgeClass, memoText, extra = {}) {
+    recordStudyLog({
+        title: taskTitle,
+        statusText,
+        badgeClass,
+        memo: memoText,
+        ...extra
+    });
 }
