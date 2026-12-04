@@ -13,7 +13,19 @@ const CATEGORY_IMAGES = {
     "Cloud/DevOps": "5554af5c.jpeg"
 };
 
-const CATEGORIES = ["すべて", "AI/LLM", "フロントエンド", "バックエンド", "Cloud/DevOps", "セキュリティ", "モバイル"];
+const CATEGORIES = [
+    "すべて",
+    "AI/LLM",
+    "フロントエンド",
+    "バックエンド",
+    "Cloud/DevOps",
+    "セキュリティ",
+    "データベース",
+    "ネットワーク",
+    "モバイル",
+    "開発ツール/OSS",
+    "アーキテクチャ"
+];
 
 // --- IT GLOSSARY DATABASE ---
 const IT_DICTIONARY = {

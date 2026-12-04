@@ -208,16 +208,18 @@ const studyTalk = () => {
 };
 /** なでたとき：ホームのアチーブ（achieve_setting/home.js）。はじめて → pet-1、合計 100 回 → pet-100 */
 const onPet = () => { app.unlock("pet-1"); app.addProgress("pet-100"); };
-// 記録へのカードのスタッピー（跳ねる姿・ぴょんぴょん・かげつき）：記録のふきだしが変わる
+// 記録へのカードのスタッピー（跳ねる姿の絵・かげつき。その場では跳ねない：motion "none"）：記録のふきだしが変わる
 //   follow … マウスのほうを向く（立体的にかたむく）・近づくとよろこぶ
 //   grab   … マウスでつかんで投げられる（重力で落ちて、地面でぽよんとはねる。止まったら歩いて丘に帰る）
 //   stroll … 丘の上をとことこ歩く（ふきだしもいっしょ。右に寄ったら、ふきだしは左がわに出す）
 //            rise … 奥へ歩ける高さ（px）。奥へ行くほど上に・小さく見える（css の --depth）
 //            avoid … 立ち止まらない場所（まん中の掲示板と、左下のポスト）。通りすぎるときは、掲示板の前に見える
-//   roam   … しばらくさわらないと、ホームの画面の中をおさんぽ（歩くときは小さめ。帰ってくるまで、ふきだしはかくす）
+//   roam   … しばらくさわらないと、ホームの画面の中をおさんぽ（歩くときは小さめ：143px。帰ってくるまで、ふきだしはかくす）
 //   ground … 地面の高さ。おさんぽでは足もとが 丘の地面（画面の下から 5〜38%）の中だけを歩く（空は歩かない）。投げたときも地面に落ちる
+//   entrance … ホームを開いたとき、空から 羽ばたいて おりてくる（おりてくるあいだは、ふきだしを かくす：onEnter）
 mountCharacter($("chara-records"), {
-  pose: "jump", motion: "hop", shadow: true, follow: true, grab: true, roam: true, roamHeight: 110, talk: studyTalk,
+  entrance: true, onEnter: (on) => $("records-bubble").classList.toggle("is-away", on),
+  pose: "jump", motion: "none", shadow: true, follow: true, grab: true, roam: true, roamHeight: 143, talk: studyTalk,
   ground: () => ({ top: window.innerHeight * 0.62, bottom: window.innerHeight * 0.95 }),
   stroll: { area: $("records-chara"), mover: $("records-walker"), rise: 36, avoid: () => [$("plaza-board").getBoundingClientRect(), $("mailbox-post").getBoundingClientRect()], onMove: (r) => $("records-bubble").classList.toggle("is-left", r > 0.55) },
   onRoam: (on) => $("records-bubble").classList.toggle("is-away", on),

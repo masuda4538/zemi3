@@ -1,6 +1,36 @@
 // ===================================================================
-// 多言語構文辞書ビュー & サイドピックアップカード
+// 多言語構文辞書ビュー & サイドピックアップカード（お気に入り永続化・Python実行専用保護）
 // ===================================================================
+
+/**
+ * 保存済みの辞書お気に入りを localStorage から復元する
+ */
+function loadDictionaryFavorites() {
+    try {
+        const raw = localStorage.getItem(DICT_FAVORITES_STORAGE_KEY);
+        if (!raw) return;
+        const favIds = JSON.parse(raw);
+        if (Array.isArray(favIds)) {
+            dictionaryData.forEach(item => {
+                item.isFavorite = favIds.includes(item.id);
+            });
+        }
+    } catch (e) {
+        console.warn('辞書お気に入り読込スキップ:', e);
+    }
+}
+
+/**
+ * 現在の辞書お気に入り一覧を localStorage へ保存する
+ */
+function saveDictionaryFavorites() {
+    try {
+        const favIds = dictionaryData.filter(d => d.isFavorite).map(d => d.id);
+        localStorage.setItem(DICT_FAVORITES_STORAGE_KEY, JSON.stringify(favIds));
+    } catch (e) {
+        console.warn('辞書お気に入り保存エラー:', e);
+    }
+}
 
 function switchCardLanguage(itemId, lang, event) {
     if (event) event.stopPropagation();
@@ -30,16 +60,24 @@ function tryDictSnippetInEditor(id, event) {
     const item = dictionaryData.find(d => d.id === id);
     if (!item) return;
 
-    const langData = item.langs[currentSelectedLang] || item.langs.python;
+    // 実行対象は Python のみ（AC-09）：他言語比較中の場合は Python 構文を挿入し比較例はコメントで添える
+    const pyData = item.langs.python;
+    const compareData = (currentSelectedLang !== 'python') ? item.langs[currentSelectedLang] : null;
     goBackFromDict();
 
     setTimeout(() => {
         const ed = document.getElementById('codeEditor');
         if (ed) {
-            ed.value += `\n# --- [${langData.name}] のサンプル ---\n${langData.snippet}\n`;
+            const compareComment = compareData
+                ? `# 参考 (${currentSelectedLang.toUpperCase()}): ${compareData.syntax.split('\n')[0]}\n`
+                : '';
+            ed.value += `\n# --- [Python: ${pyData.name}] のサンプル ---\n${compareComment}${pyData.snippet}\n`;
             ed.scrollTop = ed.scrollHeight;
             updateLineNumbers();
             scheduleSyntaxCheck();
+            if (activeMode === 'free' && typeof scheduleProjectFileSave === 'function') {
+                scheduleProjectFileSave();
+            }
         }
     }, 50);
 }
@@ -76,6 +114,17 @@ function toggleDictFavoritesOnly() {
 }
 
 function handleDictSearch() {
+    const query = (document.getElementById('dictSearchInput')?.value || '').trim();
+    const clearBtn = document.getElementById('clearDictSearchBtn');
+    if (clearBtn) clearBtn.classList.toggle('hidden', !query);
+    renderDictCards();
+}
+
+function clearDictSearch() {
+    const input = document.getElementById('dictSearchInput');
+    if (input) input.value = '';
+    const clearBtn = document.getElementById('clearDictSearchBtn');
+    if (clearBtn) clearBtn.classList.add('hidden');
     renderDictCards();
 }
 
@@ -84,6 +133,7 @@ function toggleFavoriteItem(id, event) {
     const item = dictionaryData.find(d => d.id === id);
     if (item) {
         item.isFavorite = !item.isFavorite;
+        saveDictionaryFavorites();
         renderDictCards();
         renderSideDictCards();
     }
@@ -111,6 +161,7 @@ function renderDictCards() {
         const matchFav = !showFavoritesOnly || item.isFavorite;
         const matchQuery = !query ||
             item.langs.python.name.toLowerCase().includes(query) ||
+            (item.langs.java && item.langs.java.name.toLowerCase().includes(query)) ||
             item.langs.javascript.name.toLowerCase().includes(query) ||
             item.langs.c.name.toLowerCase().includes(query) ||
             item.summary.toLowerCase().includes(query) ||
@@ -118,8 +169,12 @@ function renderDictCards() {
         return matchCat && matchFav && matchQuery;
     });
 
+    const countBadge = document.getElementById('dictMatchCountBadge');
+    if (countBadge) countBadge.innerText = `${filtered.length} 件`;
+
     if (filtered.length === 0) {
         notice.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
         return;
     }
     notice.classList.add('hidden');
@@ -150,7 +205,7 @@ function renderDictCards() {
 
         const card = document.createElement('div');
         card.id = `dictCard-${item.id}`;
-        card.className = 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between space-y-3';
+        card.className = 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col justify-between space-y-3';
         card.innerHTML = `
             <div class="space-y-2">
                 <div class="flex items-center justify-between">
@@ -177,6 +232,7 @@ function renderDictCards() {
                     <span class="text-[10px] font-bold text-slate-400">言語を切り替えて比較：</span>
                     <div class="flex bg-slate-950 p-0.5 rounded gap-0.5">
                         <button onclick="switchCardLanguage('${item.id}', 'python', event)" data-lang="python" class="card-lang-tab px-2 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'python' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">Python</button>
+                        <button onclick="switchCardLanguage('${item.id}', 'java', event)" data-lang="java" class="card-lang-tab px-2 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'java' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">Java</button>
                         <button onclick="switchCardLanguage('${item.id}', 'javascript', event)" data-lang="javascript" class="card-lang-tab px-2 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'javascript' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">JS</button>
                         <button onclick="switchCardLanguage('${item.id}', 'c', event)" data-lang="c" class="card-lang-tab px-2 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'c' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">C</button>
                     </div>

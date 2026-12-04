@@ -15,6 +15,7 @@ function getCurrentVisibleView() {
 }
 
 function switchView(view, pushHistory = true) {
+    if (typeof hideAutocomplete === 'function') hideAutocomplete();
     const currentVisible = getCurrentVisibleView();
 
     if (currentVisible === 'editor-task' && lastWorkedTaskId) {
@@ -69,6 +70,7 @@ function switchView(view, pushHistory = true) {
     const fileTree = document.getElementById('fileTreeSection');
     const headerControls = document.getElementById('editorHeaderControls');
     const headerFileBtn = document.getElementById('headerFileBtn');
+    const headerSearchArea = document.getElementById('headerSearchArea');
     const headerLangSelector = document.getElementById('headerLangSelector');
     const headerAiPanelBtn = document.getElementById('headerAiPanelBtn');
     const badge = document.getElementById('currentModeBadge');
@@ -93,6 +95,7 @@ function switchView(view, pushHistory = true) {
         activeMode = 'task';
         document.getElementById('view-tasks-container').classList.remove('hidden');
         headerControls.classList.add('hidden');
+        if (headerSearchArea) headerSearchArea.classList.remove('hidden');
         headerLangSelector.classList.add('hidden');
         headerAiPanelBtn.classList.add('hidden');
         badge.classList.remove('hidden');
@@ -100,26 +103,28 @@ function switchView(view, pushHistory = true) {
         dictCategoryNav.classList.add('hidden');
         fileTree.classList.add('hidden');
         badge.innerText = '🎯 課題演習：問題選択';
-        badge.className = 'px-2.5 py-1 text-xs font-bold rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30';
+        badge.className = 'hidden lg:inline-flex items-center px-2.5 py-1 text-[11px] font-bold rounded-lg bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-700/50';
         renderResumeTaskCard();
         renderTasks();
     } else if (view === 'projects') {
         activeMode = 'free';
         document.getElementById('view-projects-container').classList.remove('hidden');
         headerControls.classList.add('hidden');
+        if (headerSearchArea) headerSearchArea.classList.add('hidden');
         headerLangSelector.classList.add('hidden');
         headerAiPanelBtn.classList.add('hidden');
         badge.classList.remove('hidden');
         taskCategoryNav.classList.add('hidden');
         dictCategoryNav.classList.add('hidden');
         fileTree.classList.add('hidden');
-        badge.innerText = '📁 自由制作：プロジェクト選択';
-        badge.className = 'px-2.5 py-1 text-xs font-bold rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30';
+        badge.innerText = '📁 自由制作：プロジェクト';
+        badge.className = 'hidden lg:inline-flex items-center px-2.5 py-1 text-[11px] font-bold rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60';
         renderProjectCards();
     } else if (view === 'dict-view') {
         activeMode = 'dict';
         document.getElementById('view-dict-container').classList.remove('hidden');
         headerControls.classList.add('hidden');
+        if (headerSearchArea) headerSearchArea.classList.add('hidden');
         headerLangSelector.classList.remove('hidden');
         headerAiPanelBtn.classList.add('hidden');
         badge.classList.remove('hidden');
@@ -127,13 +132,14 @@ function switchView(view, pushHistory = true) {
         dictCategoryNav.classList.remove('hidden');
         fileTree.classList.add('hidden');
         badge.innerText = '📖 構文辞書：多言語カード';
-        badge.className = 'px-2.5 py-1 text-xs font-bold rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/30';
+        badge.className = 'hidden lg:inline-flex items-center px-2.5 py-1 text-[11px] font-bold rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/60';
         renderDictCards();
     } else if (view === 'editor-task') {
         activeMode = 'task';
         document.getElementById('view-editor-container').classList.remove('hidden');
         headerControls.classList.remove('hidden');
         headerFileBtn.classList.add('hidden');
+        if (headerSearchArea) headerSearchArea.classList.add('hidden');
         headerLangSelector.classList.add('hidden');
         headerAiPanelBtn.classList.remove('hidden');
         badge.classList.remove('hidden');
@@ -142,12 +148,13 @@ function switchView(view, pushHistory = true) {
         fileTree.classList.add('hidden');
         projectBanner.classList.add('hidden');
         badge.innerText = '🎯 課題演習モード中';
-        badge.className = 'px-2.5 py-1 text-xs font-bold rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30';
+        badge.className = 'hidden lg:inline-flex items-center px-2.5 py-1 text-[11px] font-bold rounded-lg bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-700/50';
     } else if (view === 'editor-free') {
         activeMode = 'free';
         document.getElementById('view-editor-container').classList.remove('hidden');
         headerControls.classList.remove('hidden');
         headerFileBtn.classList.remove('hidden');
+        if (headerSearchArea) headerSearchArea.classList.add('hidden');
         headerLangSelector.classList.remove('hidden');
         headerAiPanelBtn.classList.remove('hidden');
         badge.classList.remove('hidden');
@@ -156,28 +163,43 @@ function switchView(view, pushHistory = true) {
         fileTree.classList.remove('hidden');
         projectBanner.classList.remove('hidden');
         badge.innerText = `📁 自由制作：${currentProjectKey}`;
-        badge.className = 'px-2.5 py-1 text-xs font-bold rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30';
+        badge.className = 'hidden lg:inline-flex items-center px-2.5 py-1 text-[11px] font-bold rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60';
         renderFileTree();
+        if (typeof renderFreeScenarioUi === 'function') renderFreeScenarioUi();
     } else if (view === 'history') {
         document.getElementById('view-history-container').classList.remove('hidden');
         headerControls.classList.add('hidden');
+        if (headerSearchArea) headerSearchArea.classList.add('hidden');
         headerLangSelector.classList.add('hidden');
         headerAiPanelBtn.classList.add('hidden');
         badge.classList.remove('hidden');
         badge.innerText = '📊 学習履歴・カルテ';
-        badge.className = 'px-2.5 py-1 text-xs font-bold rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30';
+        badge.className = 'hidden lg:inline-flex items-center px-2.5 py-1 text-[11px] font-bold rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/60';
         taskCategoryNav.classList.add('hidden');
         dictCategoryNav.classList.add('hidden');
         fileTree.classList.add('hidden');
+        if (typeof renderStudyHistory === 'function') renderStudyHistory();
     } else if (view === 'settings') {
         document.getElementById('view-settings-container').classList.remove('hidden');
         headerControls.classList.add('hidden');
+        if (headerSearchArea) headerSearchArea.classList.add('hidden');
         headerLangSelector.classList.add('hidden');
         headerAiPanelBtn.classList.add('hidden');
         badge.classList.add('hidden');
         taskCategoryNav.classList.add('hidden');
         dictCategoryNav.classList.add('hidden');
         fileTree.classList.add('hidden');
+    }
+
+    if (window.innerWidth < 768) {
+        const sidebar = document.getElementById('desktopSidebar');
+        const backdrop = document.getElementById('sidebarBackdrop');
+        if (sidebar && !sidebar.classList.contains('-translate-x-full')) {
+            sidebar.classList.add('-translate-x-full');
+            if (backdrop) {
+                backdrop.classList.add('opacity-0', 'pointer-events-none');
+            }
+        }
     }
 
     renderDynamicLayout();
@@ -203,7 +225,27 @@ function goBackFromDict() {
 }
 
 window.addEventListener('keydown', (e) => {
+    const activeTag = document.activeElement?.tagName.toLowerCase();
+    const isTyping = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
+
     if (e.key === 'Escape') {
+        if (typeof isAutocompleteOpen === 'function' && isAutocompleteOpen()) {
+            e.preventDefault();
+            hideAutocomplete();
+            return;
+        }
+        const promptModal = document.getElementById('promptReaderModal');
+        if (promptModal && !promptModal.classList.contains('hidden')) {
+            e.preventDefault();
+            closePromptReaderModal();
+            return;
+        }
+        const newProjModal = document.getElementById('newProjectModal');
+        if (newProjModal && !newProjModal.classList.contains('hidden')) {
+            e.preventDefault();
+            closeNewProjectModal();
+            return;
+        }
         const current = getCurrentVisibleView();
         if (current === 'dict-view') {
             e.preventDefault();
@@ -211,6 +253,28 @@ window.addEventListener('keydown', (e) => {
         } else if (isDetailOpen) {
             toggleDetailPanel();
         }
+        if (window.innerWidth < 768) {
+            const sidebar = document.getElementById('desktopSidebar');
+            if (sidebar && !sidebar.classList.contains('-translate-x-full')) {
+                toggleSidebar();
+            }
+        }
+    }
+
+    if ((!isTyping && e.key === '/') || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
+        const current = getCurrentVisibleView();
+        if (current === 'dict-view') {
+            e.preventDefault();
+            document.getElementById('dictSearchInput')?.focus();
+        } else if (current === 'tasks') {
+            e.preventDefault();
+            document.getElementById('taskSearchInput')?.focus();
+        }
+    }
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        toggleSidebar();
     }
 });
 
@@ -230,13 +294,29 @@ function setupEditorEvents() {
         }
         updateLineNumbers();
         scheduleSyntaxCheck();
+        if (typeof updateAutocompleteForEditor === 'function') {
+            updateAutocompleteForEditor(editor, false);
+        }
     });
 
     editor.addEventListener('scroll', () => {
         lineNumbers.scrollTop = editor.scrollTop;
+        if (typeof hideAutocomplete === 'function') hideAutocomplete();
+    });
+
+    editor.addEventListener('blur', () => {
+        if (typeof hideAutocomplete === 'function') hideAutocomplete();
+    });
+
+    editor.addEventListener('click', () => {
+        if (typeof hideAutocomplete === 'function') hideAutocomplete();
     });
 
     editor.addEventListener('keydown', (e) => {
+        // 補完ポップアップのキー操作（↑↓ / Tab / Enter / Esc / Ctrl+Space）を優先処理
+        if (typeof handleAutocompleteKeydown === 'function' && handleAutocompleteKeydown(e, editor)) {
+            return;
+        }
         if (e.key === 'Tab') {
             e.preventDefault();
             const start = editor.selectionStart;
@@ -250,6 +330,7 @@ function setupEditorEvents() {
         }
         if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
             e.preventDefault();
+            if (typeof hideAutocomplete === 'function') hideAutocomplete();
             runCode();
         }
     });
@@ -257,10 +338,17 @@ function setupEditorEvents() {
 
 window.onload = () => {
     loadSavedPreferences();
+    if (typeof loadCustomTasksFromStorage === 'function') loadCustomTasksFromStorage();
+    if (typeof loadStudyHistory === 'function') loadStudyHistory();
+    if (typeof loadDictionaryFavorites === 'function') loadDictionaryFavorites();
     setupEditorEvents();
     ensureAiStatusUi();
     ensureAiHintControls();
     if (window.lucide) lucide.createIcons();
+
+    // 共通基盤アチーブ（初回起動・累計起動回数）
+    unlockAppAchievement('first-open');
+    addAppAchievementProgress('open-10', 1);
 
     if (typeof loadProjectsFromDisk === 'function') {
         loadProjectsFromDisk().then(() => {
@@ -278,6 +366,15 @@ window.onload = () => {
     // Ollama 稼働チェック（起動時 + 15秒ごと）
     checkAiConnectionStatus(false);
     setInterval(() => checkAiConnectionStatus(false), 15000);
+
+    // オンライン回復時に保留中の学習記録キューを自動再送（AC-07）
+    window.addEventListener('online', () => {
+        if (typeof syncPendingStudyLogs === 'function') syncPendingStudyLogs(false);
+        checkAiConnectionStatus(false);
+    });
+    if (typeof syncPendingStudyLogs === 'function') {
+        setTimeout(() => syncPendingStudyLogs(false), 1500);
+    }
 
     try {
         const tourDone = localStorage.getItem('codelab_tour_done');

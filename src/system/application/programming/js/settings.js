@@ -181,25 +181,32 @@ function setThemeMode(mode, save = true) {
     }
 }
 
+function toggleDarkMode() {
+    const isDark = document.documentElement.classList.contains('dark');
+    setThemeMode(isDark ? 'light' : 'dark', true);
+}
+
 function changeGlobalLanguage(lang) {
     currentSelectedLang = lang;
 
-    ['python', 'javascript', 'c'].forEach(l => {
+    ['python', 'java', 'javascript', 'c'].forEach(l => {
         const btn = document.getElementById(`langBtn-${l}`);
         if (btn) {
             btn.className = (l === lang)
-                ? 'px-2 py-1 rounded text-[11px] font-bold bg-white dark:bg-slate-700 text-brand-600 dark:text-brand-300 shadow-xs transition-all'
+                ? 'px-2 py-1 rounded text-[11px] font-bold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs transition-all'
                 : 'px-2 py-1 rounded text-[11px] font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all';
         }
     });
 
+    // 実行対象は Python のみ（他言語は構文比較表示専用・AC-09準拠）
     const engineNames = {
-        'python': 'Python Engine (Rust)',
-        'javascript': 'Node.js / V8 Engine',
-        'c': 'GCC / Clang Engine'
+        'python': 'Python 実行エンジン',
+        'java': 'Python 実行エンジン（辞書比較: Java）',
+        'javascript': 'Python 実行エンジン（辞書比較: JS）',
+        'c': 'Python 実行エンジン（辞書比較: C言語）'
     };
     const engineLabel = document.getElementById('engineVersionLabel');
-    if (engineLabel) engineLabel.innerText = engineNames[lang];
+    if (engineLabel) engineLabel.innerText = engineNames[lang] || engineNames.python;
 
     renderDictCards();
     renderSideDictCards();
@@ -207,8 +214,19 @@ function changeGlobalLanguage(lang) {
 
 function toggleSidebar() {
     const sidebar = document.getElementById('desktopSidebar');
-    sidebar.classList.toggle('md:-ml-60');
-    sidebar.classList.toggle('-translate-x-full');
+    const backdrop = document.getElementById('sidebarBackdrop');
+    if (!sidebar) return;
+
+    if (window.innerWidth < 768) {
+        const isClosed = sidebar.classList.contains('-translate-x-full');
+        sidebar.classList.toggle('-translate-x-full', !isClosed);
+        if (backdrop) {
+            backdrop.classList.toggle('opacity-0', !isClosed);
+            backdrop.classList.toggle('pointer-events-none', !isClosed);
+        }
+    } else {
+        sidebar.classList.toggle('md:-ml-60');
+    }
 }
 
 function toggleDetailPanel() {
@@ -259,12 +277,14 @@ function saveLayoutToStorage() {
 
 function renderDynamicLayout() {
     const topTaskBanner = document.getElementById('taskBanner');
+    const freeScenarioBanner = document.getElementById('freeScenarioBanner');
     const rightTaskBox = document.getElementById('rightTaskBox');
     const rightAiBox = document.getElementById('rightAiBox');
     const tabBtnAi = document.getElementById('tabBtnAi');
     const rightDictBox = document.getElementById('rightDictBox');
 
     if (activeMode === 'task') {
+        if (freeScenarioBanner) freeScenarioBanner.classList.add('hidden');
         if (layoutConfig.taskPos === 'top') {
             topTaskBanner.classList.remove('hidden');
             rightTaskBox.classList.add('hidden');
@@ -275,8 +295,17 @@ function renderDynamicLayout() {
             topTaskBanner.classList.add('hidden');
             rightTaskBox.classList.add('hidden');
         }
+    } else if (activeMode === 'free') {
+        topTaskBanner.classList.add('hidden');
+        if (freeScenarioBanner) freeScenarioBanner.classList.remove('hidden');
+        if (layoutConfig.taskPos === 'hide') {
+            rightTaskBox.classList.add('hidden');
+        } else {
+            rightTaskBox.classList.remove('hidden');
+        }
     } else {
         topTaskBanner.classList.add('hidden');
+        if (freeScenarioBanner) freeScenarioBanner.classList.add('hidden');
         rightTaskBox.classList.add('hidden');
     }
 
