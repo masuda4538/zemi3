@@ -4,6 +4,15 @@
 
 let currentSettingsCategory = 'display';
 let draggedLayoutPart = null;
+const PANEL_SIZES_STORAGE_KEY = 'codelab_panel_sizes';
+let panelSizes = {
+    sidebarWidth: null,
+    leftDockWidth: null,
+    rightDockWidth: null,
+    consoleHeight: null,
+    detailPanelWidth: null
+};
+let isDesktopSidebarCollapsed = false;
 
 /**
  * 設定画面のカテゴリ（'display': 画面設定 / 'ai': AI設定）を切り替える
@@ -115,6 +124,7 @@ function resetAllSettingsToDefault() {
         localStorage.removeItem('codelab_editor_pref');
         localStorage.removeItem('codelab_ai_pref');
         localStorage.removeItem('codelab_tour_done');
+        localStorage.removeItem(PANEL_SIZES_STORAGE_KEY);
     } catch (e) {
         console.warn('LocalStorage clear error:', e);
     }
@@ -124,6 +134,14 @@ function resetAllSettingsToDefault() {
     layoutConfig = { taskPos: 'right', aiPos: 'right', dictPos: 'right' };
     editorPreferences = { showLineNumbers: true, fontSize: 'medium' };
     aiPreferences = { autoHintOnError: true, defaultHintLevel: 1 };
+    panelSizes = {
+        sidebarWidth: null,
+        leftDockWidth: null,
+        rightDockWidth: null,
+        consoleHeight: null,
+        detailPanelWidth: null
+    };
+    applySavedPanelSizes();
 
     if (document.getElementById('settingTaskPos')) document.getElementById('settingTaskPos').value = 'right';
     if (document.getElementById('settingAiPos')) document.getElementById('settingAiPos').value = 'right';
@@ -188,6 +206,13 @@ function loadSavedPreferences() {
 
         const savedCodes = localStorage.getItem('codelab_task_codes');
         if (savedCodes) Object.assign(userTaskCodes, JSON.parse(savedCodes));
+
+        const savedSizes = localStorage.getItem(PANEL_SIZES_STORAGE_KEY);
+        if (savedSizes) {
+            const parsed = JSON.parse(savedSizes);
+            panelSizes = { ...panelSizes, ...parsed };
+        }
+        applySavedPanelSizes();
     } catch (err) {
         console.warn('LocalStorage load error:', err);
     }
@@ -278,6 +303,7 @@ function changeGlobalLanguage(lang) {
 function toggleSidebar() {
     const sidebar = document.getElementById('desktopSidebar');
     const backdrop = document.getElementById('sidebarBackdrop');
+    const resizerSidebar = document.getElementById('resizerSidebar');
     if (!sidebar) return;
 
     if (window.innerWidth < 768) {
@@ -288,18 +314,26 @@ function toggleSidebar() {
             backdrop.classList.toggle('pointer-events-none', !isClosed);
         }
     } else {
-        sidebar.classList.toggle('md:-ml-60');
+        isDesktopSidebarCollapsed = !isDesktopSidebarCollapsed;
+        sidebar.classList.toggle('md:hidden', isDesktopSidebarCollapsed);
+        if (resizerSidebar) {
+            resizerSidebar.classList.toggle('md:block', !isDesktopSidebarCollapsed);
+            resizerSidebar.classList.toggle('hidden', true);
+        }
     }
 }
 
 function toggleDetailPanel() {
     const rightDock = document.getElementById('editorRightDock');
+    const resizerRight = document.getElementById('resizerRightDock');
     const panel = document.getElementById('detailPanel');
-    const hasRightDockItems = rightDock && rightDock.children.length > 0;
+    const hasRightDockItems = rightDock && Array.from(rightDock.children).some(el => !el.classList.contains('hidden'));
 
     // デスクトップで右ドックを使用中のときは右ドックを開閉、それ以外はスライドインパネルを開閉
     if (hasRightDockItems && window.innerWidth >= 1024) {
-        rightDock.classList.toggle('hidden');
+        const willHide = !rightDock.classList.contains('hidden');
+        rightDock.classList.toggle('hidden', willHide);
+        if (resizerRight) resizerRight.classList.toggle('hidden', willHide);
         return;
     }
     isDetailOpen = !isDetailOpen;
@@ -501,17 +535,162 @@ function renderDynamicLayout() {
         placeBox(rightDictBox, 'hide', false);
     }
 
-    // 左右ドックの表示切替（子要素が1つ以上あれば表示）
+    // 左右ドックとリサイズハンドルの表示切替（子要素が1つ以上あれば表示）
+    const resizerLeft = document.getElementById('resizerLeftDock');
+    const resizerRight = document.getElementById('resizerRightDock');
     if (leftDock) {
         const hasLeft = Array.from(leftDock.children).some(el => !el.classList.contains('hidden'));
         leftDock.classList.toggle('hidden', !hasLeft);
+        if (resizerLeft) resizerLeft.classList.toggle('hidden', !hasLeft);
     }
     if (rightDock) {
         const hasRight = Array.from(rightDock.children).some(el => !el.classList.contains('hidden'));
         rightDock.classList.toggle('hidden', !hasRight);
+        if (resizerRight) resizerRight.classList.toggle('hidden', !hasRight);
     }
 
+    applySavedPanelSizes();
     updateMiniPreview();
+}
+
+// ===================================================================
+// 各パネル境界のドラッグリサイズ制御（サイズ永続化＋ダブルクリックリセット）
+// ===================================================================
+
+function savePanelSizes() {
+    try {
+        localStorage.setItem(PANEL_SIZES_STORAGE_KEY, JSON.stringify(panelSizes));
+    } catch (e) {}
+}
+
+function applySavedPanelSizes() {
+    const sidebar = document.getElementById('desktopSidebar');
+    const leftDock = document.getElementById('editorLeftDock');
+    const rightDock = document.getElementById('editorRightDock');
+    const consolePanel = document.getElementById('editorConsolePanel');
+    const detailPanel = document.getElementById('detailPanel');
+
+    if (sidebar) {
+        sidebar.style.width = (panelSizes.sidebarWidth && window.innerWidth >= 768)
+            ? `${panelSizes.sidebarWidth}px`
+            : '';
+    }
+    if (leftDock) {
+        leftDock.style.width = panelSizes.leftDockWidth ? `${panelSizes.leftDockWidth}px` : '';
+    }
+    if (rightDock) {
+        rightDock.style.width = panelSizes.rightDockWidth ? `${panelSizes.rightDockWidth}px` : '';
+    }
+    if (consolePanel) {
+        consolePanel.style.height = panelSizes.consoleHeight ? `${panelSizes.consoleHeight}px` : '';
+    }
+    if (detailPanel) {
+        detailPanel.style.width = (panelSizes.detailPanelWidth && window.innerWidth >= 640)
+            ? `${panelSizes.detailPanelWidth}px`
+            : '';
+    }
+}
+
+function initPanelResizers() {
+    const configs = [
+        {
+            handleId: 'resizerSidebar',
+            targetId: 'desktopSidebar',
+            axis: 'x',
+            key: 'sidebarWidth',
+            min: 170,
+            max: () => Math.min(420, Math.floor(window.innerWidth * 0.4)),
+            calc: (startSize, startPos, clientPos) => startSize + (clientPos - startPos)
+        },
+        {
+            handleId: 'resizerLeftDock',
+            targetId: 'editorLeftDock',
+            axis: 'x',
+            key: 'leftDockWidth',
+            min: 200,
+            max: () => Math.min(540, Math.floor(window.innerWidth * 0.42)),
+            calc: (startSize, startPos, clientPos) => startSize + (clientPos - startPos)
+        },
+        {
+            handleId: 'resizerRightDock',
+            targetId: 'editorRightDock',
+            axis: 'x',
+            key: 'rightDockWidth',
+            min: 220,
+            max: () => Math.min(560, Math.floor(window.innerWidth * 0.45)),
+            calc: (startSize, startPos, clientPos) => startSize - (clientPos - startPos)
+        },
+        {
+            handleId: 'resizerConsole',
+            targetId: 'editorConsolePanel',
+            axis: 'y',
+            key: 'consoleHeight',
+            min: 110,
+            max: () => Math.max(220, window.innerHeight - 230),
+            calc: (startSize, startPos, clientPos) => startSize - (clientPos - startPos)
+        },
+        {
+            handleId: 'resizerDetailPanel',
+            targetId: 'detailPanel',
+            axis: 'x',
+            key: 'detailPanelWidth',
+            min: 300,
+            max: () => Math.min(720, window.innerWidth - 60),
+            calc: (startSize, startPos, clientPos) => startSize - (clientPos - startPos)
+        }
+    ];
+
+    configs.forEach(cfg => {
+        const handle = document.getElementById(cfg.handleId);
+        if (!handle || handle.dataset.resizerBound === '1') return;
+        handle.dataset.resizerBound = '1';
+
+        handle.addEventListener('dblclick', () => {
+            panelSizes[cfg.key] = null;
+            applySavedPanelSizes();
+            savePanelSizes();
+        });
+
+        handle.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return;
+            const target = document.getElementById(cfg.targetId);
+            if (!target) return;
+            e.preventDefault();
+
+            const rect = target.getBoundingClientRect();
+            const startSize = cfg.axis === 'x' ? rect.width : rect.height;
+            const startPos = cfg.axis === 'x' ? e.clientX : e.clientY;
+            const maxVal = typeof cfg.max === 'function' ? cfg.max() : cfg.max;
+
+            handle.classList.add('resizer-active');
+            document.body.classList.add('is-resizing', cfg.axis === 'x' ? 'is-resizing-col' : 'is-resizing-row');
+
+            const onMouseMove = (moveEvt) => {
+                const clientPos = cfg.axis === 'x' ? moveEvt.clientX : moveEvt.clientY;
+                const raw = cfg.calc(startSize, startPos, clientPos);
+                const clamped = Math.round(Math.max(cfg.min, Math.min(maxVal, raw)));
+                panelSizes[cfg.key] = clamped;
+                if (cfg.axis === 'x') {
+                    target.style.width = `${clamped}px`;
+                } else {
+                    target.style.height = `${clamped}px`;
+                }
+            };
+
+            const onMouseUp = () => {
+                handle.classList.remove('resizer-active');
+                document.body.classList.remove('is-resizing', 'is-resizing-col', 'is-resizing-row');
+                document.removeEventListener('mousemove', onMouseMove);
+                document.removeEventListener('mouseup', onMouseUp);
+                savePanelSizes();
+            };
+
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', onMouseUp);
+        });
+    });
+
+    window.addEventListener('resize', applySavedPanelSizes);
 }
 
 /**

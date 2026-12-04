@@ -188,3 +188,99 @@ header:has(.tour-highlight) {
 .layout-draggable-chip:active {
     cursor: grabbing;
 }
+
+/* パネル境界ドラッグリサイズハンドル */
+.resizer-v {
+    width: 6px;
+    cursor: col-resize;
+    position: relative;
+    background: transparent;
+    transition: background-color 0.15s ease;
+    z-index: 15;
+}
+.resizer-v::after {
+    content: '';
+    position: absolute;
+    top: 25%;
+    bottom: 25%;
+    left: 2px;
+    width: 2px;
+    border-radius: 9999px;
+    background: rgba(148, 163, 184, 0.35);
+    transition: background-color 0.15s ease, top 0.15s ease, bottom 0.15s ease;
+}
+.resizer-v:hover,
+.resizer-v.resizer-active {
+    background: rgba(59, 130, 246, 0.18);
+}
+.resizer-v:hover::after,
+.resizer-v.resizer-active::after {
+    top: 4px;
+    bottom: 4px;
+    background: #3b82f6;
+}
+
+.resizer-h {
+    height: 6px;
+    cursor: row-resize;
+    position: relative;
+    background: #0f172a;
+    transition: background-color 0.15s ease;
+    z-index: 15;
+}
+.resizer-h::after {
+    content: '';
+    position: absolute;
+    left: 40%;
+    right: 40%;
+    top: 2px;
+    height: 2px;
+    border-radius: 9999px;
+    background: rgba(148, 163, 184, 0.4);
+    transition: background-color 0.15s ease, left 0.15s ease, right 0.15s ease;
+}
+.resizer-h:hover,
+.resizer-h.resizer-active {
+    background: rgba(59, 130, 246, 0.28);
+}
+.resizer-h:hover::after,
+.resizer-h.resizer-active::after {
+    left: 16px;
+    right: 16px;
+    background: #3b82f6;
+}
+
+body.is-resizing,
+body.is-resizing * {
+    user-select: none !important;
+}
+body.is-resizing-col,
+body.is-resizing-col * {
+    cursor: col-resize !important;
+}
+body.is-resizing-row,
+body.is-resizing-row * {
+    cursor: row-resize !important;
+}
+
+/* 対話型ターミナル入力行 */
+.terminal-input-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+}
+.terminal-input-line input {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #ecfdf5;
+    font-family: Consolas, Monaco, 'Courier New', monospace;
+    font-size: 12px;
+    flex: 1;
+    min-width: 0;
+}

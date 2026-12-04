@@ -30,13 +30,49 @@ function clearFreeStdinInput() {
 }
 
 /**
+ * コンソール下部固定フッターにアクションボタン群を表示する（スクロール不要で常時押せる）
+ */
+function setConsoleFixedFooter(html) {
+    const footer = document.getElementById('consoleFixedFooter');
+    if (!footer) return;
+    const trimmed = (html || '').trim();
+    if (!trimmed) {
+        footer.innerHTML = '';
+        footer.classList.add('hidden');
+        return;
+    }
+    footer.innerHTML = trimmed;
+    footer.classList.remove('hidden');
+    if (window.lucide) lucide.createIcons();
+}
+
+function clearConsoleFixedFooter() {
+    setConsoleFixedFooter('');
+}
+
+/**
+ * 実行中の対話型セッションがあればポーリングとバックエンドプロセスを安全に停止する
+ */
+function stopInteractiveSessionIfRunning() {
+    if (interactivePollTimer) {
+        clearInterval(interactivePollTimer);
+        interactivePollTimer = null;
+    }
+    if (activeInteractiveSessionId) {
+        activeInteractiveSessionId = null;
+        invokeRust('stop_python_execution').catch(() => {});
+        setRunUiState(false);
+    }
+}
+
+/**
  * 実行中の Python プロセスツリーを手動停止する
  */
 async function stopCodeExecution() {
     const consoleBody = document.getElementById('consoleBody');
     try {
         const stopped = await invokeRust('stop_python_execution');
-        if (stopped && consoleBody) {
+        if (stopped && consoleBody && !activeInteractiveSessionId) {
             consoleBody.innerHTML = `<div class="text-amber-400 font-bold">⏹ 実行を停止しています...</div>`;
         }
     } catch (e) {
@@ -211,23 +247,24 @@ function renderTaskGradeConsole(task, entryName, res, elapsedMs = null) {
             <div class="text-slate-400">出力結果: <span class="${testPassed ? 'text-emerald-300' : 'text-rose-400'} font-bold whitespace-pre-wrap">${escapeHtml(actualOut || '(出力なし)')}</span></div>
             ${testPassed ? '' : `<div class="text-slate-400">期待される結果: <span class="text-emerald-400 font-bold whitespace-pre-wrap">${escapeHtml(expectedOut)}</span></div>`}
             ${breakdownHtml}
-            <div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center gap-2 flex-wrap">
-                <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95">
-                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                    <span>💡 AIの解説・ヒントを見る</span>
-                </button>
-                <button onclick="openDictHelpFromConsole('${escapeHtml(relatedKey)}')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors">
-                    <i data-lucide="book" class="w-3.5 h-3.5 text-brand-400"></i>
-                    <span>📖 関連する辞書(${escapeHtml(relatedKey)})を引く</span>
-                </button>
-            </div>
         `;
+        setConsoleFixedFooter(`
+            <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                <span>💡 AIの解説・ヒントを見る</span>
+            </button>
+            <button onclick="openDictHelpFromConsole('${escapeHtml(relatedKey)}')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors">
+                <i data-lucide="book" class="w-3.5 h-3.5 text-brand-400"></i>
+                <span>📖 関連する辞書(${escapeHtml(relatedKey)})を引く</span>
+            </button>
+        `);
     } else if (passed) {
         consoleBody.innerHTML = `
             <div class="text-emerald-400 font-bold mb-1">🎉 合格！（${escapeHtml(score)}点）要件・テスト・コード妥当性をクリアしました${speedTag}</div>
             <pre class="text-slate-200 font-mono whitespace-pre-wrap">${escapeHtml(actualOut || '(出力なし)')}</pre>
             ${breakdownHtml}
         `;
+        clearConsoleFixedFooter();
         if (aiText) {
             aiText.innerHTML = `すばらしい！${escapeHtml(score)}点で合格だよ。<br>${escapeHtml(res.aiReason || '次の課題にも挑戦してみよう！')}`;
         }
@@ -240,17 +277,17 @@ function renderTaskGradeConsole(task, entryName, res, elapsedMs = null) {
             <div class="text-slate-300 text-[11px] mb-1">ローカルAI（Ollama）が接続できないため最終合否は確定していません。第1段階（機械的テスト）の結果を確認できます。</div>
             <div class="text-slate-400">出力結果: <span class="text-slate-100 font-bold whitespace-pre-wrap">${escapeHtml(actualOut || '(出力なし)')}</span></div>
             ${breakdownHtml}
-            <div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center gap-2 flex-wrap">
-                <button onclick="runCode()" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5">
-                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                    <span>🔄 AI採点を再試行する</span>
-                </button>
-                <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5">
-                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                    <span>💡 簡易ヒントを見る</span>
-                </button>
-            </div>
         `;
+        setConsoleFixedFooter(`
+            <button onclick="runCode()" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                <span>🔄 AI採点を再試行する</span>
+            </button>
+            <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                <span>💡 簡易ヒントを見る</span>
+            </button>
+        `);
     } else {
         const isStopped = execStatus === 'stopped';
         const isRuntimeErr = Boolean(errMsg) && !isStopped;
@@ -275,18 +312,18 @@ function renderTaskGradeConsole(task, entryName, res, elapsedMs = null) {
             <div class="text-slate-400">期待される結果: <span class="text-emerald-400 font-bold whitespace-pre-wrap">${escapeHtml(expectedOut)}</span></div>
             ${errMsg ? `<pre class="mt-2 p-2 rounded bg-rose-950/60 border border-rose-500/30 text-rose-200 whitespace-pre-wrap">${escapeHtml(errMsg)}</pre>` : ''}
             ${breakdownHtml}
-            <div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center gap-2 flex-wrap">
-                ${jumpBtnHtml}
-                <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95">
-                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                    <span>${isRuntimeErr ? '🚨 AIでエラー原因を分析する' : '💡 AIの解説・ヒントを見る'}</span>
-                </button>
-                <button onclick="openDictHelpFromConsole('${escapeHtml(relatedKey)}')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors">
-                    <i data-lucide="book" class="w-3.5 h-3.5 text-brand-400"></i>
-                    <span>📖 関連する辞書(${escapeHtml(relatedKey)})を引く</span>
-                </button>
-            </div>
         `;
+        setConsoleFixedFooter(`
+            ${jumpBtnHtml}
+            <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                <span>${isRuntimeErr ? '🚨 AIでエラー原因を分析する' : '💡 AIの解説・ヒントを見る'}</span>
+            </button>
+            <button onclick="openDictHelpFromConsole('${escapeHtml(relatedKey)}')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors">
+                <i data-lucide="book" class="w-3.5 h-3.5 text-brand-400"></i>
+                <span>📖 関連する辞書(${escapeHtml(relatedKey)})を引く</span>
+            </button>
+        `);
     }
 
     if (window.lucide) lucide.createIcons();
@@ -338,9 +375,12 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
 
         if (merged.isPassed) {
             recordPassedTaskId(task.id);
+            runCountForCurrentTarget = 0;
+            adviceShownInCurrentRun = false;
             recordStudyLog({
                 mode: 'task',
                 taskId: task.taskId,
+                taskNumId: task.id,
                 title: task.title,
                 statusText: '合格',
                 badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
@@ -356,6 +396,7 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
             recordStudyLog({
                 mode: 'task',
                 taskId: task.taskId,
+                taskNumId: task.id,
                 title: task.title,
                 statusText: '採点未完了',
                 badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
@@ -370,6 +411,7 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
             recordStudyLog({
                 mode: 'task',
                 taskId: task.taskId,
+                taskNumId: task.id,
                 title: task.title,
                 statusText: formatErrorTypeLabel(merged.errorType || 'LogicError'),
                 badgeClass: 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300',
@@ -381,7 +423,7 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
                 memo: merged.feedback || `出力「${lastRunState.output || '(なし)'}」`
             });
             if (aiPreferences?.autoHintOnError !== false) {
-                fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), aiPreferences?.defaultHintLevel || 1);
+                fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), currentAiHintLevel);
             }
         }
     } catch (e) {
@@ -397,11 +439,23 @@ async function runCode() {
     const consoleBody = document.getElementById('consoleBody');
     const aiText = document.getElementById('aiAdviceText');
 
+    stopInteractiveSessionIfRunning();
     invalidateAsyncRequests();
     const myGradeToken = gradeFinalizeToken;
     resetLastRunState();
-    resetAiHintLevel();
+
+    // 実行回数カウント連動の段階解放ルール（1〜2回目は再実行で次を解放、3回目以降は制限なし）
+    const hadShownAdviceBefore = adviceShownInCurrentRun;
+    runCountForCurrentTarget++;
+    adviceShownInCurrentRun = false;
     aiHintFetchedForCurrentRun = false;
+    if (runCountForCurrentTarget === 1) {
+        currentAiHintLevel = aiPreferences?.defaultHintLevel || 1;
+    } else if (hadShownAdviceBefore && currentAiHintLevel < 3) {
+        currentAiHintLevel++;
+    }
+    updateAiHintUiLevel(currentAiHintLevel);
+    clearConsoleFixedFooter();
     setRunUiState(true);
 
     const tabBtnOutput = document.getElementById('tabBtnOutput');
@@ -468,6 +522,7 @@ async function runCode() {
                 recordStudyLog({
                     mode: 'task',
                     taskId: task.taskId,
+                    taskNumId: task.id,
                     title: task.title,
                     statusText: isStopped ? '手動停止' : formatErrorTypeLabel(res?.errorType || 'RuntimeError'),
                     badgeClass: isStopped
@@ -484,11 +539,11 @@ async function runCode() {
                     memo: errMsg ? (errMsg.split('\n').pop() || 'エラー発生') : (res?.feedback || '')
                 });
                 if (!isStopped && aiPreferences?.autoHintOnError !== false) {
-                    fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), aiPreferences?.defaultHintLevel || 1);
+                    fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), currentAiHintLevel);
                 }
             }
         } else {
-            // 自由制作モード（マルチファイル対応・差分ファイル保存＋標準入力対応）
+            // 自由制作モード（マルチファイル対応・差分ファイル保存＋ターミナル風リアルタイム対話型 input() 対応）
             const proj = projectsData[currentProjectKey];
             if (proj && currentFileKey) {
                 proj.files[currentFileKey] = code;
@@ -497,7 +552,7 @@ async function runCode() {
                 }
             }
 
-            const filesMap = proj ? proj.files : { [currentFileKey]: code };
+            const filesMap = proj ? { ...proj.files } : { [currentFileKey]: code };
             const rawStdin = document.getElementById('freeStdinInput')?.value ?? '';
             const stdinPayload = rawStdin.length > 0 ? rawStdin : null;
 
@@ -519,178 +574,35 @@ async function runCode() {
             }
             if (typeof setProjectSaveStatus === 'function') setProjectSaveStatus('saved');
 
-            // 2. 作業フォルダ内で現在のファイルを実行（別ファイル import ＋ 標準入力 stdin 対応）
-            const res = await invokeRust('run_project_file', {
+            // 2. 対話型実行セッションを開始（input() に到達すると一時停止しコンソール内で入力待ちになる）
+            const poll = await invokeRust('start_interactive_project', {
                 projectDir,
                 entryFile: currentFileKey,
-                stdinInput: stdinPayload
+                initialStdin: stdinPayload
             });
-            const elapsedMs = Math.round(performance.now() - startedAt);
-            const outText = (res?.output ?? '').toString();
-            const errText = (res?.error ?? '').toString().trim();
-            const execStatus = res?.execution_status || 'completed';
-            const errType = res?.error_type || null;
 
-            // 3. Traceback を解析し、別ファイル起因なら呼び出し先コードも取得
-            const trace = parsePythonTraceback(errText, currentFileKey, filesMap);
-            let calleeCode = '';
-            if (errText && trace.errorFile && trace.errorFile !== trace.callerFile) {
-                calleeCode = filesMap[trace.errorFile] ?? '';
-                if (!calleeCode) {
-                    calleeCode = await invokeRust('read_project_file', {
-                        projectName: currentProjectKey,
-                        fileName: trace.errorFile
-                    }).catch(() => '');
-                }
-            }
-
-            lastRunState = {
+            interactiveRunContext = {
+                projectKey: currentProjectKey,
+                fileKey: currentFileKey,
                 code,
-                output: outText,
-                expected: '',
-                passed: Boolean(res?.success) && !errText,
-                error: errText,
-                errorType: errType,
-                executionStatus: execStatus,
-                evaluationStatus: 'completed',
-                score: null,
-                evaluationBreakdown: null,
-                callerFile: trace.callerFile,
-                callerLine: trace.callerLine,
-                errorFile: trace.errorFile,
-                errorCode: calleeCode,
-                errorLine: trace.errorLine
+                filesMap,
+                proj,
+                startedAt,
+                sentInputs: []
             };
+            activeInteractiveSessionId = poll.sessionId || null;
 
-            if (execStatus === 'stopped') {
-                consoleBody.innerHTML = `
-                    <div class="text-amber-400 font-bold mb-1">⏹ 実行を手動で停止しました (${escapeHtml(currentProjectKey)} / ${escapeHtml(currentFileKey)})</div>
-                    ${outText ? `<pre class="text-slate-300 font-mono whitespace-pre-wrap">${escapeHtml(outText)}</pre>` : ''}
-                `;
-                recordStudyLog({
-                    mode: 'free',
-                    title: `自由制作: ${currentProjectKey}/${currentFileKey}`,
-                    statusText: '手動停止',
-                    badgeClass: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-                    isPassed: false,
-                    errorType: null,
-                    callerFile: currentFileKey,
-                    memo: '実行を手動停止しました'
-                });
-            } else if (errText || !res?.success) {
-                const isCross = Boolean(trace.errorFile && trace.errorFile !== trace.callerFile && calleeCode);
-                const jumpBtns = [];
-
-                if (trace.errorFile && trace.errorLine) {
-                    jumpBtns.push(
-                        `<button onclick="jumpToErrorLine('${escapeHtml(trace.errorFile)}', ${trace.errorLine})" class="px-2.5 py-1.5 bg-rose-900/80 hover:bg-rose-800 text-rose-100 border border-rose-500/40 rounded-lg text-xs font-bold transition-colors">👉 ${escapeHtml(trace.errorFile)} の ${trace.errorLine}行目を開く</button>`
-                    );
-                }
-                if (isCross && trace.callerFile && trace.callerLine) {
-                    jumpBtns.push(
-                        `<button onclick="jumpToErrorLine('${escapeHtml(trace.callerFile)}', ${trace.callerLine})" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 rounded-lg text-xs font-bold transition-colors">📄 呼び出し元 ${escapeHtml(trace.callerFile)} の ${trace.callerLine}行目</button>`
-                    );
-                }
-
-                const crossNotice = isCross
-                    ? `<div class="text-purple-300 text-[11px] font-bold mb-1">🔗 ${escapeHtml(trace.callerFile)}${trace.callerLine ? ` (${trace.callerLine}行目)` : ''} → ${escapeHtml(trace.errorFile)}${trace.errorLine ? ` (${trace.errorLine}行目)` : ''} の連携エラーを検出しました</div>`
-                    : '';
-
-                const statusHeadline = execStatus === 'timeout'
-                    ? '⏱ タイムアウト（5秒超過）のため停止しました'
-                    : (execStatus === 'output_limit'
-                        ? '📦 出力サイズ上限（1 MiB）到達のため停止しました'
-                        : '❌ プログラムエラー');
-
-                const eofGuide = errText.includes('EOFError')
-                    ? `<div class="mb-2 p-2 rounded bg-sky-950/70 border border-sky-500/40 text-sky-200 text-[11px]">💡 <strong>input() の入力値が足りません：</strong>上の「⌨ 標準入力 (input用)」欄にテストしたい文字（複数回なら改行区切り）を入れてからもう一度「うごかす！」を押してみよう！</div>`
-                    : '';
-
-                consoleBody.innerHTML = `
-                    <div class="text-rose-400 font-bold mb-1">${statusHeadline} (プロジェクト: ${escapeHtml(currentProjectKey)} / ${escapeHtml(currentFileKey)}) <span class="text-[10px] text-slate-400 font-normal">(${elapsedMs}ms)</span></div>
-                    ${crossNotice}
-                    ${eofGuide}
-                    ${outText ? `<pre class="text-slate-300 font-mono whitespace-pre-wrap mb-2">${escapeHtml(outText)}</pre>` : ''}
-                    <pre class="p-2 rounded bg-rose-950/60 border border-rose-500/30 text-rose-200 font-mono whitespace-pre-wrap">${escapeHtml(errText)}</pre>
-                    <div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center gap-2 flex-wrap">
-                        ${jumpBtns.join('')}
-                        <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95">
-                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                            <span>${isCross ? '🔗 AIで両コードを分析する' : '🚨 AIでエラー原因を分析する'}</span>
-                        </button>
-                    </div>
-                `;
-                recordStudyLog({
-                    mode: 'free',
-                    title: `自由制作: ${currentProjectKey}/${currentFileKey}`,
-                    statusText: formatErrorTypeLabel(errType || 'RuntimeError'),
-                    badgeClass: 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300',
-                    isPassed: false,
-                    errorType: errType || 'RuntimeError',
-                    callerFile: trace.callerFile,
-                    callerLine: trace.callerLine,
-                    errorFile: trace.errorFile,
-                    errorLine: trace.errorLine,
-                    memo: errText.split('\n').pop() || '実行エラー'
-                });
-                if (aiPreferences?.autoHintOnError !== false) {
-                    fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), aiPreferences?.defaultHintLevel || 1);
-                }
+            if (poll.finished) {
+                await finalizeFreeInteractiveRun(poll);
             } else {
-                const hasScenario = Boolean((proj?.scenario || '').trim());
-                const scenarioActionHtml = hasScenario
-                    ? `<div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center gap-2 flex-wrap">
-                        <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95">
-                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                            <span>📝 シナリオに沿ってAIに予測・助言をもらう</span>
-                        </button>
-                        <button onclick="openPromptReaderModal('free')" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-bold">
-                            📄 シナリオを確認・編集
-                        </button>
-                    </div>`
-                    : `<div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center gap-2 flex-wrap">
-                        <button onclick="openPromptReaderModal('free')" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 rounded-lg text-xs font-bold">
-                            ＋ シナリオを書いて AI に結果を予測・助言してもらう
-                        </button>
-                    </div>`;
-
-                consoleBody.innerHTML = `
-                    <div class="text-emerald-400 font-bold mb-1">✔ 実行が完了しました (プロジェクト: ${escapeHtml(currentProjectKey)} / ${escapeHtml(currentFileKey)}) <span class="text-[10px] text-slate-400 font-normal">(${elapsedMs}ms)</span></div>
-                    <pre class="text-slate-200 font-mono whitespace-pre-wrap">${escapeHtml(outText || '(出力なし)')}</pre>
-                    ${scenarioActionHtml}
-                `;
-                if (hasScenario) {
-                    // 実行結果の即時表示を止めず、バックグラウンドでシナリオ予測・助言（Lv.1）を取得
-                    fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), 1);
-                } else {
-                    if (aiText) {
-                        aiText.innerHTML = '正常に実行できたね！シナリオを設定すると、AIが目指す結果を予測して改善アイデアや修正ポイントを助言してくれるよ。';
-                    }
-                    const nextBtn = document.getElementById('btnNextHint');
-                    if (nextBtn) nextBtn.classList.add('hidden');
-                }
-
-                const otherFileModules = Object.keys(filesMap)
-                    .filter(f => f !== currentFileKey && f.endsWith('.py'))
-                    .map(f => f.replace(/\.py$/, ''));
-                const usesOtherFile = otherFileModules.some(mod =>
-                    new RegExp(`\\b(import|from)\\s+${mod}\\b`).test(code)
-                );
-
-                recordStudyLog({
-                    mode: 'free',
-                    title: `自由制作: ${currentProjectKey}/${currentFileKey}`,
-                    statusText: '実行成功',
-                    badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
-                    isPassed: true,
-                    errorType: null,
-                    callerFile: currentFileKey,
-                    memo: usesOtherFile ? '複数ファイル連携の実行に成功' : '正常に実行完了'
-                });
+                initInteractiveTerminalDom();
+                updateInteractiveTerminalUi(poll);
+                startInteractivePollingLoop();
             }
         }
     } catch (err) {
         const msg = err?.message || String(err);
+        activeInteractiveSessionId = null;
         lastRunState = {
             code,
             output: '',
@@ -713,9 +625,339 @@ async function runCode() {
             <pre class="text-rose-300 whitespace-pre-wrap">${escapeHtml(msg)}</pre>
         `;
     } finally {
-        setRunUiState(false);
+        // 対話セッション継続中は「とめる」ボタンを維持する
+        if (!activeInteractiveSessionId) {
+            setRunUiState(false);
+        }
         if (window.lucide) lucide.createIcons();
     }
+}
+
+// ===================================================================
+// 自由制作：ターミナル風リアルタイム対話型 input() セッション制御
+// ===================================================================
+
+let interactiveRunContext = null;
+let isSendingInteractiveLine = false;
+
+function initInteractiveTerminalDom() {
+    const consoleBody = document.getElementById('consoleBody');
+    if (!consoleBody) return;
+    consoleBody.innerHTML = `
+        <div id="interactiveTermWrap" class="space-y-1.5">
+            <div id="interactiveTermStatus" class="text-amber-400 font-bold text-[11px] flex items-center gap-1.5">⏳ Python を実行中...</div>
+            <pre id="interactiveTermOutput" class="text-slate-200 font-mono whitespace-pre-wrap empty:hidden"></pre>
+            <div id="interactiveTermInputsLog" class="hidden flex items-center gap-1 flex-wrap text-[10px]"></div>
+            <div id="interactiveTermInputRow" class="hidden terminal-input-line">
+                <span class="text-emerald-400 font-bold select-none">&gt;</span>
+                <input id="terminalInlineInput" type="text" autocomplete="off" placeholder="値を入力して Enter で送信..." onkeydown="if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submitInteractiveTerminalInput(); }">
+                <button id="btnSendTerminalInput" type="button" onclick="submitInteractiveTerminalInput()" class="px-2.5 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-[10px] font-bold shrink-0 transition-colors">送信 (Enter)</button>
+            </div>
+        </div>
+    `;
+}
+
+function updateInteractiveTerminalUi(poll) {
+    const consoleBody = document.getElementById('consoleBody');
+    if (!document.getElementById('interactiveTermWrap')) {
+        initInteractiveTerminalDom();
+    }
+    const statusEl = document.getElementById('interactiveTermStatus');
+    const outEl = document.getElementById('interactiveTermOutput');
+    const inputRow = document.getElementById('interactiveTermInputRow');
+    const inputEl = document.getElementById('terminalInlineInput');
+    const inputsLog = document.getElementById('interactiveTermInputsLog');
+
+    if (outEl) {
+        outEl.textContent = poll.output || '';
+    }
+
+    if (inputsLog && interactiveRunContext?.sentInputs?.length > 0) {
+        inputsLog.classList.remove('hidden');
+        inputsLog.innerHTML = `<span class="text-slate-400">送信済み入力:</span>` + interactiveRunContext.sentInputs
+            .map(v => `<span class="px-1.5 py-0.5 rounded bg-emerald-950/70 border border-emerald-700/50 text-emerald-300 font-mono">${escapeHtml(v)}</span>`)
+            .join('');
+    }
+
+    if (poll.waitingForInput) {
+        if (statusEl) {
+            statusEl.className = 'text-emerald-400 font-bold text-[11px] flex items-center gap-1.5';
+            statusEl.innerText = '⌨ 入力待ちです — 下の入力欄に値を入れて Enter キーを押してください';
+        }
+        if (inputRow && inputRow.classList.contains('hidden')) {
+            inputRow.classList.remove('hidden');
+            if (inputEl) {
+                inputEl.disabled = false;
+                inputEl.focus();
+            }
+        }
+    } else {
+        if (statusEl) {
+            statusEl.className = 'text-amber-400 font-bold text-[11px] flex items-center gap-1.5';
+            statusEl.innerText = '⏳ Python を実行中...';
+        }
+        if (inputRow) inputRow.classList.add('hidden');
+    }
+
+    if (consoleBody) {
+        consoleBody.scrollTop = consoleBody.scrollHeight;
+    }
+}
+
+function startInteractivePollingLoop() {
+    if (interactivePollTimer) clearInterval(interactivePollTimer);
+    interactivePollTimer = setInterval(async () => {
+        if (!activeInteractiveSessionId) {
+            clearInterval(interactivePollTimer);
+            interactivePollTimer = null;
+            return;
+        }
+        try {
+            const poll = await invokeRust('poll_interactive_session', {
+                sessionId: activeInteractiveSessionId
+            });
+            if (!activeInteractiveSessionId) return;
+            if (poll.finished) {
+                await finalizeFreeInteractiveRun(poll);
+            } else {
+                updateInteractiveTerminalUi(poll);
+            }
+        } catch (e) {
+            clearInterval(interactivePollTimer);
+            interactivePollTimer = null;
+            activeInteractiveSessionId = null;
+            setRunUiState(false);
+        }
+    }, 70);
+}
+
+async function submitInteractiveTerminalInput() {
+    if (!activeInteractiveSessionId || isSendingInteractiveLine) return;
+    const inputEl = document.getElementById('terminalInlineInput');
+    const sendBtn = document.getElementById('btnSendTerminalInput');
+    const line = inputEl ? inputEl.value : '';
+
+    isSendingInteractiveLine = true;
+    if (inputEl) {
+        inputEl.value = '';
+        inputEl.disabled = true;
+    }
+    if (sendBtn) sendBtn.disabled = true;
+
+    if (interactiveRunContext) {
+        interactiveRunContext.sentInputs.push(line === '' ? '(空行)' : line);
+    }
+
+    try {
+        const poll = await invokeRust('send_interactive_input', {
+            sessionId: activeInteractiveSessionId,
+            line
+        });
+        if (poll.finished) {
+            await finalizeFreeInteractiveRun(poll);
+        } else {
+            updateInteractiveTerminalUi(poll);
+        }
+    } catch (e) {
+        console.warn('対話入力送信エラー:', e);
+    } finally {
+        isSendingInteractiveLine = false;
+        if (inputEl) inputEl.disabled = false;
+        if (sendBtn) sendBtn.disabled = false;
+        const row = document.getElementById('interactiveTermInputRow');
+        if (row && !row.classList.contains('hidden') && inputEl) {
+            inputEl.focus();
+        }
+    }
+}
+
+async function finalizeFreeInteractiveRun(poll) {
+    if (interactivePollTimer) {
+        clearInterval(interactivePollTimer);
+        interactivePollTimer = null;
+    }
+    activeInteractiveSessionId = null;
+    setRunUiState(false);
+
+    const ctx = interactiveRunContext || {
+        projectKey: currentProjectKey,
+        fileKey: currentFileKey,
+        code: document.getElementById('codeEditor')?.value || '',
+        filesMap: projectsData[currentProjectKey]?.files || {},
+        proj: projectsData[currentProjectKey],
+        startedAt: performance.now(),
+        sentInputs: []
+    };
+
+    const consoleBody = document.getElementById('consoleBody');
+    const aiText = document.getElementById('aiAdviceText');
+    const elapsedMs = Math.round(performance.now() - ctx.startedAt);
+    const outText = (poll?.output ?? '').toString();
+    const errText = (poll?.error ?? '').toString().trim();
+    const execStatus = poll?.executionStatus || 'completed';
+    const errType = poll?.errorType || null;
+
+    // Traceback を解析し、別ファイル起因なら呼び出し先コードも取得
+    const trace = parsePythonTraceback(errText, ctx.fileKey, ctx.filesMap);
+    let calleeCode = '';
+    if (errText && trace.errorFile && trace.errorFile !== trace.callerFile) {
+        calleeCode = ctx.filesMap[trace.errorFile] ?? '';
+        if (!calleeCode) {
+            calleeCode = await invokeRust('read_project_file', {
+                projectName: ctx.projectKey,
+                fileName: trace.errorFile
+            }).catch(() => '');
+        }
+    }
+
+    lastRunState = {
+        code: ctx.code,
+        output: outText,
+        expected: '',
+        passed: Boolean(poll?.success) && !errText,
+        error: errText,
+        errorType: errType,
+        executionStatus: execStatus,
+        evaluationStatus: 'completed',
+        score: null,
+        evaluationBreakdown: null,
+        callerFile: trace.callerFile,
+        callerLine: trace.callerLine,
+        errorFile: trace.errorFile,
+        errorCode: calleeCode,
+        errorLine: trace.errorLine
+    };
+
+    const sentInputsHtml = ctx.sentInputs.length > 0
+        ? `<div class="mb-1.5 flex items-center gap-1 flex-wrap text-[10px]"><span class="text-slate-400">入力した値:</span>${ctx.sentInputs.map(v => `<span class="px-1.5 py-0.5 rounded bg-emerald-950/70 border border-emerald-700/50 text-emerald-300 font-mono">${escapeHtml(v)}</span>`).join('')}</div>`
+        : '';
+
+    if (execStatus === 'stopped') {
+        consoleBody.innerHTML = `
+            <div class="text-amber-400 font-bold mb-1">⏹ 実行を手動で停止しました (${escapeHtml(ctx.projectKey)} / ${escapeHtml(ctx.fileKey)})</div>
+            ${sentInputsHtml}
+            ${outText ? `<pre class="text-slate-300 font-mono whitespace-pre-wrap">${escapeHtml(outText)}</pre>` : ''}
+        `;
+        clearConsoleFixedFooter();
+        recordStudyLog({
+            mode: 'free',
+            projectName: ctx.projectKey,
+            title: `自由制作: ${ctx.projectKey}/${ctx.fileKey}`,
+            statusText: '手動停止',
+            badgeClass: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+            isPassed: false,
+            errorType: null,
+            callerFile: ctx.fileKey,
+            memo: '実行を手動停止しました'
+        });
+    } else if (errText || !poll?.success) {
+        const isCross = Boolean(trace.errorFile && trace.errorFile !== trace.callerFile && calleeCode);
+        const jumpBtns = [];
+
+        if (trace.errorFile && trace.errorLine) {
+            jumpBtns.push(
+                `<button onclick="jumpToErrorLine('${escapeHtml(trace.errorFile)}', ${trace.errorLine})" class="px-2.5 py-1.5 bg-rose-900/80 hover:bg-rose-800 text-rose-100 border border-rose-500/40 rounded-lg text-xs font-bold transition-colors">👉 ${escapeHtml(trace.errorFile)} の ${trace.errorLine}行目を開く</button>`
+            );
+        }
+        if (isCross && trace.callerFile && trace.callerLine) {
+            jumpBtns.push(
+                `<button onclick="jumpToErrorLine('${escapeHtml(trace.callerFile)}', ${trace.callerLine})" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 rounded-lg text-xs font-bold transition-colors">📄 呼び出し元 ${escapeHtml(trace.callerFile)} の ${trace.callerLine}行目</button>`
+            );
+        }
+
+        const crossNotice = isCross
+            ? `<div class="text-purple-300 text-[11px] font-bold mb-1">🔗 ${escapeHtml(trace.callerFile)}${trace.callerLine ? ` (${trace.callerLine}行目)` : ''} → ${escapeHtml(trace.errorFile)}${trace.errorLine ? ` (${trace.errorLine}行目)` : ''} の連携エラーを検出しました</div>`
+            : '';
+
+        const statusHeadline = execStatus === 'timeout'
+            ? '⏱ タイムアウトのため停止しました'
+            : (execStatus === 'output_limit'
+                ? '📦 出力サイズ上限（1 MiB）到達のため停止しました'
+                : '❌ プログラムエラー');
+
+        consoleBody.innerHTML = `
+            <div class="text-rose-400 font-bold mb-1">${statusHeadline} (プロジェクト: ${escapeHtml(ctx.projectKey)} / ${escapeHtml(ctx.fileKey)}) <span class="text-[10px] text-slate-400 font-normal">(${elapsedMs}ms)</span></div>
+            ${crossNotice}
+            ${sentInputsHtml}
+            ${outText ? `<pre class="text-slate-300 font-mono whitespace-pre-wrap mb-2">${escapeHtml(outText)}</pre>` : ''}
+            <pre class="p-2 rounded bg-rose-950/60 border border-rose-500/30 text-rose-200 font-mono whitespace-pre-wrap">${escapeHtml(errText)}</pre>
+        `;
+        setConsoleFixedFooter(`
+            ${jumpBtns.join('')}
+            <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                <span>${isCross ? '🔗 AIで両コードを分析する' : '🚨 AIでエラー原因を分析する'}</span>
+            </button>
+        `);
+        recordStudyLog({
+            mode: 'free',
+            projectName: ctx.projectKey,
+            title: `自由制作: ${ctx.projectKey}/${ctx.fileKey}`,
+            statusText: formatErrorTypeLabel(errType || 'RuntimeError'),
+            badgeClass: 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300',
+            isPassed: false,
+            errorType: errType || 'RuntimeError',
+            callerFile: trace.callerFile,
+            callerLine: trace.callerLine,
+            errorFile: trace.errorFile,
+            errorLine: trace.errorLine,
+            memo: errText.split('\n').pop() || '実行エラー'
+        });
+        if (aiPreferences?.autoHintOnError !== false) {
+            fetchAiHintIntoPanel(ctx.code, buildCurrentAiPrompt(), currentAiHintLevel);
+        }
+    } else {
+        const hasScenario = Boolean((ctx.proj?.scenario || '').trim());
+        consoleBody.innerHTML = `
+            <div class="text-emerald-400 font-bold mb-1">✔ 実行が完了しました (プロジェクト: ${escapeHtml(ctx.projectKey)} / ${escapeHtml(ctx.fileKey)}) <span class="text-[10px] text-slate-400 font-normal">(${elapsedMs}ms)</span></div>
+            ${sentInputsHtml}
+            <pre class="text-slate-200 font-mono whitespace-pre-wrap">${escapeHtml(outText || '(出力なし)')}</pre>
+        `;
+        if (hasScenario) {
+            setConsoleFixedFooter(`
+                <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    <span>📝 シナリオに沿ってAIに予測・助言をもらう</span>
+                </button>
+                <button onclick="openPromptReaderModal('free')" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-bold">
+                    📄 シナリオを確認・編集
+                </button>
+            `);
+            fetchAiHintIntoPanel(ctx.code, buildCurrentAiPrompt(), currentAiHintLevel);
+        } else {
+            setConsoleFixedFooter(`
+                <button onclick="openPromptReaderModal('free')" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 rounded-lg text-xs font-bold">
+                    ＋ シナリオを書いて AI に結果を予測・助言してもらう
+                </button>
+            `);
+            if (aiText) {
+                aiText.innerHTML = '正常に実行できたね！シナリオを設定すると、AIが目指す結果を予測して改善アイデアや修正ポイントを助言してくれるよ。';
+            }
+            const nextBtn = document.getElementById('btnNextHint');
+            if (nextBtn) nextBtn.classList.add('hidden');
+        }
+
+        const otherFileModules = Object.keys(ctx.filesMap)
+            .filter(f => f !== ctx.fileKey && f.endsWith('.py'))
+            .map(f => f.replace(/\.py$/, ''));
+        const usesOtherFile = otherFileModules.some(mod =>
+            new RegExp(`\\b(import|from)\\s+${mod}\\b`).test(ctx.code)
+        );
+
+        recordStudyLog({
+            mode: 'free',
+            projectName: ctx.projectKey,
+            title: `自由制作: ${ctx.projectKey}/${ctx.fileKey}`,
+            statusText: '実行成功',
+            badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
+            isPassed: true,
+            errorType: null,
+            callerFile: ctx.fileKey,
+            memo: usesOtherFile ? '複数ファイル連携の実行に成功' : '正常に実行完了'
+        });
+    }
+
+    if (window.lucide) lucide.createIcons();
 }
 
 function formatCode() {
@@ -798,11 +1040,26 @@ async function switchConsoleTab(tab) {
             const payload = buildAiRequestPayload(code, buildCurrentAiPrompt(), currentAiHintLevel);
             const res = await invokeRust('ask_ai_hint', payload);
             if (reqToken !== aiRequestToken) return;
+            markAdviceDisplayedInCurrentRun();
+            const locked = isNextAdviceLocked();
+            const unlimited = isAdviceUnlimited();
+            let nextActionHtml = '';
+            if (locked) {
+                nextActionHtml = `<span class="px-2 py-0.5 bg-slate-800 text-amber-300 border border-amber-600/40 rounded text-[10px] font-bold">🔒 再実行で次を解放</span>`;
+            } else if (currentAiHintLevel < 3) {
+                nextActionHtml = `<button onclick="nextConsoleAiHintStep()" class="px-2 py-0.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10px] font-bold">次のヒント (${currentAiHintLevel + 1}/3) ▶</button>`;
+            } else if (unlimited) {
+                nextActionHtml = `<button onclick="nextConsoleAiHintStep()" class="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-bold">🔄 もう一度アドバイスをもらう</button>`;
+            }
+            const lockNoticeHtml = locked
+                ? `<div class="mb-2 px-2 py-1 rounded bg-amber-950/60 border border-amber-700/50 text-amber-200 text-[10px]">${escapeHtml(getAdviceLockMessage())}</div>`
+                : (unlimited ? `<div class="mb-1.5 text-[10px] text-emerald-400 font-bold">🔓 3回目以降の実行：アドバイス制限なし</div>` : '');
             consoleBody.innerHTML = `
-                <div class="flex items-center justify-between mb-1.5">
+                <div class="flex items-center justify-between gap-2 mb-1.5">
                     <span class="text-indigo-400 font-bold flex items-center gap-1"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> AI分析 (ヒント ${currentAiHintLevel}/3)</span>
-                    ${currentAiHintLevel < 3 ? `<button onclick="nextConsoleAiHintStep()" class="px-2 py-0.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10px] font-bold">次のヒント (${currentAiHintLevel + 1}/3) ▶</button>` : ''}
+                    ${nextActionHtml}
                 </div>
+                ${lockNoticeHtml}
                 <div class="text-slate-300 leading-relaxed">${renderAiResultHtml(res, currentError)}</div>
             `;
             checkAiConnectionStatus(false);

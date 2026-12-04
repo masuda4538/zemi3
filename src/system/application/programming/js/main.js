@@ -17,6 +17,9 @@ function getCurrentVisibleView() {
 function switchView(view, pushHistory = true) {
     if (typeof hideAutocomplete === 'function') hideAutocomplete();
     const currentVisible = getCurrentVisibleView();
+    if (currentVisible !== view && typeof stopInteractiveSessionIfRunning === 'function') {
+        stopInteractiveSessionIfRunning();
+    }
 
     if (currentVisible === 'editor-task' && lastWorkedTaskId) {
         userTaskCodes[lastWorkedTaskId] = document.getElementById('codeEditor').value;
@@ -343,6 +346,8 @@ window.onload = () => {
     if (typeof loadStudyHistory === 'function') loadStudyHistory();
     if (typeof loadDictionaryFavorites === 'function') loadDictionaryFavorites();
     setupEditorEvents();
+    if (typeof initPanelResizers === 'function') initPanelResizers();
+    if (typeof renderAiChatMessages === 'function') renderAiChatMessages();
     ensureAiStatusUi();
     ensureAiHintControls();
     if (window.lucide) lucide.createIcons();

@@ -385,8 +385,11 @@ function jumpToDictFromTaskCard(dictId, event) {
 }
 
 function selectTask(taskId, isNewSelect = true) {
-    // 切替前の古い非同期AI応答・構文チェック結果を無効化
+    // 切替前の古い非同期AI応答・構文チェック結果・対話セッションを無効化
     invalidateAsyncRequests();
+    if (typeof stopInteractiveSessionIfRunning === 'function') {
+        stopInteractiveSessionIfRunning();
+    }
 
     lastWorkedTaskId = taskId;
     try {
@@ -394,8 +397,8 @@ function selectTask(taskId, isNewSelect = true) {
     } catch (e) {}
 
     resetLastRunState();
+    resetTargetSessionCounters();
     resetAiHintLevel();
-    aiHintFetchedForCurrentRun = false;
 
     const task = tasks.find(t => t.id === taskId) || tasks[0];
 

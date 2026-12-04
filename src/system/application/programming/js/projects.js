@@ -217,6 +217,9 @@ function renderFreeScenarioUi() {
 
 async function openProject(key) {
     invalidateAsyncRequests();
+    if (typeof stopInteractiveSessionIfRunning === 'function') {
+        stopInteractiveSessionIfRunning();
+    }
     currentProjectKey = key;
     const proj = projectsData[key];
     if (!proj) return;
@@ -227,8 +230,8 @@ async function openProject(key) {
     currentFileKey = firstFile;
 
     resetLastRunState();
+    resetTargetSessionCounters();
     resetAiHintLevel();
-    aiHintFetchedForCurrentRun = false;
 
     setProjectSaveStatus('saving');
     try {
