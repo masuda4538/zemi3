@@ -28,6 +28,32 @@ export function checkName(v) {
   return "";
 }
 
+/** ニックネーム（呼び名。広場や フレンド一覧に出す） */
+export function checkNickname(v) {
+  if (!v.trim()) return "ニックネームを入力してください。";
+  if ([...v.trim()].length > 255) return "255 文字までにしてください。";
+  return "";
+}
+
+/** 姓・名（漢字。外国の人は 本名）。label …「姓」か「名」 */
+export function checkRealName(v, label) {
+  if (!v.trim()) return `${label}を入力してください。`;
+  if ([...v.trim()].length > 100) return "100 文字までにしてください。";
+  return "";
+}
+
+/** 姓・名の カタカナ（カタカナ・のばす「ー」・中黒「・」・空白 だけ。DB の きまりと同じ） */
+export function checkKana(v, label) {
+  const s = v.trim();
+  if (!s) return `${label}（カタカナ）を入力してください。`;
+  if (!/^[ァ-ヶー・ 　]+$/.test(s)) return "カタカナで入力してください（ひらがな・漢字・半角カナ・英字は使えません）。";
+  if ([...s].length > 100) return "100 文字までにしてください。";
+  return "";
+}
+
+/** ひらがなを カタカナに かえる（カタカナの欄から 出たときに使う。「たなか」→「タナカ」） */
+export const toKatakana = (v) => v.replace(/[\u3041-\u3096]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
+
 export function checkMail(v) {
   const s = v.trim();
   if (!s) return "メールアドレスを入力してください。";

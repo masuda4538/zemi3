@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════
 //  アカウント：画面（見た目）　［このフォルダーの入口：main.jsx］
 //  GitHub の Settings のように、左に項目、右に選んだ項目の中身を出します（core/components/SettingsLayout.jsx）。
-//    左上   … 名前・ログイン ID
+//    左上   … ニックネーム・本名・ユーザ ID
 //    左の項目 … プロフィール / 言語・試験 / パスワード（下の SECTIONS）
 //    左下   … ログアウト
 //    右はし … あなたの記録（ログイン日数・勉強した時間・アチーブ。とても広い画面のときだけ。MyRecordAside）
@@ -22,7 +22,7 @@ import Icon from "../../core/components/Icon";
 import Avatar from "../../core/components/Avatar";
 import { Field, PasswordInput, GenderPicker, BirthDateSelect, Spinner } from "../../core/components/Form";
 import { getGenders, getLanguages, updateMe, updateAvatar, changePassword } from "../../core/storage/account.js";
-import { noErrors } from "../../core/utils/validate.js";
+import { noErrors, toKatakana } from "../../core/utils/validate.js";
 import { notify } from "../../core/utils/notify.js";
 import { unlockAchievement } from "../../core/storage/achievements.js";
 import {
@@ -33,7 +33,7 @@ import "./account.css";
 
 /** 左の項目（上から順に並ぶ） */
 const SECTIONS = [
-  { id: "profile",   name: "プロフィール", icon: "account",     desc: "アイコンの画像・名前・メールアドレス・生年月日・性別を変更します。" },
+  { id: "profile",   name: "プロフィール", icon: "account",     desc: "アイコンの画像・ニックネーム・名前（カタカナも）・メールアドレス・生年月日・性別を変更します。" },
   { id: "languages", name: "言語・試験",   icon: "programming", desc: "勉強している言語や、受ける・持っている試験を選びます（任意）。" },
   { id: "password",  name: "パスワード",   icon: "lock",        desc: "ログインに使うパスワードを変更します。" },
 ];
@@ -128,14 +128,15 @@ function useSave(onUserChange) {
   return { busy, error, save, clear, setError };
 }
 
-// ───────── 左上：名前・ログイン ID ─────────
+// ───────── 左上：ニックネーム・本名・ユーザ ID ─────────
 function WhoAmI({ user }) {
+  const realName = [user.lastName, user.firstName].filter(Boolean).join(" ");
   return (
     <div className="acc-who-box">
       <Avatar user={user} size={48} />
       <div className="acc-who">
         <strong>{user.name}</strong>
-        <span>{user.userId}</span>
+        <span>{realName ? `${realName}・` : ""}ID {user.userId}</span>
       </div>
       <small className="acc-dates">登録 {user.createdAt}<br />更新 {user.updatedAt}</small>
     </div>
@@ -276,11 +277,23 @@ function BasicCard({ user, genders, loadError, onUserChange, onDirty }) {
   return (
     <form className="panel acc-card" onSubmit={submit} noValidate>
       <div className="acc-card-body form-grid">
-        <Field label="ログイン ID" help="変更できません">
+        <Field label="ユーザ ID" help="変更できません（メールアドレスの かわりに ログインに 使えます）">
           <input className="input" value={user.userId} disabled />
         </Field>
-        <Field label="名前" required reserve error={errors.name}>
+        <Field label="ニックネーム" required reserve error={errors.name}>
           <input className="input" value={form.name} onChange={(e) => set("name")(e.target.value)} />
+        </Field>
+        <Field label="姓" required reserve error={errors.lastName}>
+          <input className="input" value={form.lastName} onChange={(e) => set("lastName")(e.target.value)} placeholder="例：田中 ／ Smith" />
+        </Field>
+        <Field label="名" required reserve error={errors.firstName}>
+          <input className="input" value={form.firstName} onChange={(e) => set("firstName")(e.target.value)} placeholder="例：太郎 ／ Emily" />
+        </Field>
+        <Field label="姓（カタカナ）" required reserve error={errors.lastNameKana}>
+          <input className="input" value={form.lastNameKana} onChange={(e) => set("lastNameKana")(e.target.value)} onBlur={(e) => set("lastNameKana")(toKatakana(e.target.value))} placeholder="例：タナカ ／ スミス" />
+        </Field>
+        <Field label="名（カタカナ）" required reserve error={errors.firstNameKana}>
+          <input className="input" value={form.firstNameKana} onChange={(e) => set("firstNameKana")(e.target.value)} onBlur={(e) => set("firstNameKana")(toKatakana(e.target.value))} placeholder="例：タロウ ／ エミリー" />
         </Field>
         <Field label="メールアドレス" required reserve error={errors.mail} className="span-2">
           <input className="input" type="email" value={form.mail} onChange={(e) => set("mail")(e.target.value)} spellCheck={false} />
@@ -359,7 +372,7 @@ function PasswordCard({ onDirty }) {
     try {
       await changePassword(form.current, form.next);
       setForm(emptyPassword); setTouched(false);
-      notify({ type: "success", title: "パスワードを変更しました", message: "今はデータベースがないので、保存はされません。" });
+      notify({ type: "success", title: "パスワードを変更しました", message: "次のログインから 新しいパスワードを使います。" });
     } catch (err) {
       setError(String(err));
     } finally {

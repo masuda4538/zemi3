@@ -3,13 +3,17 @@
 //  画面は main.jsx、データを扱う関数は core/storage/account.js
 // ═══════════════════════════════════════════════════════════════
 import {
-  checkName, checkMail, checkGender, checkBirth, checkPassword, checkConfirm,
+  checkNickname, checkRealName, checkKana, checkMail, checkGender, checkBirth, checkPassword, checkConfirm,
   toDateString, fromDateString,
 } from "../../core/utils/validate.js";
 
-/** ログインしている人の情報 → フォームの値 */
+/** ログインしている人の情報 → フォームの値（name はニックネーム。姓・名とカタカナは 別の 欄） */
 export const toProfileForm = (user) => ({
   name: user.name,
+  lastName: user.lastName ?? "",
+  firstName: user.firstName ?? "",
+  lastNameKana: user.lastNameKana ?? "",
+  firstNameKana: user.firstNameKana ?? "",
   mail: user.mail,
   genderId: user.genderId,
   birth: fromDateString(user.birthDate),
@@ -18,15 +22,23 @@ export const toProfileForm = (user) => ({
 
 /** 登録情報の入力チェック */
 export const checkProfile = (f) => ({
-  name: checkName(f.name),
+  name: checkNickname(f.name),
+  lastName: checkRealName(f.lastName, "姓"),
+  firstName: checkRealName(f.firstName, "名"),
+  lastNameKana: checkKana(f.lastNameKana, "姓"),
+  firstNameKana: checkKana(f.firstNameKana, "名"),
   mail: checkMail(f.mail),
   genderId: checkGender(f.genderId),
   birth: checkBirth(f.birth),
 });
 
-/** Rust（update_me）に送る形にする */
+/** Rust（account_update_me）に送る形にする */
 export const toProfileInput = (f) => ({
   name: f.name.trim(),
+  lastName: f.lastName.trim(),
+  firstName: f.firstName.trim(),
+  lastNameKana: f.lastNameKana.trim(),
+  firstNameKana: f.firstNameKana.trim(),
   mail: f.mail.trim(),
   genderId: f.genderId,
   birthDate: toDateString(f.birth),
@@ -37,7 +49,7 @@ export const toProfileInput = (f) => ({
 export function isBasicChanged(user, f) {
   const a = toProfileInput(toProfileForm(user));
   const b = toProfileInput(f);
-  return a.name !== b.name || a.mail !== b.mail || a.genderId !== b.genderId || a.birthDate !== b.birthDate;
+  return ["name", "lastName", "firstName", "lastNameKana", "firstNameKana", "mail", "genderId", "birthDate"].some((k) => a[k] !== b[k]);
 }
 
 /** 言語・試験（右の枠）に変更があるか */

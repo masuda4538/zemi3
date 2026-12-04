@@ -2,7 +2,7 @@
 //  ログインの画面（スタート画面のあとに出る）★ 見た目は login-screen.css、文はここ
 //
 //  ・ログインしていないときは、アプリの中に入る前にこの画面を出します（ゲストでは使えません）
-//      ログイン … ログイン ID とパスワード
+//      ログイン … メールアドレス か ユーザ ID と パスワード（データベースの user テーブル）
 //      新規登録 … 下の「新規登録」で切りかえ（中身は LoginForm.jsx）
 //  ・一度ログインしたら、ログアウトするまで覚えています（次の起動からは、すぐホームが開く）
 //  ・最後に使ってから 3 か月以上たったときは、もう一度ログインしてもらいます（session.js）
@@ -72,6 +72,8 @@ function Welcome({ user, how, onEnter }) {
       <img className="gate-owl" src={IMAGES.main} alt="" draggable="false" />
       <h2>ようこそ、{user.name} さん！</h2>
       <p>{how === "register" ? "はじめまして！ これからいっしょに学んでいこうね。" : "今日もいっしょに学ぼう！"}</p>
+      {/* 新規登録のときは、作られた ユーザ ID を 見せる（メールアドレスの かわりに ログインに 使える） */}
+      {how === "register" && <p className="gate-userid">あなたの ユーザ ID は <b>{user.userId}</b> です（メールアドレスの かわりに ログインに 使えます）</p>}
       <button type="button" className="gate-enter" onClick={onEnter}>
         <kbd>Enter</kbd> キーを押してはじめる
       </button>

@@ -47,6 +47,11 @@
   animation: gate-in .5s .1s var(--ease, ease) both;
 }
 .gate-welcome p { margin: 0; font-size: 15px; font-weight: 700; opacity: .85; animation: gate-in .5s .15s var(--ease, ease) both; }
+/* 新規登録のとき：作られた ユーザ ID */
+.gate-welcome .gate-userid { margin-top: 6px; padding: 8px 18px; border-radius: 14px; background: rgb(255 255 255 / .7); font-size: 14px; opacity: 1; }
+.gate-userid b { font-family: ui-monospace, Consolas, monospace; font-size: 18px; letter-spacing: .12em; color: #1d4ed8; user-select: all; }
+[data-theme="dark"] .gate-welcome .gate-userid { background: rgb(255 255 255 / .12); }
+[data-theme="dark"] .gate-userid b { color: #93c5fd; }
 .gate-enter {
   display: inline-flex; align-items: center; gap: 10px; margin-top: 18px; padding: 10px 24px; cursor: pointer;
   border: 2px solid #fff; border-radius: 999px; background: rgb(255 255 255 / .75); color: #1d3b7a;

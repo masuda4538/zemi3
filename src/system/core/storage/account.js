@@ -1,19 +1,21 @@
 // ═══════════════════════════════════════════════════════════════
-//  アカウントのデータを扱う関数（今はデータベースなしの「仮」）
+//  アカウントのデータを扱う関数（データベース：MariaDB）
 //    プロフィールの変更（updateMe・updateAvatar・changePassword）、性別・言語と試験の一覧、
 //    どこでも使う inTauri（アプリとして動いているか）・isDev（開発中か）
 //  ★ ログイン・新規登録・ログアウト・ログインを覚えておく処理は src/system/log_in/session.js にあります
 //
-//  ★ 今はデータベースを使っていません。
-//    ・アカウントの変更は、ログインしている人として PC の中のファイル（session.json）に保存します（パスワードはまだ保存しません）
-//    ・性別・言語と試験の一覧は、下の GENDERS・LANGUAGES に書いてあります
-//    あとでデータベースをつなぐときは、この中身を Rust（invoke）を呼ぶ形に書きかえます。
-//    画面（main.jsx など）は書きかえなくて大丈夫なように、関数の名前と返す形はそのままにしています。
+//  ★ データベースの テーブル（docs/sql/01_create_tables.sql）を 使います（Rust：src-tauri/src/account.rs）
+//    ・性別の一覧 … gender　　言語・試験の一覧 … language（追加もできる）
+//    ・プロフィール … user（ニックネーム・姓・名・カタカナ・メール・生年月日・性別）と user_language（えらんだ 言語・試験）
+//    ・パスワード … user.password（★ 今は 入力した文字の まま 入れている）
+//    ・アイコンの画像 … DB には 入れない。AppData の images/avatar/<ユーザ ID>.png に 保存して、user.avatar_url に 場所だけ 入れる
+//    変更したら、ログインしている人として PC の中のファイル（session.json）にも 覚えておく
+//    DB に つながっていないときは、理由の文（「データベースに つながっていません…」）が throw されます
 //
 //  失敗したときは、画面に出せる文（文字列）が throw されます。
 // ═══════════════════════════════════════════════════════════════
 
-import { sessionUser, setSessionUser } from "../../log_in/session.js";
+import { sessionUser, setSessionUser, callAccount, currentUserId } from "../../log_in/session.js";
 
 /** Tauri のアプリとして動いているか（ブラウザで開いたときは false） */
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -21,95 +23,50 @@ export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in
 /** 開発中（npm run tauri dev）か。exe にしたときは false */
 export const isDev = import.meta.env.DEV;
 
-
-// ───────── 仮のデータ（アプリを閉じると元に戻る） ─────────
-
-/** 性別の一覧 */
-const GENDERS = [
-  { genderId: 1, genderName: "男性" },
-  { genderId: 2, genderName: "女性" },
-  { genderId: 3, genderName: "その他" },
-  { genderId: 9, genderName: "回答しない" },
-];
-
-/** プログラム言語・試験の一覧 */
-const LANGUAGES = [
-  "C", "C++", "C#", "Java", "Python", "JavaScript", "TypeScript", "PHP", "Ruby", "Go", "Rust", "Kotlin", "Swift", "SQL", "HTML / CSS",
-  "ITパスポート試験", "情報セキュリティマネジメント試験", "基本情報技術者試験", "応用情報技術者試験",
-  "データベーススペシャリスト試験", "ネットワークスペシャリスト試験",
-].map((name, i) => ({ languageId: `lang${i + 1}`, languageName: name }));
-
-const pad = (n) => String(n).padStart(2, "0");
-const nowText = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-const wait = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms)); // 通信しているように少し待つ
 const copy = (u) => JSON.parse(JSON.stringify(u));
 
-/** 入力から、画面に返す「ログインしている人」の形を作る */
-export function makeUser({ userId, name, mail = "", genderId = 9, birthDate = "2000-01-01", languageIds = [], avatar = "" }) {
-  const now = nowText();
-  return {
-    userId,
-    avatar,   // アイコンの画像（data URL。"" なら名前の 1 文字を出す）
-    name,
-    mail,
-    genderId,
-    genderName: GENDERS.find((g) => g.genderId === genderId)?.genderName ?? "",
-    birthDate,
-    languages: LANGUAGES.filter((l) => languageIds.includes(l.languageId)),
-    createdAt: now,
-    updatedAt: now,
-  };
+/** ログインしている人の ID（していなければ エラー） */
+function myId() {
+  const me = sessionUser();
+  if (!me) throw "ログインしていません。もう一度ログインしてください。";
+  return me.userId;
 }
 
 // ───────── 画面から呼ぶ関数 ─────────
 
-/** 性別の一覧 [{ genderId, genderName }] */
-export const getGenders = async () => copy(GENDERS);
+/** 性別の一覧 [{ genderId, genderName }]（gender テーブル） */
+export const getGenders = () => callAccount("account_genders");
 
-/** 言語・試験の一覧 [{ languageId, languageName }] */
-export const getLanguages = async () => copy(LANGUAGES);
+/** 言語・試験の一覧 [{ languageId, languageName, languageKind }]（language テーブル。languageKind：0 言語 ／ 1 試験） */
+export const getLanguages = () => callAccount("account_languages");
 
-/** 言語・試験を追加する（同じ名前があれば、それが返る）。アプリを閉じると消える */
+/** 言語・試験を追加する（同じ名前があれば、それが返る）。名前に「試験」が入っていれば 試験として 入る */
 export async function addLanguage(name) {
   const n = name.trim();
   if (!n) throw "言語・試験の名前を入力してください。";
-  let lang = LANGUAGES.find((l) => l.languageName === n);
-  if (!lang) {
-    lang = { languageId: `new${Date.now()}`, languageName: n };
-    LANGUAGES.push(lang);
-  }
-  return copy(lang);
+  return callAccount("account_add_language", { name: n, userId: currentUserId() || null });
 }
 
-/** ログインしている人の最新の情報 */
+/** ログインしている人の最新の情報（DB から 読みなおす） */
 export async function getMe() {
-  const me = sessionUser();
-  if (!me) throw "ログインしていません。もう一度ログインしてください。";
-  return copy(me);
+  return copy(await setSessionUser(await callAccount("account_get_me", { userId: myId() })));
 }
 
-/** ログインしている人の情報を変更する（変更後の情報が返る） */
+/** ログインしている人の情報を変更する（変更後の情報が返る）
+ *  input：{ name（ニックネーム）, lastName, firstName, lastNameKana, firstNameKana, mail, genderId, birthDate, languageIds } */
 export async function updateMe(input) {
-  await wait();
-  const me = sessionUser();
-  if (!me) throw "ログインしていません。もう一度ログインしてください。";
-  return copy(await setSessionUser({ ...makeUser({ ...input, userId: me.userId, avatar: me.avatar }), createdAt: me.createdAt, updatedAt: nowText() }));
+  const next = await callAccount("account_update_me", { userId: myId(), input });
+  return copy(await setSessionUser(next));
 }
 
 /** アイコンの画像を変える（dataUrl は画像の data URL。"" で画像なし）。変更後の情報が返る
- *  あとで保存するようにするときは、ここで画像をファイル（AppData の images）か DB に書く */
+ *  画像は AppData の images/avatar に ファイルで 保存して、DB には 場所だけ 入れる（Rust の account_update_avatar） */
 export async function updateAvatar(dataUrl) {
-  await wait();
-  const me = sessionUser();
-  if (!me) throw "ログインしていません。もう一度ログインしてください。";
-  return copy(await setSessionUser({ ...me, avatar: dataUrl, updatedAt: nowText() }));
+  const next = await callAccount("account_update_avatar", { userId: myId(), dataUrl });
+  return copy(await setSessionUser(next));
 }
 
-/** パスワードを変更する（今は保存しないので、いつも成功する） */
-export async function changePassword(_current, _next) {
-  await wait();
-  if (!sessionUser()) throw "ログインしていません。もう一度ログインしてください。";
+/** パスワードを変更する（今のパスワードが ちがうときは エラー） */
+export async function changePassword(current, next) {
+  await callAccount("account_change_password", { userId: myId(), current, next });
 }
