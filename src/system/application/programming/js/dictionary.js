@@ -45,14 +45,16 @@ function switchCardLanguage(itemId, lang, event) {
     cardEl.querySelectorAll('.card-lang-tab').forEach(tab => {
         const isCurrent = tab.getAttribute('data-lang') === lang;
         tab.className = isCurrent
-            ? 'card-lang-tab px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-600 text-white'
-            : 'card-lang-tab px-2 py-0.5 rounded text-[10px] font-bold text-slate-400 hover:text-white';
+            ? 'card-lang-tab px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-600 text-white'
+            : 'card-lang-tab px-1.5 py-0.5 rounded text-[9px] font-bold text-slate-400 hover:text-white';
     });
 
-    cardEl.querySelector('.card-syntax-code').innerText = langData.example;
-    cardEl.querySelector('.card-syntax-type').innerText = langData.syntax.split('\n')[0];
-    cardEl.querySelector('.card-syntax-note').innerText = `💡 [${lang.toUpperCase()}] ${langData.note}`;
-    cardEl.querySelector('.card-func-title').innerText = langData.name;
+    const codeEl = cardEl.querySelector('.card-syntax-code');
+    const noteEl = cardEl.querySelector('.card-syntax-note');
+    const titleEl = cardEl.querySelector('.card-func-title');
+    if (codeEl) codeEl.innerText = langData.example;
+    if (noteEl) noteEl.innerText = `💡 [${lang.toUpperCase()}] ${langData.note}`;
+    if (titleEl) titleEl.innerText = langData.name;
 }
 
 function tryDictSnippetInEditor(id, event) {
@@ -187,74 +189,65 @@ function renderDictCards() {
             const taskBadges = item.relatedTaskIds.map(tId => {
                 const tObj = tasks.find(t => t.id === tId);
                 if (!tObj) return '';
+                const numLabel = String(tObj.id).padStart(2, '0');
                 return `
-                    <button onclick="jumpToTaskFromDict(${tObj.id}, event)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 text-blue-600 dark:text-blue-300 border border-blue-200 dark:border-blue-800 transition-colors" title="「${escapeHtml(tObj.title)}」を解く">
-                        <span>🎯 課題0${tObj.id}</span>
-                        <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
+                    <button onclick="jumpToTaskFromDict(${tObj.id}, event)" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 text-blue-600 dark:text-blue-300 border border-blue-200 dark:border-blue-800 transition-colors" title="「${escapeHtml(tObj.title)}」を解く">
+                        <span>課題${numLabel}</span>
+                        <i data-lucide="chevron-right" class="w-2.5 h-2.5"></i>
                     </button>
                 `;
             }).join('');
 
             relatedTasksHtml = `
-                <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1">
-                    <span class="text-[10px] font-bold text-slate-400 block">この構文を使う課題：</span>
-                    <div class="flex flex-wrap gap-1">${taskBadges}</div>
+                <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center gap-1 flex-wrap">
+                    <span class="text-[9px] font-bold text-slate-400 shrink-0">主な課題:</span>
+                    ${taskBadges}
+                </div>
+            `;
+        } else {
+            relatedTasksHtml = `
+                <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[9px] text-slate-400">
+                    <span>主な課題: 自由制作・応用</span>
                 </div>
             `;
         }
 
+        // 課題一覧カード（min-h-[12.5rem] / p-4）とサイズ統一＋7項目へ整理
         const card = document.createElement('div');
         card.id = `dictCard-${item.id}`;
-        card.className = 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col justify-between space-y-3';
+        card.className = 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs flex flex-col justify-between min-h-[12.5rem] space-y-2';
         card.innerHTML = `
-            <div class="space-y-2">
-                <div class="flex items-center justify-between">
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
-                        ${item.category === 'io' ? '入出力' : (item.category === 'types' ? '型・データ' : '制御構文')}
-                    </span>
-                    <button onclick="toggleFavoriteItem('${item.id}', event)" class="p-1 text-slate-400 hover:text-amber-400 transition-colors">
+            <div class="space-y-1.5">
+                <div class="flex items-start justify-between gap-1.5">
+                    <div class="min-w-0">
+                        <h3 class="font-extrabold text-xs text-slate-900 dark:text-white font-mono card-func-title truncate">${escapeHtml(currentLangData.name)}</h3>
+                        ${isKidMode ? `<span class="text-[9px] text-slate-400 block leading-tight">(${escapeHtml(currentLangData.kana)})</span>` : ''}
+                    </div>
+                    <button onclick="toggleFavoriteItem('${item.id}', event)" aria-label="お気に入り登録" title="お気に入り登録" class="p-0.5 text-slate-400 hover:text-amber-400 transition-colors shrink-0">
                         <i data-lucide="star" class="w-4 h-4 ${item.isFavorite ? 'text-amber-400 fill-amber-400' : ''}"></i>
                     </button>
                 </div>
-
-                <div>
-                    <div class="flex items-baseline gap-1.5">
-                        <h3 class="font-extrabold text-sm text-slate-900 dark:text-white font-mono card-func-title">${escapeHtml(currentLangData.name)}</h3>
-                        ${isKidMode ? `<span class="text-[10px] text-slate-400">(${escapeHtml(currentLangData.kana)})</span>` : ''}
-                    </div>
-                    <p class="text-xs font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">【${escapeHtml(item.summary)}】</p>
-                </div>
-                <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">${escapeHtml(item.desc)}</p>
+                <p class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 leading-[1.35] line-clamp-2">${escapeHtml(item.summary)}</p>
             </div>
 
-            <div class="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <div class="flex items-center justify-between">
-                    <span class="text-[10px] font-bold text-slate-400">言語を切り替えて比較：</span>
+            <div class="space-y-1.5">
+                <div class="flex items-center justify-end">
                     <div class="flex bg-slate-950 p-0.5 rounded gap-0.5">
-                        <button onclick="switchCardLanguage('${item.id}', 'python', event)" data-lang="python" class="card-lang-tab px-2 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'python' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">Python</button>
-                        <button onclick="switchCardLanguage('${item.id}', 'java', event)" data-lang="java" class="card-lang-tab px-2 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'java' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">Java</button>
-                        <button onclick="switchCardLanguage('${item.id}', 'javascript', event)" data-lang="javascript" class="card-lang-tab px-2 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'javascript' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">JS</button>
-                        <button onclick="switchCardLanguage('${item.id}', 'c', event)" data-lang="c" class="card-lang-tab px-2 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'c' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">C</button>
+                        <button onclick="switchCardLanguage('${item.id}', 'python', event)" data-lang="python" class="card-lang-tab px-1.5 py-0.5 rounded text-[9px] font-bold ${currentSelectedLang === 'python' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">Python</button>
+                        <button onclick="switchCardLanguage('${item.id}', 'java', event)" data-lang="java" class="card-lang-tab px-1.5 py-0.5 rounded text-[9px] font-bold ${currentSelectedLang === 'java' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">Java</button>
+                        <button onclick="switchCardLanguage('${item.id}', 'javascript', event)" data-lang="javascript" class="card-lang-tab px-1.5 py-0.5 rounded text-[9px] font-bold ${currentSelectedLang === 'javascript' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">JS</button>
+                        <button onclick="switchCardLanguage('${item.id}', 'c', event)" data-lang="c" class="card-lang-tab px-1.5 py-0.5 rounded text-[9px] font-bold ${currentSelectedLang === 'c' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">C</button>
                     </div>
                 </div>
-
-                <div class="p-2.5 rounded-lg bg-slate-900 text-slate-200 font-mono text-[11px] overflow-x-auto min-h-[3.6rem] flex items-center">
-                    <code class="card-syntax-code leading-relaxed whitespace-pre">${escapeHtml(currentLangData.example)}</code>
+                <div class="px-2 py-1.5 rounded-lg bg-slate-900 text-slate-200 font-mono text-[10px] overflow-x-auto max-h-16">
+                    <code class="card-syntax-code leading-snug whitespace-pre">${escapeHtml(currentLangData.example)}</code>
                 </div>
-
-                <p class="text-[10px] text-amber-600 dark:text-amber-400/90 font-medium card-syntax-note">
+                <p class="text-[10px] text-amber-600 dark:text-amber-400/90 leading-snug line-clamp-2 card-syntax-note">
                     💡 [${currentSelectedLang.toUpperCase()}] ${escapeHtml(currentLangData.note)}
                 </p>
             </div>
 
             ${relatedTasksHtml}
-
-            <div class="flex items-center justify-between pt-1 border-t border-slate-100 dark:border-slate-800">
-                <span class="text-slate-400 text-[10px]">型: <code class="text-brand-500 font-mono card-syntax-type">${escapeHtml(currentLangData.syntax.split('\n')[0])}</code></span>
-                <button onclick="tryDictSnippetInEditor('${item.id}', event)" class="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-300 rounded text-[10px] font-bold border border-indigo-200 dark:border-indigo-800 flex items-center gap-1">
-                    <i data-lucide="corner-down-left" class="w-3 h-3"></i>エディタで試す
-                </button>
-            </div>
         `;
         grid.appendChild(card);
     });

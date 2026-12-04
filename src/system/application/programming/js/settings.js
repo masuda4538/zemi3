@@ -1,6 +1,54 @@
 // ===================================================================
-// エディタ表示設定・テーマ・表示モード・レイアウト制御
+// エディタ表示設定・テーマ・設定カテゴリ切替・AI設定・D&Dレイアウト制御
 // ===================================================================
+
+let currentSettingsCategory = 'display';
+let draggedLayoutPart = null;
+
+/**
+ * 設定画面のカテゴリ（'display': 画面設定 / 'ai': AI設定）を切り替える
+ * プレビューは「画面設定」を開いているときのみ表示する
+ */
+function switchSettingsCategory(category) {
+    currentSettingsCategory = category === 'ai' ? 'ai' : 'display';
+    const isDisplay = currentSettingsCategory === 'display';
+
+    const displayPanel = document.getElementById('settingsPanel-display');
+    const aiPanel = document.getElementById('settingsPanel-ai');
+    const previewCol = document.getElementById('settingsPreviewColumn');
+    const mainCol = document.getElementById('settingsMainColumn');
+    const btnDisplay = document.getElementById('settingsTabBtn-display');
+    const btnAi = document.getElementById('settingsTabBtn-ai');
+
+    if (displayPanel) displayPanel.classList.toggle('hidden', !isDisplay);
+    if (aiPanel) aiPanel.classList.toggle('hidden', isDisplay);
+    if (previewCol) previewCol.classList.toggle('hidden', !isDisplay);
+    if (mainCol) {
+        mainCol.className = isDisplay ? 'lg:col-span-7 space-y-4' : 'lg:col-span-12 space-y-4';
+    }
+
+    if (btnDisplay && btnAi) {
+        const activeCls = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-brand-600 dark:text-white shadow-xs flex items-center gap-1.5 transition-all';
+        const idleCls = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5 transition-all';
+        btnDisplay.className = isDisplay ? activeCls : idleCls;
+        btnAi.className = isDisplay ? idleCls : activeCls;
+    }
+
+    if (isDisplay) {
+        updateMiniPreview();
+    }
+    if (window.lucide) lucide.createIcons();
+}
+
+function updateAiBehaviorSettings() {
+    const autoHintEl = document.getElementById('settingAiAutoHint');
+    const defaultLvEl = document.getElementById('settingAiDefaultLevel');
+    if (autoHintEl) aiPreferences.autoHintOnError = autoHintEl.value === 'true';
+    if (defaultLvEl) aiPreferences.defaultHintLevel = Math.max(1, Math.min(3, parseInt(defaultLvEl.value, 10) || 1));
+    try {
+        localStorage.setItem('codelab_ai_pref', JSON.stringify(aiPreferences));
+    } catch (e) {}
+}
 
 function updateLineNumbers() {
     const editor = document.getElementById('codeEditor');
@@ -56,7 +104,7 @@ function applyEditorFontSize() {
 }
 
 function resetAllSettingsToDefault() {
-    if (!confirm("アプリの設定（テーマ、表示モード、レイアウト、文字サイズ、行番号表示）をすべて初期状態に戻しますか？")) {
+    if (!confirm('アプリの設定（テーマ、AI設定、レイアウト、文字サイズ、行番号表示）をすべて初期状態に戻しますか？')) {
         return;
     }
 
@@ -65,6 +113,7 @@ function resetAllSettingsToDefault() {
         localStorage.removeItem('codelab_kid_mode');
         localStorage.removeItem('codelab_layout');
         localStorage.removeItem('codelab_editor_pref');
+        localStorage.removeItem('codelab_ai_pref');
         localStorage.removeItem('codelab_tour_done');
     } catch (e) {
         console.warn('LocalStorage clear error:', e);
@@ -74,19 +123,22 @@ function resetAllSettingsToDefault() {
     setAudienceMode(true, false);
     layoutConfig = { taskPos: 'right', aiPos: 'right', dictPos: 'right' };
     editorPreferences = { showLineNumbers: true, fontSize: 'medium' };
+    aiPreferences = { autoHintOnError: true, defaultHintLevel: 1 };
 
     if (document.getElementById('settingTaskPos')) document.getElementById('settingTaskPos').value = 'right';
     if (document.getElementById('settingAiPos')) document.getElementById('settingAiPos').value = 'right';
     if (document.getElementById('settingDictPos')) document.getElementById('settingDictPos').value = 'right';
     if (document.getElementById('settingShowLineNumbers')) document.getElementById('settingShowLineNumbers').value = 'true';
     if (document.getElementById('settingFontSize')) document.getElementById('settingFontSize').value = 'medium';
+    if (document.getElementById('settingAiAutoHint')) document.getElementById('settingAiAutoHint').value = 'true';
+    if (document.getElementById('settingAiDefaultLevel')) document.getElementById('settingAiDefaultLevel').value = '1';
 
     applyLayoutPreset('standard');
     applyLineNumberSetting();
     applyEditorFontSize();
     renderDynamicLayout();
 
-    alert("すべての設定を初期状態にリセットしました。");
+    alert('すべての設定を初期状態にリセットしました。');
 }
 
 function loadSavedPreferences() {
@@ -110,14 +162,25 @@ function loadSavedPreferences() {
         applyLineNumberSetting();
         applyEditorFontSize();
 
+        const savedAiPref = localStorage.getItem('codelab_ai_pref');
+        if (savedAiPref) {
+            const parsedAi = JSON.parse(savedAiPref);
+            aiPreferences = {
+                autoHintOnError: parsedAi.autoHintOnError !== false,
+                defaultHintLevel: Math.max(1, Math.min(3, parseInt(parsedAi.defaultHintLevel, 10) || 1))
+            };
+            if (document.getElementById('settingAiAutoHint')) {
+                document.getElementById('settingAiAutoHint').value = aiPreferences.autoHintOnError.toString();
+            }
+            if (document.getElementById('settingAiDefaultLevel')) {
+                document.getElementById('settingAiDefaultLevel').value = aiPreferences.defaultHintLevel.toString();
+            }
+        }
+
         const savedLayout = localStorage.getItem('codelab_layout');
         if (savedLayout) {
             layoutConfig = JSON.parse(savedLayout);
-            if (document.getElementById('settingTaskPos')) {
-                document.getElementById('settingTaskPos').value = layoutConfig.taskPos || 'right';
-                document.getElementById('settingAiPos').value = layoutConfig.aiPos || 'right';
-                document.getElementById('settingDictPos').value = layoutConfig.dictPos || 'right';
-            }
+            syncLayoutSelectInputs();
         }
 
         const savedTaskId = localStorage.getItem('codelab_last_task');
@@ -137,11 +200,11 @@ function setAudienceMode(isKid, save = true) {
 
     if (kidBtn && adultBtn) {
         if (isKidMode) {
-            kidBtn.className = 'flex-1 py-2 px-3 rounded-lg border-2 border-brand-500 bg-white text-slate-900 font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all';
-            adultBtn.className = 'flex-1 py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center justify-center gap-2 transition-all';
+            kidBtn.className = 'flex-1 py-2.5 px-3 rounded-lg border-2 border-brand-500 bg-white text-slate-900 font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all';
+            adultBtn.className = 'flex-1 py-2.5 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center justify-center gap-2 transition-all';
         } else {
-            adultBtn.className = 'flex-1 py-2 px-3 rounded-lg border-2 border-brand-500 bg-white text-slate-900 font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all';
-            kidBtn.className = 'flex-1 py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center justify-center gap-2 transition-all';
+            adultBtn.className = 'flex-1 py-2.5 px-3 rounded-lg border-2 border-brand-500 bg-white text-slate-900 font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all';
+            kidBtn.className = 'flex-1 py-2.5 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center justify-center gap-2 transition-all';
         }
     }
 
@@ -230,18 +293,38 @@ function toggleSidebar() {
 }
 
 function toggleDetailPanel() {
+    const rightDock = document.getElementById('editorRightDock');
     const panel = document.getElementById('detailPanel');
+    const hasRightDockItems = rightDock && rightDock.children.length > 0;
+
+    // デスクトップで右ドックを使用中のときは右ドックを開閉、それ以外はスライドインパネルを開閉
+    if (hasRightDockItems && window.innerWidth >= 1024) {
+        rightDock.classList.toggle('hidden');
+        return;
+    }
     isDetailOpen = !isDetailOpen;
-    panel.classList.toggle('translate-x-full', !isDetailOpen);
+    if (panel) panel.classList.toggle('translate-x-full', !isDetailOpen);
+}
+
+function syncLayoutSelectInputs() {
+    if (document.getElementById('settingTaskPos')) {
+        document.getElementById('settingTaskPos').value = layoutConfig.taskPos || 'right';
+    }
+    if (document.getElementById('settingAiPos')) {
+        document.getElementById('settingAiPos').value = layoutConfig.aiPos || 'right';
+    }
+    if (document.getElementById('settingDictPos')) {
+        document.getElementById('settingDictPos').value = layoutConfig.dictPos || 'right';
+    }
 }
 
 function applyLayoutPreset(preset) {
-    ['standard', 'inline', 'separated'].forEach(p => {
+    ['standard', 'inline', 'leftAi', 'separated'].forEach(p => {
         const el = document.getElementById(`presetLabel-${p}`);
         if (el) {
             el.className = (p === preset)
-                ? 'border-2 border-brand-500 rounded-xl p-3 cursor-pointer bg-brand-50/50 dark:bg-brand-950/20 block relative'
-                : 'border border-slate-300 dark:border-slate-700 rounded-xl p-3 cursor-pointer hover:border-brand-400 block relative';
+                ? 'border-2 border-brand-500 rounded-xl p-3 cursor-pointer bg-brand-50/50 dark:bg-brand-950/20 block relative transition-all'
+                : 'border border-slate-300 dark:border-slate-700 rounded-xl p-3 cursor-pointer hover:border-brand-400 block relative transition-all';
         }
     });
 
@@ -249,13 +332,12 @@ function applyLayoutPreset(preset) {
         layoutConfig = { taskPos: 'right', aiPos: 'right', dictPos: 'right' };
     } else if (preset === 'inline') {
         layoutConfig = { taskPos: 'top', aiPos: 'bottom', dictPos: 'right' };
+    } else if (preset === 'leftAi') {
+        layoutConfig = { taskPos: 'top', aiPos: 'left', dictPos: 'right' };
     } else if (preset === 'separated') {
         layoutConfig = { taskPos: 'top', aiPos: 'right', dictPos: 'view' };
     }
-    document.getElementById('settingTaskPos').value = layoutConfig.taskPos;
-    document.getElementById('settingAiPos').value = layoutConfig.aiPos;
-    document.getElementById('settingDictPos').value = layoutConfig.dictPos;
-
+    syncLayoutSelectInputs();
     saveLayoutToStorage();
     renderDynamicLayout();
 }
@@ -275,73 +357,211 @@ function saveLayoutToStorage() {
     } catch (e) {}
 }
 
+// ===================================================================
+// ドラッグ＆ドロップによるレイアウト配置ビルダー
+// ===================================================================
+
+function handleLayoutDragStart(event, partKey) {
+    draggedLayoutPart = partKey;
+    if (event.dataTransfer) {
+        event.dataTransfer.setData('text/plain', partKey);
+        event.dataTransfer.effectAllowed = 'move';
+    }
+}
+
+function handleLayoutDragOver(event) {
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+    event.currentTarget.classList.add('drop-active');
+}
+
+function handleLayoutDragLeave(event) {
+    event.currentTarget.classList.remove('drop-active');
+}
+
+function handleLayoutDrop(event, targetZone) {
+    event.preventDefault();
+    event.currentTarget.classList.remove('drop-active');
+
+    const part = draggedLayoutPart || event.dataTransfer?.getData('text/plain');
+    draggedLayoutPart = null;
+    if (!part) return;
+
+    if (part === 'task') {
+        if (['top', 'left', 'right', 'hide'].includes(targetZone)) {
+            layoutConfig.taskPos = targetZone;
+        } else if (targetZone === 'bottom') {
+            layoutConfig.taskPos = 'top';
+        }
+    } else if (part === 'ai') {
+        if (['left', 'right', 'bottom', 'hide'].includes(targetZone)) {
+            layoutConfig.aiPos = targetZone;
+        } else if (targetZone === 'top') {
+            layoutConfig.aiPos = 'left';
+        }
+    } else if (part === 'dict') {
+        if (['left', 'right', 'hide'].includes(targetZone)) {
+            layoutConfig.dictPos = targetZone;
+        } else if (targetZone === 'top' || targetZone === 'bottom') {
+            layoutConfig.dictPos = 'right';
+        }
+    }
+
+    syncLayoutSelectInputs();
+    saveLayoutToStorage();
+    renderDynamicLayout();
+}
+
+/**
+ * 実際のエディタ画面にレイアウト配置（上・左・右・下・非表示）を反映する
+ */
 function renderDynamicLayout() {
     const topTaskBanner = document.getElementById('taskBanner');
     const freeScenarioBanner = document.getElementById('freeScenarioBanner');
+    const freeStdinBar = document.getElementById('freeStdinBar');
     const rightTaskBox = document.getElementById('rightTaskBox');
     const rightAiBox = document.getElementById('rightAiBox');
     const tabBtnAi = document.getElementById('tabBtnAi');
     const rightDictBox = document.getElementById('rightDictBox');
+    const leftDock = document.getElementById('editorLeftDock');
+    const rightDock = document.getElementById('editorRightDock');
+    const drawerContent = document.getElementById('rightPanelContent');
 
+    if (!rightTaskBox || !rightAiBox || !rightDictBox) return;
+
+    // 1. 各パーツの配置先コンテナ（leftDock / rightDock / drawerContent）へ安全に移動
+    const placeBox = (boxEl, pos, visible) => {
+        if (!visible) {
+            boxEl.classList.add('hidden');
+            if (drawerContent && boxEl.parentNode !== drawerContent) {
+                drawerContent.appendChild(boxEl);
+            }
+            return;
+        }
+        boxEl.classList.remove('hidden');
+        if (pos === 'left' && leftDock) {
+            leftDock.appendChild(boxEl);
+        } else if (pos === 'right' && rightDock) {
+            rightDock.appendChild(boxEl);
+        } else if (drawerContent) {
+            drawerContent.appendChild(boxEl);
+        }
+    };
+
+    // 課題・シナリオの配置
     if (activeMode === 'task') {
         if (freeScenarioBanner) freeScenarioBanner.classList.add('hidden');
+        if (freeStdinBar) freeStdinBar.classList.add('hidden');
         if (layoutConfig.taskPos === 'top') {
-            topTaskBanner.classList.remove('hidden');
-            rightTaskBox.classList.add('hidden');
-        } else if (layoutConfig.taskPos === 'right') {
-            topTaskBanner.classList.add('hidden');
-            rightTaskBox.classList.remove('hidden');
+            if (topTaskBanner) topTaskBanner.classList.remove('hidden');
+            placeBox(rightTaskBox, 'hide', false);
+        } else if (layoutConfig.taskPos === 'left' || layoutConfig.taskPos === 'right') {
+            if (topTaskBanner) topTaskBanner.classList.add('hidden');
+            placeBox(rightTaskBox, layoutConfig.taskPos, true);
         } else {
-            topTaskBanner.classList.add('hidden');
-            rightTaskBox.classList.add('hidden');
+            if (topTaskBanner) topTaskBanner.classList.add('hidden');
+            placeBox(rightTaskBox, 'hide', false);
         }
     } else if (activeMode === 'free') {
-        topTaskBanner.classList.add('hidden');
-        if (freeScenarioBanner) freeScenarioBanner.classList.remove('hidden');
-        if (layoutConfig.taskPos === 'hide') {
-            rightTaskBox.classList.add('hidden');
+        if (topTaskBanner) topTaskBanner.classList.add('hidden');
+        if (freeStdinBar) freeStdinBar.classList.remove('hidden');
+        if (layoutConfig.taskPos === 'top') {
+            if (freeScenarioBanner) freeScenarioBanner.classList.remove('hidden');
+            placeBox(rightTaskBox, 'hide', false);
+        } else if (layoutConfig.taskPos === 'left' || layoutConfig.taskPos === 'right') {
+            if (freeScenarioBanner) freeScenarioBanner.classList.remove('hidden');
+            placeBox(rightTaskBox, layoutConfig.taskPos, true);
         } else {
-            rightTaskBox.classList.remove('hidden');
+            if (freeScenarioBanner) freeScenarioBanner.classList.add('hidden');
+            placeBox(rightTaskBox, 'hide', false);
         }
     } else {
-        topTaskBanner.classList.add('hidden');
+        if (topTaskBanner) topTaskBanner.classList.add('hidden');
         if (freeScenarioBanner) freeScenarioBanner.classList.add('hidden');
-        rightTaskBox.classList.add('hidden');
+        if (freeStdinBar) freeStdinBar.classList.add('hidden');
+        placeBox(rightTaskBox, 'hide', false);
     }
 
+    // AI パネルの配置（left / right / bottom / hide）
     if (layoutConfig.aiPos === 'bottom') {
-        rightAiBox.classList.add('hidden');
-        tabBtnAi.classList.remove('hidden');
+        placeBox(rightAiBox, 'hide', false);
+        if (tabBtnAi) tabBtnAi.classList.remove('hidden');
+    } else if (layoutConfig.aiPos === 'left' || layoutConfig.aiPos === 'right') {
+        placeBox(rightAiBox, layoutConfig.aiPos, true);
+        if (tabBtnAi) tabBtnAi.classList.add('hidden');
     } else {
-        rightAiBox.classList.remove('hidden');
-        tabBtnAi.classList.add('hidden');
+        placeBox(rightAiBox, 'hide', false);
+        if (tabBtnAi) tabBtnAi.classList.add('hidden');
     }
 
-    if (layoutConfig.dictPos === 'right') {
-        rightDictBox.classList.remove('hidden');
+    // 辞書カードの配置（left / right / view / hide）
+    if (layoutConfig.dictPos === 'left' || layoutConfig.dictPos === 'right') {
+        placeBox(rightDictBox, layoutConfig.dictPos, true);
     } else {
-        rightDictBox.classList.add('hidden');
+        placeBox(rightDictBox, 'hide', false);
+    }
+
+    // 左右ドックの表示切替（子要素が1つ以上あれば表示）
+    if (leftDock) {
+        const hasLeft = Array.from(leftDock.children).some(el => !el.classList.contains('hidden'));
+        leftDock.classList.toggle('hidden', !hasLeft);
+    }
+    if (rightDock) {
+        const hasRight = Array.from(rightDock.children).some(el => !el.classList.contains('hidden'));
+        rightDock.classList.toggle('hidden', !hasRight);
     }
 
     updateMiniPreview();
 }
 
+/**
+ * 設定画面のドラッグ＆ドロップ・レイアウトプレビューを描画する
+ */
 function updateMiniPreview() {
-    const prevTaskTop = document.getElementById('previewTaskTop');
-    const prevAiTab = document.getElementById('previewAiTab');
-    const prevTaskRight = document.getElementById('previewTaskRight');
-    const prevAiRight = document.getElementById('previewAiRight');
-    const prevDictRight = document.getElementById('previewDictRight');
-    const prevRightPanel = document.getElementById('previewRightPanel');
+    const zones = {
+        top: document.getElementById('dropZone-top'),
+        left: document.getElementById('dropZone-left'),
+        right: document.getElementById('dropZone-right'),
+        bottom: document.getElementById('dropZone-bottom'),
+        hide: document.getElementById('dropZone-hide')
+    };
+    if (!zones.top) return;
 
-    if (!prevTaskTop) return;
+    const placeholders = {
+        top: '上エリア（お題バナーをドロップ）',
+        left: '左エリア<br>(コード左側)',
+        right: '右エリア<br>(コード右側)',
+        bottom: '下コンソール（AIタブをドロップ可）',
+        hide: '非表示トレイ（使わないパネルをここへ）'
+    };
 
-    prevTaskTop.classList.toggle('hidden', layoutConfig.taskPos !== 'top');
-    prevTaskRight.classList.toggle('hidden', layoutConfig.taskPos !== 'right');
-    prevAiTab.classList.toggle('hidden', layoutConfig.aiPos !== 'bottom');
-    prevAiRight.classList.toggle('hidden', layoutConfig.aiPos !== 'right');
-    prevDictRight.classList.toggle('hidden', layoutConfig.dictPos !== 'right');
+    const placements = { top: [], left: [], right: [], bottom: [], hide: [] };
 
-    const isRightEmpty = (layoutConfig.taskPos !== 'right') && (layoutConfig.aiPos !== 'right') && (layoutConfig.dictPos !== 'right');
-    prevRightPanel.classList.toggle('hidden', isRightEmpty);
+    const pushChip = (zone, html) => {
+        const key = placements[zone] ? zone : 'hide';
+        placements[key].push(html);
+    };
+
+    pushChip(
+        layoutConfig.taskPos,
+        `<div draggable="true" ondragstart="handleLayoutDragStart(event, 'task')" class="layout-draggable-chip px-2 py-1 rounded bg-blue-600/35 border border-blue-400/70 text-blue-200 text-[9px] font-bold flex items-center justify-center gap-1 shadow-xs"><span>⠿</span><span>🎯 課題</span></div>`
+    );
+    pushChip(
+        layoutConfig.aiPos,
+        `<div draggable="true" ondragstart="handleLayoutDragStart(event, 'ai')" class="layout-draggable-chip px-2 py-1 rounded bg-indigo-600/35 border border-indigo-400/70 text-indigo-200 text-[9px] font-bold flex items-center justify-center gap-1 shadow-xs"><span>⠿</span><span>🤖 AI</span></div>`
+    );
+    pushChip(
+        layoutConfig.dictPos === 'view' ? 'hide' : layoutConfig.dictPos,
+        `<div draggable="true" ondragstart="handleLayoutDragStart(event, 'dict')" class="layout-draggable-chip px-2 py-1 rounded bg-emerald-600/30 border border-emerald-400/70 text-emerald-200 text-[9px] font-bold flex items-center justify-center gap-1 shadow-xs"><span>⠿</span><span>📖 辞書</span></div>`
+    );
+
+    Object.keys(zones).forEach(z => {
+        const el = zones[z];
+        if (!el) return;
+        if (placements[z].length > 0) {
+            el.innerHTML = placements[z].join('');
+        } else {
+            el.innerHTML = `<span class="zone-placeholder text-[8px] text-slate-500 my-auto pointer-events-none">${placeholders[z]}</span>`;
+        }
+    });
 }

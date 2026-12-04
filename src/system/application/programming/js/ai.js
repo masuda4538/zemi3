@@ -248,8 +248,8 @@ function ensureAiHintControls() {
 }
 
 function resetAiHintLevel() {
-    currentAiHintLevel = 1;
-    updateAiHintUiLevel(1);
+    currentAiHintLevel = aiPreferences?.defaultHintLevel || 1;
+    updateAiHintUiLevel(currentAiHintLevel);
 }
 
 /**
@@ -461,48 +461,68 @@ async function fetchAiHintIntoPanel(userCode, taskPrompt, level = 1) {
 }
 
 /**
- * 自由制作シナリオをもとに、右パネルを開いて AI の予測・助言を新規取得する
+ * 現在のレイアウト配置（左ドック / 右ドック / 下コンソール / 右ドロワー）に合わせてAIパネルを表示する
  */
-async function openAiScenarioReview() {
-    const code = document.getElementById('codeEditor')?.value || '';
+function revealAiPanelInCurrentLayout() {
+    if (layoutConfig?.aiPos === 'bottom') {
+        if (typeof switchConsoleTab === 'function') switchConsoleTab('ai');
+        return 'bottom';
+    }
+    const rightAiBox = document.getElementById('rightAiBox');
+    const leftDock = document.getElementById('editorLeftDock');
+    const rightDock = document.getElementById('editorRightDock');
+
+    if (layoutConfig?.aiPos === 'left' && leftDock) {
+        leftDock.classList.remove('hidden');
+        if (rightAiBox) {
+            rightAiBox.classList.remove('hidden');
+            rightAiBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        return 'left';
+    }
+    if (layoutConfig?.aiPos === 'right' && rightDock && window.innerWidth >= 1024) {
+        rightDock.classList.remove('hidden');
+        if (rightAiBox) {
+            rightAiBox.classList.remove('hidden');
+            rightAiBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        return 'right';
+    }
+
     const panel = document.getElementById('detailPanel');
     if (panel) {
         isDetailOpen = true;
         panel.classList.remove('translate-x-full');
     }
-
-    const rightAiBox = document.getElementById('rightAiBox');
     if (rightAiBox) {
         rightAiBox.classList.remove('hidden');
         rightAiBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
+    return 'drawer';
+}
 
+/**
+ * 自由制作シナリオをもとに、AIパネルを開いて予測・助言を新規取得する
+ */
+async function openAiScenarioReview() {
+    const code = document.getElementById('codeEditor')?.value || '';
+    const loc = revealAiPanelInCurrentLayout();
     ensureAiStatusUi();
     ensureAiHintControls();
     resetAiHintLevel();
-    await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), 1);
+    if (loc !== 'bottom') {
+        await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), currentAiHintLevel);
+    }
 }
 
 async function openAiHelpFromConsole() {
     const code = document.getElementById('codeEditor').value;
-
-    const panel = document.getElementById('detailPanel');
-    if (panel) {
-        isDetailOpen = true;
-        panel.classList.remove('translate-x-full');
-    }
-
-    const rightAiBox = document.getElementById('rightAiBox');
-    if (rightAiBox) {
-        rightAiBox.classList.remove('hidden');
-        rightAiBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-
+    const loc = revealAiPanelInCurrentLayout();
     ensureAiStatusUi();
     ensureAiHintControls();
 
-    if (!aiHintFetchedForCurrentRun) {
+    if (loc !== 'bottom' && !aiHintFetchedForCurrentRun) {
         resetAiHintLevel();
-        await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), 1);
+        await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), currentAiHintLevel);
     }
 }

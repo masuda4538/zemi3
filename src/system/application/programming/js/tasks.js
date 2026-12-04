@@ -44,6 +44,7 @@ function saveCustomTaskFromForm() {
     const title = (document.getElementById('customTaskTitleInput')?.value || '').trim();
     const desc = (document.getElementById('customTaskDescInput')?.value || '').trim();
     const expectedRaw = (document.getElementById('customTaskExpectedInput')?.value || '').trim();
+    const stdinRaw = (document.getElementById('customTaskStdinInput')?.value || '').trim();
     const tokensRaw = (document.getElementById('customTaskTokensInput')?.value || '').trim();
     const difficulty = document.getElementById('customTaskDiffInput')?.value || 'easy';
     const category = document.getElementById('customTaskCatInput')?.value || 'output';
@@ -54,6 +55,7 @@ function saveCustomTaskFromForm() {
     }
 
     const expected = expectedRaw.replace(/\\n/g, '\n');
+    const stdinVal = stdinRaw.replace(/\\n/g, '\n');
     const diffLabelMap = { easy: '初級', medium: '中級', hard: '上級' };
     const tokens = tokensRaw
         .split(',')
@@ -82,12 +84,13 @@ function saveCustomTaskFromForm() {
         title,
         desc: desc || '自作シナリオ課題です。期待される出力を目指してコードを書こう！',
         time: '自由',
+        stdin: stdinVal,
         expected,
         code: '',
-        relatedDictIds: ['print'],
+        relatedDictIds: stdinVal ? ['input', 'print'] : ['print'],
         requirements,
         testCases: [
-            { caseId: 'tc_1', input: '', expectedOutput: expected, points: 30, isHidden: false }
+            { caseId: 'tc_1', input: stdinVal, expectedOutput: expected, points: 30, isHidden: false }
         ],
         limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
     };
@@ -96,7 +99,7 @@ function saveCustomTaskFromForm() {
     saveCustomTasksToStorage();
 
     // フォーム初期化して閉じる
-    ['customTaskTitleInput', 'customTaskDescInput', 'customTaskExpectedInput', 'customTaskTokensInput'].forEach(id => {
+    ['customTaskTitleInput', 'customTaskDescInput', 'customTaskExpectedInput', 'customTaskStdinInput', 'customTaskTokensInput'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
     });
@@ -124,22 +127,45 @@ const TASK_CATEGORY_LABELS = {
 };
 
 function renderResumeTaskCard() {
+    const section = document.getElementById('resumeTaskSection');
     const task = tasks.find(t => t.id === lastWorkedTaskId) || tasks[0];
     const titleEl = document.getElementById('resumeTaskTitle');
-    const descEl = document.getElementById('resumeTaskDesc');
     const accessEl = document.getElementById('resumeLastAccess');
-    if (titleEl) titleEl.innerText = task.title;
-    if (descEl) descEl.innerText = task.desc;
-    if (accessEl) {
+    if (titleEl && task) titleEl.innerText = task.title;
+    if (accessEl && task) {
         const latest = studyHistoryRecords.find(r => r.taskId === task.taskId) || studyHistoryRecords[0];
-        accessEl.innerText = latest
-            ? `最終学習: ${formatDisplayTimestamp(latest.timestamp)}`
-            : '白紙から挑戦してみよう';
+        accessEl.innerText = latest ? `(${formatDisplayTimestamp(latest.timestamp)})` : '';
     }
+    if (section) {
+        section.classList.toggle('hidden', Boolean(resumeFloatingDismissed));
+    }
+}
+
+function dismissResumeFloatingCard() {
+    resumeFloatingDismissed = true;
+    const section = document.getElementById('resumeTaskSection');
+    if (section) section.classList.add('hidden');
 }
 
 function resumeLastTask() {
     selectTask(lastWorkedTaskId);
+}
+
+function setCompletionFilter(filter) {
+    selectedCompletionFilter = filter || 'all';
+    document.querySelectorAll('.comp-btn').forEach(btn => {
+        btn.className = 'comp-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all';
+    });
+    const activeBtn = document.getElementById(`comp-${selectedCompletionFilter}`);
+    if (activeBtn) {
+        const activeColor = selectedCompletionFilter === 'incomplete'
+            ? 'bg-amber-600 text-white shadow-xs'
+            : selectedCompletionFilter === 'completed'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-slate-800 dark:bg-slate-700 text-white shadow-xs';
+        activeBtn.className = `comp-btn px-2.5 py-1 rounded-lg text-xs font-bold ${activeColor} transition-all`;
+    }
+    renderTasks();
 }
 
 function updateTaskFilterUi() {
@@ -153,7 +179,11 @@ function updateTaskFilterUi() {
         titleEl.innerHTML = `<span>${escapeHtml(TASK_CATEGORY_LABELS[selectedCategory] || 'すべての課題')}</span>`;
     }
 
-    const hasActiveFilters = selectedCategory !== 'all' || selectedDifficulty !== 'all' || taskSearchQuery !== '';
+    const hasActiveFilters =
+        selectedCategory !== 'all' ||
+        selectedDifficulty !== 'all' ||
+        selectedCompletionFilter !== 'all' ||
+        taskSearchQuery !== '';
     const resetBtn = document.getElementById('headerResetFiltersBtn');
     if (resetBtn) {
         resetBtn.disabled = !hasActiveFilters;
@@ -183,6 +213,7 @@ function clearTaskSearch() {
 function resetTaskFilters() {
     selectedCategory = 'all';
     selectedDifficulty = 'all';
+    selectedCompletionFilter = 'all';
     taskSearchQuery = '';
 
     const input = document.getElementById('taskSearchInput');
@@ -201,6 +232,12 @@ function resetTaskFilters() {
     });
     const allDiffBtn = document.getElementById('diff-all');
     if (allDiffBtn) allDiffBtn.className = 'diff-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-brand-600 text-white shadow-xs transition-all';
+
+    document.querySelectorAll('.comp-btn').forEach(btn => {
+        btn.className = 'comp-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all';
+    });
+    const allCompBtn = document.getElementById('comp-all');
+    if (allCompBtn) allCompBtn.className = 'comp-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 dark:bg-slate-700 text-white shadow-xs transition-all';
 
     renderTasks();
 }
@@ -233,14 +270,30 @@ function renderTasks() {
 
     updateTaskFilterUi();
 
+    const passedIds = typeof getPassedTaskIds === 'function' ? getPassedTaskIds() : [];
+    const passedSet = new Set(passedIds);
+
+    const progressBadge = document.getElementById('taskProgressSummaryBadge');
+    if (progressBadge) {
+        const clearedCount = tasks.filter(t => passedSet.has(t.id)).length;
+        progressBadge.innerText = `クリア ${clearedCount}/${tasks.length}`;
+    }
+    const navCountBadge = document.getElementById('navTasksCountBadge');
+    if (navCountBadge) navCountBadge.innerText = String(tasks.length);
+
     const filtered = tasks.filter(t => {
         const matchCat = (selectedCategory === 'all' || t.category === selectedCategory);
         const matchDiff = (selectedDifficulty === 'all' || t.difficulty === selectedDifficulty);
+        const isCleared = passedSet.has(t.id);
+        const matchComp =
+            selectedCompletionFilter === 'all' ||
+            (selectedCompletionFilter === 'completed' && isCleared) ||
+            (selectedCompletionFilter === 'incomplete' && !isCleared);
         const matchQuery = !taskSearchQuery ||
             t.title.toLowerCase().includes(taskSearchQuery) ||
             t.desc.toLowerCase().includes(taskSearchQuery) ||
             (t.relatedDictIds || []).some(d => d.toLowerCase().includes(taskSearchQuery));
-        return matchCat && matchDiff && matchQuery;
+        return matchCat && matchDiff && matchComp && matchQuery;
     });
 
     document.getElementById('matchCountBadge').innerText = `${filtered.length} 件`;
@@ -252,6 +305,7 @@ function renderTasks() {
     notice.classList.add('hidden');
 
     filtered.forEach(task => {
+        const isCleared = passedSet.has(task.id);
         const diffBadgeClass = task.difficulty === 'easy'
             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
             : (task.difficulty === 'medium'
@@ -279,17 +333,23 @@ function renderTasks() {
             `;
         }
 
+        const hasStdin = Boolean((task.stdin || task.testCases?.[0]?.input || '').trim());
         const card = document.createElement('div');
-        card.className = 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800/80 cursor-pointer flex flex-col justify-between min-h-[12.5rem] shadow-xs space-y-2.5 group';
+        card.className = isCleared
+            ? 'focus-ring card-hover-effect bg-emerald-50/40 dark:bg-emerald-950/15 p-4 rounded-xl border-2 border-emerald-400/70 dark:border-emerald-700/70 cursor-pointer flex flex-col justify-between min-h-[12.5rem] shadow-xs space-y-2.5 group'
+            : 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800/80 cursor-pointer flex flex-col justify-between min-h-[12.5rem] shadow-xs space-y-2.5 group';
         card.innerHTML = `
             <div>
-                <div class="flex items-center justify-between mb-2">
-                    <div class="flex items-center gap-1">
+                <div class="flex items-center justify-between gap-1 mb-2">
+                    <div class="flex items-center gap-1 flex-wrap">
                         <span class="text-[10px] font-extrabold px-2 py-0.5 rounded ${diffBadgeClass}">${task.diffLabel}</span>
                         ${task.isCustomScenario ? '<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">自作</span>' : ''}
+                        ${hasStdin ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 dark:bg-sky-950/70 dark:text-sky-300">⌨ input</span>' : ''}
                     </div>
-                    <div class="flex items-center gap-1">
-                        <span class="text-[10px] text-slate-400 font-mono">目安: ${task.time}</span>
+                    <div class="flex items-center gap-1 shrink-0">
+                        ${isCleared
+                            ? '<span class="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[9px] font-extrabold shadow-xs">✓ クリア済み</span>'
+                            : `<span class="text-[10px] text-slate-400 font-mono">目安: ${task.time}</span>`}
                         ${task.isCustomScenario ? `<button onclick="deleteCustomTask(${task.id}, event)" class="opacity-0 group-hover:opacity-100 p-0.5 rounded text-slate-400 hover:text-rose-500 transition-all" title="自作課題を削除"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
                     </div>
                 </div>
@@ -301,8 +361,8 @@ function renderTasks() {
                 ${dictTagsHtml}
                 <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex justify-between items-center text-xs">
                     <span class="text-[10px] text-slate-400 font-mono">task_${task.id}.py</span>
-                    <span class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 group-hover:bg-brand-500 group-hover:text-white dark:group-hover:bg-brand-600 text-slate-700 dark:text-slate-200 rounded text-[11px] font-bold transition-all flex items-center space-x-0.5">
-                        <span>挑戦する</span>
+                    <span class="px-2.5 py-1 ${isCleared ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 group-hover:bg-emerald-600 group-hover:text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-brand-500 group-hover:text-white dark:group-hover:bg-brand-600'} rounded text-[11px] font-bold transition-all flex items-center space-x-0.5">
+                        <span>${isCleared ? 'もう一度解く' : '挑戦する'}</span>
                         <i data-lucide="chevron-right" class="w-3 h-3"></i>
                     </span>
                 </div>
@@ -424,7 +484,12 @@ function openPromptReaderModal(mode = null, projectKeyOverride = null) {
         if (bodyLabel) {
             bodyLabel.innerHTML = '<i data-lucide="file-text" class="w-4 h-4"></i><span>問題文・お題の内容</span>';
         }
-        if (bodyView) bodyView.innerText = task.desc;
+        if (bodyView) {
+            const stdinSample = (task.stdin || task.testCases?.[0]?.input || '').trim();
+            bodyView.innerText = stdinSample
+                ? `${task.desc}\n\n【⌨️ 採点時の自動入力値 (input() で受け取る値)】\n${stdinSample}`
+                : task.desc;
+        }
         if (editBtn) editBtn.classList.add('hidden');
         if (expectedSec) expectedSec.classList.remove('hidden');
         if (expectedPre) expectedPre.innerText = task.expected;
