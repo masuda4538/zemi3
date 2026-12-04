@@ -189,6 +189,7 @@ function switchView(view, pushHistory = true) {
         taskCategoryNav.classList.add('hidden');
         dictCategoryNav.classList.add('hidden');
         fileTree.classList.add('hidden');
+        if (typeof switchSettingsCategory === 'function') switchSettingsCategory(currentSettingsCategory);
     }
 
     if (window.innerWidth < 768) {

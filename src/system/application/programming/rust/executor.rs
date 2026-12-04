@@ -546,13 +546,29 @@ pub fn stop_python_execution() -> Result<bool, String> {
     }
 }
 
+/// stdin 入力を Python の input() が EOF で詰まらないよう末尾改行付きで正規化する
+fn normalize_stdin_input(stdin_input: Option<String>) -> Option<String> {
+    stdin_input.and_then(|s| {
+        if s.is_empty() {
+            None
+        } else if s.ends_with('\n') {
+            Some(s)
+        } else {
+            Some(format!("{}\n", s))
+        }
+    })
+}
+
 #[tauri::command]
-pub async fn run_python_code(code: String) -> Result<RunResult, String> {
+pub async fn run_python_code(
+    code: String,
+    stdin_input: Option<String>,
+) -> Result<RunResult, String> {
     let wrapped = super::sandbox::build_sandboxed_python_bootstrap(Some(&code), None, None);
     let res = exec_python_async(
         vec!["-c".to_string(), wrapped],
         None,
-        None,
+        normalize_stdin_input(stdin_input),
         DEFAULT_TIMEOUT_MS,
         DEFAULT_MAX_OUTPUT_BYTES,
         true,
@@ -573,6 +589,7 @@ pub async fn run_python_code(code: String) -> Result<RunResult, String> {
 pub async fn run_project_file(
     project_dir: String,
     entry_file: String,
+    stdin_input: Option<String>,
 ) -> Result<RunResult, String> {
     let trimmed = entry_file.trim();
     if trimmed.is_empty()
@@ -588,7 +605,7 @@ pub async fn run_project_file(
     let res = exec_python_async(
         vec!["-c".to_string(), wrapped],
         Some(project_dir),
-        None,
+        normalize_stdin_input(stdin_input),
         DEFAULT_TIMEOUT_MS,
         DEFAULT_MAX_OUTPUT_BYTES,
         true,
@@ -609,12 +626,13 @@ pub async fn run_project_file(
 pub async fn grade_task_code(
     code: String,
     expected_output: String,
+    stdin_input: Option<String>,
 ) -> Result<TaskGradeResult, String> {
     let wrapped = super::sandbox::build_sandboxed_python_bootstrap(Some(&code), None, None);
     let res = exec_python_async(
         vec!["-c".to_string(), wrapped],
         None,
-        None,
+        normalize_stdin_input(stdin_input),
         DEFAULT_TIMEOUT_MS,
         DEFAULT_MAX_OUTPUT_BYTES,
         true,
@@ -977,11 +995,11 @@ pub async fn grade_task_stage1(
             continue;
         }
 
-        let stdin_opt = if tc.input.is_empty() {
+        let stdin_opt = normalize_stdin_input(if tc.input.is_empty() {
             None
         } else {
             Some(tc.input.clone())
-        };
+        });
 
         let wrapped = super::sandbox::build_sandboxed_python_bootstrap(Some(&code), None, None);
         let run = exec_python_async(
@@ -1559,6 +1577,24 @@ mod tests {
         if res.execution_status != "environment_error" {
             assert!(res.success, "プロジェクト内実行エラー: {}", res.error);
             assert_eq!(res.output.trim(), "OK_IMPORT");
+        }
+    }
+
+    #[test]
+    fn test_stdin_input_function_support() {
+        let code = "name = input()\nprint('こんにちは、' + name + 'さん')\n";
+        let wrapped = super::super::sandbox::build_sandboxed_python_bootstrap(Some(code), None, None);
+        let res = exec_python_blocking(
+            vec!["-c".into(), wrapped],
+            None,
+            normalize_stdin_input(Some("たろう".to_string())),
+            3_000,
+            65_536,
+            false,
+        );
+        if res.execution_status != "environment_error" {
+            assert!(res.success, "stdin実行エラー: {}", res.error);
+            assert_eq!(res.output.trim(), "こんにちは、たろうさん");
         }
     }
 }

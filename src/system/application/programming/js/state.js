@@ -16,6 +16,9 @@ let selectedDictCategory = 'all';
 let showFavoritesOnly = false;
 let selectedCategory = 'all';
 let selectedDifficulty = 'all';
+let selectedCompletionFilter = 'all'; // 'all' | 'incomplete' | 'completed'
+let selectedHistoryStatusFilter = 'all'; // 'all' | 'passed' | 'runtime' | 'logic' | 'other'
+let resumeFloatingDismissed = false;
 
 // AI 段階的ヒント管理（1: 着眼点/エラー翻訳 -> 2: 原因・考え方 -> 3: 具体的な修正コード）
 let currentAiHintLevel = 1;
@@ -60,6 +63,11 @@ let lastRunState = {
 let editorPreferences = {
     showLineNumbers: true,
     fontSize: 'medium'
+};
+
+let aiPreferences = {
+    autoHintOnError: true,
+    defaultHintLevel: 1
 };
 
 let layoutConfig = {
@@ -129,16 +137,29 @@ function setAppAchievementProgress(achId, value) {
 }
 
 /**
- * 合格済み課題IDをローカルに記録する
+ * クリア済み課題ID配列を取得する
+ */
+function getPassedTaskIds() {
+    try {
+        const raw = localStorage.getItem(PASSED_TASKS_STORAGE_KEY);
+        const parsed = JSON.parse(raw || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+        return [];
+    }
+}
+
+/**
+ * 合格済み課題IDをローカルに記録し、課題一覧・履歴サマリーへ反映する
  */
 function recordPassedTaskId(taskId) {
     try {
-        const raw = localStorage.getItem(PASSED_TASKS_STORAGE_KEY);
-        const list = Array.isArray(JSON.parse(raw || '[]')) ? JSON.parse(raw || '[]') : [];
+        const list = getPassedTaskIds();
         if (!list.includes(taskId)) {
             list.push(taskId);
             localStorage.setItem(PASSED_TASKS_STORAGE_KEY, JSON.stringify(list));
         }
+        if (typeof renderTasks === 'function') renderTasks();
     } catch (e) {}
 }
 
@@ -503,27 +524,116 @@ async function mergeGuestRecordsToCurrentUser() {
     await syncPendingStudyLogs(true);
 }
 
+function classifyHistoryRecordBucket(rec) {
+    if (rec.isPassed) return 'passed';
+    if (rec.errorType === 'LogicError') return 'logic';
+    if (rec.errorType === 'SyntaxError' || rec.errorType === 'RuntimeError' || rec.errorType === 'Timeout') return 'runtime';
+    return 'other';
+}
+
+function setHistoryStatusFilter(filter) {
+    selectedHistoryStatusFilter = filter || 'all';
+    document.querySelectorAll('.hist-filter-btn').forEach(btn => {
+        btn.className = 'hist-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all';
+    });
+    const activeBtn = document.getElementById(`histFilter-${selectedHistoryStatusFilter}`);
+    if (activeBtn) {
+        activeBtn.className = 'hist-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-brand-600 text-white shadow-xs transition-all';
+    }
+    renderStudyHistory();
+}
+
+function getDateGroupKey(isoStr) {
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return '日付不明';
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())}`;
+}
+
+function formatTimeOnly(isoStr) {
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = n => String(n).padStart(2, '0');
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 /**
- * 学習履歴テーブルを描画する
+ * 学習履歴サマリーカードと日付グループ一覧を描画する
  */
 function renderStudyHistory() {
-    const tbody = document.getElementById('historyTableBody') || document.querySelector('#view-history-container tbody');
+    const container = document.getElementById('historyGroupedContainer');
     const countBadge = document.getElementById('historyCountBadge');
+    const filteredLabel = document.getElementById('historyFilteredCountLabel');
     if (countBadge) {
         countBadge.innerText = `${studyHistoryRecords.length} 件`;
     }
     updateHistorySyncSummaryBadge();
     refreshGuestMergeBanner();
-    if (!tbody) return;
 
-    if (studyHistoryRecords.length === 0) {
-        tbody.innerHTML = `
-            <tr>
-                <td colspan="5" class="py-8 text-center text-slate-400">まだ学習履歴がありません。課題や自由制作を実行するとここに自動記録されます。</td>
-            </tr>
+    // サマリーカード更新
+    const clearedEl = document.getElementById('historySummaryCleared');
+    const totalRunsEl = document.getElementById('historySummaryTotalRuns');
+    const topErrEl = document.getElementById('historySummaryTopError');
+    const lastDateEl = document.getElementById('historySummaryLastDate');
+
+    const passedIds = getPassedTaskIds();
+    const totalTasksCount = (typeof tasks !== 'undefined' && Array.isArray(tasks)) ? tasks.length : 10;
+    const clearedCount = passedIds.filter(id =>
+        typeof tasks === 'undefined' || tasks.some(t => t.id === id)
+    ).length;
+
+    if (clearedEl) clearedEl.innerText = `${clearedCount} / ${totalTasksCount} 問`;
+    if (totalRunsEl) totalRunsEl.innerText = `${studyHistoryRecords.length} 回`;
+
+    if (topErrEl) {
+        const errCounts = {};
+        studyHistoryRecords.forEach(r => {
+            if (r.errorType && r.errorType !== 'AIError') {
+                errCounts[r.errorType] = (errCounts[r.errorType] || 0) + 1;
+            }
+        });
+        const sortedErrs = Object.entries(errCounts).sort((a, b) => b[1] - a[1]);
+        topErrEl.innerText = sortedErrs.length > 0
+            ? `${formatErrorTypeLabel(sortedErrs[0][0])} (${sortedErrs[0][1]}回)`
+            : 'まだなし';
+    }
+
+    if (lastDateEl) {
+        lastDateEl.innerText = studyHistoryRecords.length > 0
+            ? formatDisplayTimestamp(studyHistoryRecords[0].timestamp)
+            : '—';
+    }
+
+    if (!container) return;
+
+    const filtered = studyHistoryRecords.filter(rec => {
+        if (selectedHistoryStatusFilter === 'all') return true;
+        return classifyHistoryRecordBucket(rec) === selectedHistoryStatusFilter;
+    });
+
+    if (filteredLabel) {
+        filteredLabel.innerText = `${filtered.length} 件表示`;
+    }
+
+    if (filtered.length === 0) {
+        container.innerHTML = `
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-8 text-center text-xs text-slate-400">
+                ${studyHistoryRecords.length === 0
+                    ? 'まだ学習履歴がありません。課題や自由制作を実行すると日付ごとに自動記録されます。'
+                    : 'この条件に一致する履歴はありません。'}
+            </div>
         `;
         return;
     }
+
+    // 日付ごとにグルーピング
+    const todayKey = getDateGroupKey(new Date().toISOString());
+    const groups = new Map();
+    filtered.forEach(rec => {
+        const dKey = getDateGroupKey(rec.timestamp);
+        if (!groups.has(dKey)) groups.set(dKey, []);
+        groups.get(dKey).push(rec);
+    });
 
     const syncBadgeMap = {
         synced: { text: '同期済み', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' },
@@ -531,28 +641,56 @@ function renderStudyHistory() {
         failed: { text: '同期失敗', cls: 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' }
     };
 
-    tbody.innerHTML = studyHistoryRecords.map(rec => {
-        const sync = syncBadgeMap[rec.syncStatus] || syncBadgeMap.pending;
-        const scoreLabel = typeof rec.score === 'number' ? ` (${rec.score}点)` : '';
-        const errTag = rec.errorType
-            ? `<span class="ml-1 text-[10px] font-mono text-slate-400">[${escapeHtml(formatErrorTypeLabel(rec.errorType))}]</span>`
-            : '';
-        const syncTitle = rec.syncError ? ` title="${escapeHtml(rec.syncError)}"` : '';
+    const htmlBlocks = [];
+    groups.forEach((recs, dateKey) => {
+        const dateHeading = dateKey === todayKey ? `${dateKey}（本日）` : dateKey;
+        const rowsHtml = recs.map(rec => {
+            const bucket = classifyHistoryRecordBucket(rec);
+            const statusStyle = bucket === 'passed'
+                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800'
+                : bucket === 'runtime'
+                    ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800'
+                    : bucket === 'logic'
+                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800'
+                        : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700';
 
-        return `
-            <tr>
-                <td class="py-2.5 pr-3 font-mono whitespace-nowrap">${escapeHtml(formatDisplayTimestamp(rec.timestamp))}</td>
-                <td class="py-2.5 pr-3 font-bold">${escapeHtml(rec.title)}</td>
-                <td class="py-2.5 pr-3 whitespace-nowrap">
-                    <span class="px-2 py-0.5 rounded-md ${escapeHtml(rec.badgeClass)} text-[10px] font-bold">${escapeHtml(rec.statusText)}${escapeHtml(scoreLabel)}</span>
-                </td>
-                <td class="py-2.5 pr-3 whitespace-nowrap">
-                    <span class="px-1.5 py-0.5 rounded ${sync.cls} text-[10px] font-bold"${syncTitle}>${sync.text}</span>
-                </td>
-                <td class="py-2.5">${escapeHtml(rec.memo)}${errTag}</td>
-            </tr>
-        `;
-    }).join('');
+            const sync = syncBadgeMap[rec.syncStatus] || syncBadgeMap.pending;
+            const scoreLabel = typeof rec.score === 'number' ? ` ${rec.score}点` : '';
+            const syncTitle = rec.syncError ? ` title="${escapeHtml(rec.syncError)}"` : '';
+
+            return `
+                <div class="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-[11px] font-mono text-slate-400">${escapeHtml(formatTimeOnly(rec.timestamp))}</span>
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${statusStyle}">${escapeHtml(rec.statusText)}${escapeHtml(scoreLabel)}</span>
+                            <span class="text-xs font-bold text-slate-900 dark:text-white truncate">${escapeHtml(rec.title)}</span>
+                        </div>
+                        <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed pl-0 sm:pl-12">${escapeHtml(rec.memo || '記録あり')}</p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                        ${rec.errorType ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">${escapeHtml(formatErrorTypeLabel(rec.errorType))}</span>` : ''}
+                        <span class="px-1.5 py-0.5 rounded ${sync.cls} text-[10px] font-bold"${syncTitle}>${sync.text}</span>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        htmlBlocks.push(`
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden">
+                <div class="px-4 py-2 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+                    <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200 font-mono">📅 ${escapeHtml(dateHeading)}</span>
+                    <span class="text-[10px] font-bold text-slate-400">${recs.length} 件</span>
+                </div>
+                <div class="divide-y divide-slate-100 dark:divide-slate-800/80">
+                    ${rowsHtml}
+                </div>
+            </div>
+        `);
+    });
+
+    container.innerHTML = htmlBlocks.join('');
+    if (window.lucide) lucide.createIcons();
 }
 
 function clearStudyHistory() {

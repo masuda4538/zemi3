@@ -16,6 +16,7 @@
 //  データベース（MariaDB）… 起動したときに 裏で 1 回だけ つなぐ（src/db.rs。つなぎ先は src-tauri/.env）
 //    DB が無いときは つながずに そのまま起動する。各アプリの rust/main.rs からは crate::db::pool() で借りる
 //    画面からは どのアプリでも app.invoke("db_status") で つながっているかが分かる（下の invoke_handler で 先に受け取る）
+//    つながらなかったときは invoke("db_reconnect") で もう一度 つなげる（.env も 読みなおす）
 //  アカウント（ログイン・新規登録・プロフィール・ログインした日）… src/account.rs（DB の user などの テーブルを使う）
 //    画面の log_in/session.js などが invoke("account_login") のように呼ぶ（「account_」で はじまる名前は 下で 先に受け取る）
 //
@@ -90,8 +91,9 @@ pub fn run() {
         // どのアプリの rust/main.rs に渡すかを決める（どのアプリでもない →「コマンドが見つかりません」のエラー）
         .invoke_handler(|invoke| {
             // 本体の関数（どのアプリからでも呼べる）：db_status … データベースに つながっているか
-            if invoke.message.command() == "db_status" {
-                return typed::<tauri::Wry, _>(tauri::generate_handler![db::db_status])(invoke);
+            //                      db_reconnect … もう一度 つなぐ（ログインの画面の「もう一度つなぐ」）
+            if matches!(invoke.message.command(), "db_status" | "db_reconnect") {
+                return typed::<tauri::Wry, _>(tauri::generate_handler![db::db_status, db::db_reconnect])(invoke);
             }
             // 本体の関数：account_… … ログイン・新規登録・プロフィール など（src/account.rs）
             if invoke.message.command().starts_with("account_") {

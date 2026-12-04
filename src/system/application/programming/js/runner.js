@@ -21,6 +21,14 @@ function setRunUiState(running) {
     }
 }
 
+function clearFreeStdinInput() {
+    const el = document.getElementById('freeStdinInput');
+    if (el) {
+        el.value = '';
+        el.focus();
+    }
+}
+
 /**
  * 実行中の Python プロセスツリーを手動停止する
  */
@@ -372,7 +380,9 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
                 callerFile: entryName,
                 memo: merged.feedback || `出力「${lastRunState.output || '(なし)'}」`
             });
-            fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), 1);
+            if (aiPreferences?.autoHintOnError !== false) {
+                fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), aiPreferences?.defaultHintLevel || 1);
+            }
         }
     } catch (e) {
         if (token !== gradeFinalizeToken) return;
@@ -473,12 +483,12 @@ async function runCode() {
                     errorLine: trace.errorLine,
                     memo: errMsg ? (errMsg.split('\n').pop() || 'エラー発生') : (res?.feedback || '')
                 });
-                if (!isStopped) {
-                    fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), 1);
+                if (!isStopped && aiPreferences?.autoHintOnError !== false) {
+                    fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), aiPreferences?.defaultHintLevel || 1);
                 }
             }
         } else {
-            // 自由制作モード（マルチファイル対応・差分ファイル保存で高速化）
+            // 自由制作モード（マルチファイル対応・差分ファイル保存＋標準入力対応）
             const proj = projectsData[currentProjectKey];
             if (proj && currentFileKey) {
                 proj.files[currentFileKey] = code;
@@ -488,6 +498,8 @@ async function runCode() {
             }
 
             const filesMap = proj ? proj.files : { [currentFileKey]: code };
+            const rawStdin = document.getElementById('freeStdinInput')?.value ?? '';
+            const stdinPayload = rawStdin.length > 0 ? rawStdin : null;
 
             // 1. キャッシュ済みフォルダがあれば編集中の1ファイルだけ保存して高速化
             if (typeof setProjectSaveStatus === 'function') setProjectSaveStatus('saving');
@@ -507,10 +519,11 @@ async function runCode() {
             }
             if (typeof setProjectSaveStatus === 'function') setProjectSaveStatus('saved');
 
-            // 2. 作業フォルダ内で現在のファイルを実行（別ファイル import 対応）
+            // 2. 作業フォルダ内で現在のファイルを実行（別ファイル import ＋ 標準入力 stdin 対応）
             const res = await invokeRust('run_project_file', {
                 projectDir,
-                entryFile: currentFileKey
+                entryFile: currentFileKey,
+                stdinInput: stdinPayload
             });
             const elapsedMs = Math.round(performance.now() - startedAt);
             const outText = (res?.output ?? '').toString();
@@ -589,9 +602,14 @@ async function runCode() {
                         ? '📦 出力サイズ上限（1 MiB）到達のため停止しました'
                         : '❌ プログラムエラー');
 
+                const eofGuide = errText.includes('EOFError')
+                    ? `<div class="mb-2 p-2 rounded bg-sky-950/70 border border-sky-500/40 text-sky-200 text-[11px]">💡 <strong>input() の入力値が足りません：</strong>上の「⌨ 標準入力 (input用)」欄にテストしたい文字（複数回なら改行区切り）を入れてからもう一度「うごかす！」を押してみよう！</div>`
+                    : '';
+
                 consoleBody.innerHTML = `
                     <div class="text-rose-400 font-bold mb-1">${statusHeadline} (プロジェクト: ${escapeHtml(currentProjectKey)} / ${escapeHtml(currentFileKey)}) <span class="text-[10px] text-slate-400 font-normal">(${elapsedMs}ms)</span></div>
                     ${crossNotice}
+                    ${eofGuide}
                     ${outText ? `<pre class="text-slate-300 font-mono whitespace-pre-wrap mb-2">${escapeHtml(outText)}</pre>` : ''}
                     <pre class="p-2 rounded bg-rose-950/60 border border-rose-500/30 text-rose-200 font-mono whitespace-pre-wrap">${escapeHtml(errText)}</pre>
                     <div class="mt-3 pt-2.5 border-t border-slate-800 flex items-center gap-2 flex-wrap">
@@ -615,7 +633,9 @@ async function runCode() {
                     errorLine: trace.errorLine,
                     memo: errText.split('\n').pop() || '実行エラー'
                 });
-                fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), 1);
+                if (aiPreferences?.autoHintOnError !== false) {
+                    fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), aiPreferences?.defaultHintLevel || 1);
+                }
             } else {
                 const hasScenario = Boolean((proj?.scenario || '').trim());
                 const scenarioActionHtml = hasScenario

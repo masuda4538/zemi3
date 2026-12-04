@@ -356,8 +356,9 @@ async function submitNewProjectModal() {
         return;
     }
 
-    const desc = (descInput?.value || '').trim() || '新規作成されたプロジェクトフォルダ。';
     const scenario = (scenarioInput?.value || '').trim();
+    const desc = (descInput?.value || '').trim()
+        || (scenario ? scenario.split('\n')[0].slice(0, 60) : '新規作成されたプロジェクトフォルダ。');
     const scenarioHeader = scenario
         ? `# シナリオ: ${scenario.split('\n')[0]}\n`
         : '';

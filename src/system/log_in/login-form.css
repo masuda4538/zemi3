@@ -99,3 +99,22 @@
 .reg-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .reg-actions .btn-ghost { min-width: 96px; }
 .reg-next { min-width: 160px; }
+
+/* ═════ データベースに つながらないとき（DbHelp.jsx）：「くわしく見る」「もう一度つなぐ」と くわしい 情報 ═════ */
+.db-help { display: flex; flex-direction: column; gap: 8px; margin-top: -4px; }
+.db-help-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.db-help-link { border: 0; padding: 0; background: none; color: var(--primary); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.db-help-retry { height: 32px; padding: 0 12px; font-size: 12.5px; }
+.db-help-box { padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-size: 12px; line-height: 1.55; max-height: 300px; overflow-y: auto; }
+.db-help-box dl { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.db-help-box dl > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; }
+.db-help-box dt { color: var(--text-3); font-weight: 700; }
+.db-help-box dd { margin: 0; color: var(--text); min-width: 0; }
+.db-path { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.db-path span { display: block; }
+.db-path small { margin-left: 4px; font-family: inherit; color: var(--text-3); }
+.db-help-hints { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); }
+.db-help-hints b { font-size: 12px; color: var(--text); }
+.db-help-hints ul { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.db-help-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; color: var(--text-3); }
+.db-help-wait { display: flex; align-items: center; gap: 8px; margin: 0; }
