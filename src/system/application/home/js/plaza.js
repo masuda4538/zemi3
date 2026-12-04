@@ -1,24 +1,33 @@
 // ═══════════════════════════════════════════════════════════════
 //  ホーム：広場（フレンドのキャラクターが歩きまわる。★ 今は見た目のイメージだけ）
-//  使い方（js/main.js）：広場 1 つにつき 1 回よぶ（ホームには「お気に入り」と「そのほか」の 2 つの広場がある）
+//  使い方（js/main.js）：広場 1 つにつき 1 回よぶ（ホームには「お気に入り」「フレンド」「おすすめ」の 3 つの広場がある）
 //    const plaza = mountPlaza({
 //      scene: 広場の要素, layer: フレンドを入れる要素, friends: [フレンド],
-//      fountain: 噴水（または木の根もと）, rim: 池のふち（または木の根もと）  … よけるもの（ない広場では書かない）
+//      fountain: 噴水（またはプール）, rim: 池のふち（.pk-rim）  … よけるもの（ない広場では書かない）
 //      edge: 左下のポスト,                              … これより左には行かない
 //      noStop: 掲示板,                                  … この左右のはばの中では 立ち止まらない（通りすぎるだけ）
+//      avoid: () => [四角, …],                          … 重ならないように よけるもの（スタッピー など。getBoundingClientRect の 四角）
+//      busy: () => true ／ false,                       … ほかに 歩いているもの（スタッピー）が いるか。いるあいだは 歩きださない
 //      onDetail: (フレンド) => フレンド詳細を開く,
 //      isFavorite: (userId) => お気に入りか, onFavorite: (フレンド) => お気に入りを切りかえる,
 //      onBubble: (userId) => 吹き出しを押したとき,
+//      onRequest: (人) => フレンド申請を送る, isRequested: (userId) => もう送ったか  … おすすめの広場（フレンドではない人）。
+//                      これを わたすと、カードは ☆ と「くわしく見る」の かわりに「フレンド申請を送る」になる
 //      empty: だれもいないときに出す要素,
 //    });
 //    plaza.add(フレンド, "left")      … 広場に入れる（"left" ／ "right" なら、そのはしから歩いて入ってくる）
 //    plaza.remove(userId, "right")    … 広場から出す（"left" ／ "right" なら、そのはしへ歩いて出ていく）
 //    plaza.setBubbles({ userId: { text: "チャットが来たよ！", kind: "chat" } })   … フレンドの頭の上の吹き出し（書いていない人は消す）
+//    plaza.rects()                    … 広場の人が 今いる・これから行く ところの 四角（スタッピーが よけるのに使う）
+//    plaza.walking()                  … 広場の だれかが 歩いているか（スタッピーは そのあいだ 歩きださない）
+//    plaza.openFor(userId)            … その人の カードを 開く（右下の 広場の札の リストの「広場へ」）
 //      kind … "chat"（青い しるし） ／ "quiz"（オレンジの ？）。文字だけ（"…"）でもよい（そのときは quiz）
 //    フレンド … { name, userId, color, online, lastLogin, achieve }（今は pages/friends/friends-sample.js の仮のデータ）
 //  することと見た目
 //    ・フレンドは人の形（丸い頭 ＋ 肩。絵は object/person）を、人ごとの色でぬる。足もとの下に名前（オンラインなら緑の点）。頭の すぐ上には 吹き出し
 //    ・ときどき、広場の中をとことこ歩く。奥（上のほう）へ行くほど小さく、手前の人ほど前に重なる
+//    ・人どうし・スタッピー（avoid）と 重ならない：立ち止まる場所は、ほかの人（今いる所と 行き先）から はなす。
+//      歩く道の とちゅうに だれかいたら、その道は やめて 別の場所を えらぶ（なければ 少し待つ）
 //    ・まん中の噴水はよけて歩く（噴水の池の上では止まらない。向こうがわへ行くときは、池の角を回って行く）
 //      噴水より手前にいる人は噴水の前に、奥にいる人は噴水のうしろに見える
 //    ・左下のポスト（edge）より左には行かない（ポストに かくれないように）
@@ -26,6 +35,7 @@
 //      カードを出しているあいだ、その人は止まる。カードの外を押すか × で閉じる
 //      カードの ☆ を押すと、お気に入りにする・外す（onFavorite。その人は となりの広場へ歩いていく）
 //      カードの「くわしく見る」を押すと、フレンドのページの「フレンド詳細」を開く（onDetail）
+//      おすすめの人（onRequest）のカードは、おすすめの わけ（f.reason）と「フレンド申請を送る」
 //    ・吹き出し（setBubbles）を出している人は、吹き出しを押すと onBubble（その人とのチャットを開く）
 //    ・設定の「アニメーションを減らす」のときは歩かない（出入りは、すぐに入れかわる）
 //  見た目は css/style.css の「広場」
@@ -92,7 +102,7 @@ function route(a, b, r) {
   return path;
 }
 
-export function mountPlaza({ scene, layer, friends, fountain = null, rim = null, edge = null, noStop = null, onDetail, isFavorite, onFavorite, onBubble, empty = null }) {
+export function mountPlaza({ scene, layer, friends, fountain = null, rim = null, edge = null, noStop = null, avoid = null, busy = null, onDetail, isFavorite, onFavorite, onBubble, onRequest, isRequested, empty = null }) {
   const people = new Map();   // userId → { f, el, x, z, timer, leg, paused, gone }
   let open = null;            // カードを出している人
 
@@ -126,7 +136,7 @@ export function mountPlaza({ scene, layer, friends, fountain = null, rim = null,
       <div class="home-friend-top">
         <span class="home-friend-avatar">${f.name.slice(0, 1)}</span>
         <span class="home-friend-who"><b>${f.name}</b><small>ID：${f.userId}</small></span>
-        ${onFavorite ? `<button type="button" class="home-friend-fav${fav ? " is-on" : ""}" aria-pressed="${fav}" title="${fav ? "お気に入りから外す" : "お気に入りにする"}">${fav ? "★" : "☆"}</button>` : ""}
+        ${onFavorite && !onRequest ? `<button type="button" class="home-friend-fav${fav ? " is-on" : ""}" aria-pressed="${fav}" title="${fav ? "お気に入りから外す" : "お気に入りにする"}">${fav ? "★" : "☆"}</button>` : ""}
       </div>
       <div class="home-friend-row">
         ${f.online
@@ -138,10 +148,16 @@ export function mountPlaza({ scene, layer, friends, fountain = null, rim = null,
         <span class="home-friend-bar"><i style="width:${f.achieve}%"></i></span>
         <b>${f.achieve}%</b>
       </div>
-      ${onDetail ? `<button type="button" class="home-friend-more">くわしく見る<span aria-hidden="true">›</span></button>` : ""}`;
+      ${onRequest && f.reason ? `<div class="home-friend-row home-friend-reason">${f.reason}</div>` : ""}
+      ${onRequest
+        ? (isRequested?.(f.userId)
+          ? `<button type="button" class="home-friend-request" disabled>申請中（へんじ待ち）</button>`
+          : `<button type="button" class="home-friend-request">フレンド申請を送る</button>`)
+        : onDetail ? `<button type="button" class="home-friend-more">くわしく見る<span aria-hidden="true">›</span></button>` : ""}`;
     card.querySelector(".home-friend-close").addEventListener("click", closeCard);
     card.querySelector(".home-friend-more")?.addEventListener("click", () => { closeCard(); onDetail(f); });
     card.querySelector(".home-friend-fav")?.addEventListener("click", () => { closeCard(); onFavorite(f); });
+    card.querySelector(".home-friend-request:not(:disabled)")?.addEventListener("click", () => { closeCard(); onRequest(f); });
     card.hidden = false;
     placeCard();
   };
@@ -221,13 +237,55 @@ export function mountPlaza({ scene, layer, friends, fountain = null, rim = null,
     const half = p.el.offsetWidth / 2;
     return [((b.left - s.left - half) / s.width) * 100, ((b.right - s.left + half) / s.width) * 100];
   };
-  /** 噴水の上・掲示板の前 ではない場所を、ばらばらに 1 つえらぶ */
+  // ── 重ならないように（人どうし・スタッピー） ──
+  const NAME_H = 30;   // 足もとの下の 名前の札の 高さ（px。人の 四角に ふくめる）
+  const GAP = 8;       // これだけ（px）は はなす
+  /** p を (x, z) に 置いたときの 四角（画面の px。名前の札も ふくむ。奥ほど 小さい） */
+  const boxAt = (p, x, z) => {
+    const s = scene.getBoundingClientRect(), k = 1 - z * 0.3;
+    const w = p.el.offsetWidth * k, h = p.el.offsetHeight * k;
+    const cx = s.left + (x / 100) * s.width, foot = s.bottom - ((Y_FRONT + z * (Y_BACK - Y_FRONT)) / 100) * s.height;
+    return { left: cx - w / 2, right: cx + w / 2, top: foot - h, bottom: foot + NAME_H * k };
+  };
+  /** 今 いるところの 四角（歩いている とちゅうでも） */
+  const boxNow = (q) => {
+    const r = q.el.getBoundingClientRect();
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom + NAME_H };
+  };
+  const overlap = (a, b) => a.left < b.right + GAP && a.right + GAP > b.left && a.top < b.bottom + GAP && a.bottom + GAP > b.top;
+  /** よけるものの 四角（ほかの人の 今いる所と 行き先、スタッピー など） */
+  const obstacles = (p, withTargets = true) => {
+    const list = [];
+    for (const q of people.values()) {
+      if (q === p || q.gone) continue;
+      list.push(boxNow(q));
+      if (withTargets) list.push(boxAt(q, q.x, q.z));
+    }
+    return [...list, ...[avoid?.() ?? []].flat().filter((b) => b && b.right > b.left)];
+  };
+  /** (x, z) に 立ち止まっても だれとも 重ならないか */
+  const free = (p, x, z, list = obstacles(p)) => { const b = boxAt(p, x, z); return !list.some((o) => overlap(b, o)); };
+  /** 道（曲がる点の ならび）の とちゅうで、だれかに ぶつからないか（10 か所ずつ しらべる。行き先は ふくめない） */
+  const wayFree = (p, path) => {
+    const here = boxAt(p, p.x, p.z);
+    const list = obstacles(p, false).filter((o) => !overlap(here, o));   // 今 重なっているものからは、はなれて いけるように（それは よけない）
+    let a = { x: p.x, z: p.z };
+    for (const b of path) {
+      for (let k = 1; k <= 10; k++) {
+        const t = k / 10, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+        if (!free(p, x, z, list)) return false;
+      }
+      a = b;
+    }
+    return true;
+  };
+  /** 噴水の上・掲示板の前・だれかの そば ではない場所を、ばらばらに 1 つえらぶ */
   const randomSpot = (p) => {
-    const r = zone(p), lo = xMin(p), ns = noStopRange(p);
+    const r = zone(p), lo = xMin(p), ns = noStopRange(p), list = obstacles(p);
     let q;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 40; i++) {
       q = { x: rand(lo, X_MAX), z: Math.random() };
-      if ((!r || !inside(q, r)) && (!ns || q.x < ns[0] || q.x > ns[1])) break;
+      if ((!r || !inside(q, r)) && (!ns || q.x < ns[0] || q.x > ns[1]) && free(p, q.x, q.z, list)) return q;
     }
     return q;
   };
@@ -235,7 +293,7 @@ export function mountPlaza({ scene, layer, friends, fountain = null, rim = null,
   const walkPath = (p, path, done) => {
     if (!path.length || (p.paused && !p.gone)) { done(); return; }
     const [q, ...rest] = path;
-    const ms = Math.max(200, Math.hypot(q.x - p.x, (q.z - p.z) * 30) * SPEED);
+    const ms = Math.max(200, Math.hypot(q.x - p.x, (q.z - p.z) * 30) * SPEED / (p.fast ? 2.5 : 1));   // よけるときは 2.5 倍 はやく
     if (Math.abs(q.x - p.x) > 0.5) p.el.style.setProperty("--face", q.x < p.x ? "-1" : "1");   // 進む向き（名前は反転しない）
     p.el.style.transitionDuration = `${ms}ms`;
     const from = { x: p.x, z: p.z };
@@ -245,14 +303,38 @@ export function mountPlaza({ scene, layer, friends, fountain = null, rim = null,
   };
   /** a から to への道（噴水があれば、よけて回る） */
   const pathTo = (p, to) => { const r = zone(p); return r ? route({ x: p.x, z: p.z }, to, r) : [to]; };
-  /** 少し待ってから、次の場所へ歩く。歩きおわったら、また次 */
-  const walk = (p, wait = rand(2500, 7000)) => {
+  /** 今 歩いている 人が いるか（広場の中では 1 人ずつ 歩く：歩く道が 交わって 重ならないように） */
+  const someoneWalking = (p) => !!busy?.() || [...people.values()].some((q) => q !== p && !q.gone && q.el.classList.contains("is-walking"));
+  /** 重なっているところから にげる 行き先：重ならない場所の うち いちばん 近いところ（なければ null） */
+  const escapeSpot = (p) => {
+    let best = null, bestD = Infinity;
+    for (let i = 0; i < 40; i++) {
+      const q = randomSpot(p);
+      if (!free(p, q.x, q.z)) continue;
+      const d = Math.hypot(q.x - p.x, (q.z - p.z) * 30);
+      if (d < bestD) { best = q; bestD = d; }
+    }
+    return best;
+  };
+  /** 少し待ってから、次の場所へ歩く。歩きおわったら、また次
+   *  escape … だれかと 重なっているので、いちばん近い あいている場所へ すぐ にげる（とちゅうは よけなくてよい） */
+  const walk = (p, wait = rand(2500, 7000), escape = false) => {
     clearTimeout(p.timer);
     p.timer = setTimeout(() => {
       if (p.gone) return;
       if (p.paused || reduced()) { walk(p); return; }
+      if (!escape && someoneWalking(p)) { walk(p, rand(900, 1800)); return; }   // ほかの人が 歩きおわるまで 待つ
+      // とちゅうで だれにも ぶつからない 行き先を さがす（なければ 少し待って、また さがす）
+      let path = null;
+      if (escape) { const to = escapeSpot(p); if (to) path = pathTo(p, to); }
+      p.fast = escape;
+      for (let i = 0; i < 8 && !path && !escape; i++) {
+        const to = randomSpot(p), way = pathTo(p, to);
+        if (free(p, to.x, to.z) && wayFree(p, way)) path = way;
+      }
+      if (!path) { walk(p, rand(1200, 2500)); return; }
       p.el.classList.add("is-walking");
-      walkPath(p, pathTo(p, randomSpot(p)), () => {
+      walkPath(p, path, () => {
         p.el.classList.remove("is-walking");
         placeCard();
         walk(p);
@@ -267,7 +349,7 @@ export function mountPlaza({ scene, layer, friends, fountain = null, rim = null,
     if (people.has(f.userId)) return;
     const el = document.createElement("button");
     el.type = "button";
-    el.className = `home-friend${f.online ? " is-online" : ""}`;
+    el.className = `home-friend${f.online ? " is-online" : ""}${onRequest ? " is-recommend" : ""}`;
     el.style.setProperty("--c", f.color);
     el.setAttribute("aria-label", `${f.name} さん（押すと くわしく見られます）`);
     el.innerHTML = `${PERSON}<span class="home-friend-shadow"></span><span class="home-friend-name">${f.online ? "<i></i>" : ""}${f.name}</span>`;   // 人 → かげ → 足もとの下に名前
@@ -339,11 +421,24 @@ export function mountPlaza({ scene, layer, friends, fountain = null, rim = null,
 
   friends.forEach((f) => add(f));
   drawEmpty();
+  // 立ち止まっている人が、だれか（スタッピーなど）と 重なっていたら、すぐ 別の場所へ 早足で よける（0.4 秒ごとに しらべる）
+  //   （はじめは スタッピーの 絵が まだ 読みこめていなくて、よけられない ことが あるため）
+  const watch = setInterval(() => {
+    if (!scene.getClientRects().length) return;
+    for (const p of people.values()) {
+      if (p.gone || p.paused || p.el.classList.contains("is-walking") || reduced()) continue;
+      if (!free(p, p.x, p.z)) walk(p, 0, true);
+    }
+  }, 400);
 
   return {
     add, remove, setBubbles,
+    walking: () => [...people.values()].some((q) => !q.gone && q.el.classList.contains("is-walking")),
+    rects: () => [...people.values()].filter((p) => !p.gone).flatMap((p) => [boxNow(p), boxAt(p, p.x, p.z)]),
     has: (userId) => people.has(userId),
     closeCard,
-    destroy() { people.forEach((p) => { p.gone = true; clearTimeout(p.timer); clearTimeout(p.leg); }); card.remove(); layer.replaceChildren(); },
+    /** その人の カードを 開く（右下の リストの「広場へ」から。その人は その場で 止まる） */
+    openFor(userId) { const p = people.get(userId); if (p && !p.gone && open !== p) openCard(p); },
+    destroy() { clearInterval(watch); people.forEach((p) => { p.gone = true; clearTimeout(p.timer); clearTimeout(p.leg); }); card.remove(); layer.replaceChildren(); },
   };
 }

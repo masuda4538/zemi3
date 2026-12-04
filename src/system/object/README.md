@@ -15,8 +15,9 @@
 | `tree/` | 大きい木 | `drawTree(入れる場所)` → `{ svg, foot }` |
 | `flowers/` | 花ばたけ | `drawFlowerField(入れる場所, { count, path })` |
 | `person/` | フレンドの人形 | `personSvg("クラス名")`（SVG の文字を返す） |
+| `park/` | 公園の 景色と もの（街なみ・木のならび・地面・街灯・ベンチ・噴水・ハト・ブランコ・すべり台・シーソー・パラソル・プール） | `drawBackdrop(入れる場所, { fence })`、`drawGround(入れる場所, "fountain")`、`drawProps(入れる場所, [{ kind, x, y, h }])`（くわしくは `park.js` の上） |
 
 - どの「もの」も、外がわに `data-time="morning" / "day" / "evening" / "night"` があると、時間帯に合わせて色が変わります（ホームの広場）。
 - 設定の「アニメーションを減らす」（`html` の `reduce-motion`）のときは、動きが止まります。
 - 画像はデータベースに入れず、それぞれのフォルダーの `images/` に置きます（例：`character/images/`）。
-- 今使っているところ：ホーム（`application/home/js/main.js`・`plaza.js`・`ranking.js`）、ログインの画面（スタッピーの絵）、スタート画面（スタッピーの絵）。
+- 今使っているところ：ホーム（`application/home/js/main.js`・`plaza.js`・`ranking.js`。広場の景色は `park/`）、ログインの画面（スタッピーの絵）、スタート画面（スタッピーの絵）。

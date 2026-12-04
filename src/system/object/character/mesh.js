@@ -1,12 +1,12 @@
 // ═══════════════════════════════════════════════════════════════
-//  スタッピーを「絵を曲げて」動かす しくみ（Live2D のような動かし方。character.js が使う）
+//  スタッピーを 部品ごとに なめらかに 動かして かく しくみ（character.js が使う）
 //
-//  ふつうの <img> を 回したり ずらしたり するのではなく、絵を 細かい あみ目（メッシュ）に のせて、
-//  あみ目の 点を 少しずつ 動かすことで、絵そのものを ゴムのように なめらかに 曲げる。
-//    ・体 … 足もとを 中心に しなる（lean）・つぶれる／のびる（squash。おなかが ふくらむように）
-//    ・頭 … 首を 中心に かしげる。向きを変えると、顔の まん中が 丸みに そって 動く（立体っぽく）
-//    ・羽・マント・足・ふさ … つけねは 体に くっついたまま、先へ いくほど 大きく 曲がる（切れ目が 出ない）
-//  絵は 部品ごとの 画像（images.js の PARTS）を、うしろから 順に 重ねて かく。目は もとの絵のまま（変えない）
+//  絵は 部品ごとの 画像（images.js の PARTS）を、うしろから 順に 重ねて WebGL で かく。目は もとの絵のまま（変えない）
+//  絵は 曲げない（グニャっと しない）。どの部品も 形は そのままで、
+//    ・体 … 足もとを 中心に かたむく（lean）。上下・左右に 動く（x・y）
+//    ・頭 … 首を 中心に かしげる・少し ずれる（向きを変えると、頭が 少し そちらへ ずれる）
+//    ・羽・マント・足・ふさ … つけねを 中心に 回る
+//  動きは ばねで なめらかに つなぐ（行きすぎて ゆれ戻らない かたさ。motions.js の SPRINGS）
 //  動かす 量（パラメーター）と しぐさの 表は motions.js。かくのは ブラウザの WebGL（ネットなしで 動く。ほかの部品は いらない）
 //
 //  使い方（character.js）
@@ -171,13 +171,12 @@ export async function createMesh({ canvas, parts, cheeks, root, act, shadow, red
   const fromPivot = (p) => (x, y) => Math.hypot(x - p[0], y - p[1]);
   /** 部品ごとの 曲がり方（0 ＝ 体に くっついたまま 〜 1 ＝ ぜんぶ 曲がる） */
   const WEIGHT = {
-    capeL: (x, y) => smooth(1, 22, at(dBody, x, y)), capeR: (x, y) => smooth(1, 22, at(dBody, x, y)),
-    wingL: (x, y) => smooth(2, 30, at(dAttach, x, y)), wingR: (x, y) => smooth(2, 30, at(dAttach, x, y)),
-    footL: (x, y) => smooth(0, 9, at(dBody, x, y)),
-    footR: (x, y) => smooth(3, 18, fromPivot(PIVOT.footR)(x, y)),
-    tassel: (x, y) => smooth(0, 32, fromPivot(PIVOT.tassel)(x, y)),
+    capeL: () => 1, capeR: () => 1, wingL: () => 1, wingR: () => 1, footL: () => 1, footR: () => 1, tassel: () => 1,
   };
-  const headRamp = (x, y) => smooth(0, 20, top[clamp(Math.round(x), 0, W - 1)] - y);   // 首から 20px 上で ぜんぶ 頭
+  // ★ 今は どの部品も 形を 変えずに まるごと 回す（1）。曲げたいときは、つけねから はなれるほど 1 に 近づく値にする
+  //    例：wingL: (x, y) => smooth(2, 30, at(dAttach, x, y))（体から はなれるほど 大きく 曲がる）
+  void dBody; void fromPivot;
+  const headRamp = () => 1;   // 頭は まるごと 動かす
 
   // 部品ごとの あみ目
   const prog = program(gl);
@@ -275,28 +274,21 @@ export async function createMesh({ canvas, parts, cheeks, root, act, shadow, red
     const { L, n, base, w, hw, pos } = m;
     const v = val;
     const limbA = L.limb ? v[L.limb] * L.sign * RAD : 0, lift = L.lift ? v[L.lift] : 0, P = L.limb ? PIVOT[L.limb] : null;
-    const [nx0, ny0] = PIVOT.neck, [fx, fy] = PIVOT.face, [bx, by] = PIVOT.feet;
+    const [nx0, ny0] = PIVOT.neck, [bx, by] = PIVOT.feet;
     const tilt = v.headTilt * RAD, lean = v.lean * RAD, spin = Math.cos(v.spin * RAD);
     const turnX = v.headTurnX + Math.sin(v.spin * RAD), turnY = v.headTurnY;
-    const sq = clamp(v.squash, -0.3, 0.4);
     for (let i = 0; i < n; i++) {
       let x = base[i * 2], y = base[i * 2 + 1];
       // 1. 部品を 曲げる（つけねから 先へ いくほど 大きく）
       if (P && w[i] > 0) { [x, y] = rot(x, y, P[0], P[1], limbA * w[i]); y += lift * w[i]; }
-      // 2. 頭（顔の まん中を 丸みに そって ずらす → 首を 中心に かしげる → ずらす）
+      // 2. 頭（首を 中心に かしげる → ずらす。向きを変えると 少し そちらへ ずれる。形は 変えない）
       if (hw[i] > 0) {
-        const qx = (x - fx) / 86, qy = (y - fy) / 84, k = Math.max(0, 1 - qx * qx - qy * qy);
-        let hx = x + turnX * 10 * k, hy = y - turnY * 7 * k;
-        [hx, hy] = rot(hx, hy, nx0, ny0, tilt);
-        hx += v.headX; hy += v.headY;
+        let [hx, hy] = rot(x, y, nx0, ny0, tilt);
+        hx += v.headX + turnX * 3; hy += v.headY - turnY * 2;
         x += (hx - x) * hw[i]; y += (hy - y) * hw[i];
       }
-      // 3. 体ぜんたい：つぶれる（おなかが ふくらむ）→ 足もとを 中心に しなる → くるっと回る
-      const h = clamp((by - y) / 250, 0, 1.3);
-      const bulge = 0.55 + 0.75 * Math.sin(Math.PI * Math.min(h, 1));
-      x = bx + (x - bx) * (1 + sq * bulge);
-      y = by + (y - by) * (1 - sq * 0.9);
-      [x, y] = rot(x, y, bx, by, lean * h);
+      // 3. 体ぜんたい：足もとを 中心に かたむく → くるっと回る（形は 変えない）
+      [x, y] = rot(x, y, bx, by, lean);
       x = bx + (x - bx) * spin;
       pos[i * 2] = sx(x); pos[i * 2 + 1] = sy(y);
     }

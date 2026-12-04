@@ -8,7 +8,7 @@
        --primary（青） --sky（水色） --sky-soft（うすい水色）
    ═══════════════════════════════════════════════════════════════ */
 
-/* ホームは画面いっぱいの広場（余白なし）。その上に、いちばん上の帯（.home-top）と右下の札（.home-records-foot）を重ねる */
+/* ホームは画面いっぱいの広場（余白なし）。その上に、いちばん上の帯と 左上の時間の札（.home-top）、右下の 広場の札（.home-plaza-label）を重ねる */
 body { padding: 0; overflow: hidden; }
 .home { position: relative; height: 100vh; overflow: hidden; }
 
@@ -198,9 +198,8 @@ body { padding: 0; overflow: hidden; }
 .home-records-bubble.is-left { left: auto; right: calc(100% - 14px - var(--depth, 0) * 12%); }
 .home-records-bubble.is-left::after { left: auto; right: -6.5px; transform: translateY(-50%) rotate(-45deg); }
 .home-records-bubble.is-away { opacity: 0; pointer-events: none; }   /* スタッピーがおさんぽ中は かくす */
-/* ───────── 3. 右下に重ねる札：今日・今週・これまでの時間と「記録を見る」を横に 1 列 ───────── */
+/* ───────── 3. 帯の下（左上）に重ねる札：今日・今週・これまでの時間と「記録を見る」を横に 1 列 ───────── */
 .home-records-foot {
-  position: absolute; z-index: 30; right: 16px; bottom: 14px;
   display: flex; align-items: center; gap: 16px; padding: 10px 12px 10px 4px; border-radius: 18px;
 }
 /* 3 つの数字は同じ幅（「1時間47分」が入る広さ）。左右に すき間をとって、線で区切る */
@@ -239,6 +238,8 @@ body { padding: 0; overflow: hidden; }
 @media (max-width: 640px) {
   .home-hero { grid-template-columns: 1fr; justify-items: center; }
   .home-user, .home-hero-login, .home-hero-guest { grid-column: 1; justify-self: center; }
+  .home-plaza-label { left: 12px; right: 12px; bottom: 10px; flex-wrap: wrap; justify-content: center; row-gap: 4px; border-radius: 18px; }
+  .home-plaza-label > b, #plaza-count { white-space: nowrap; }
   .home-records-foot .home-records-nums li { width: 92px; padding: 0 6px; }
   .home-records-foot .home-records-nums b { font-size: 16px; }
 }
@@ -248,11 +249,12 @@ body { padding: 0; overflow: hidden; }
 @keyframes home-pop { 0% { transform: scale(.9); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
 
 /* ═════════ 広場（フレンドが歩きまわる。js/plaza.js。★ 今は見た目のイメージだけ） ═════════ */
-.home-plaza-label {   /* 帯の下の札：広場 フレンド 〇人・オンライン 〇人 ［イメージ］ */
-  display: inline-flex; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; border-radius: 99px;
+.home-plaza-label {   /* 右下の 広場の札：広場 ★ お気に入り｜フレンド｜おすすめ・オンライン 〇人 ［イメージ］ */
+  position: absolute; z-index: 30; right: 16px; bottom: 14px;
+  display: inline-flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; border-radius: 99px;
   font-size: 12.5px; font-weight: 700; color: var(--text-2);
 }
-.home-plaza-label b { font-size: 14px; font-weight: 800; color: var(--text); }
+.home-plaza-label > b { font-size: 14px; font-weight: 800; color: var(--text); }
 .home-plaza-tag {
   padding: 2px 9px; border-radius: 99px; background: var(--surface-2); border: 1px dashed var(--border-strong);
   font-size: 11px; font-weight: 800; color: var(--text-3);
@@ -267,20 +269,26 @@ body { padding: 0; overflow: hidden; }
   transition-property: left, bottom, scale; transition-timing-function: linear; transition-duration: 1s;
   font: inherit; color: var(--text);
 }
-.home-friend-body { width: 100%; height: auto; display: block; fill: var(--c); filter: drop-shadow(0 3px 4px rgb(15 30 60 / .18)); scale: var(--face) 1; transition: scale .3s; }
-.home-friend-shadow { width: 70%; height: 6px; margin-top: -5px; border-radius: 50%; background: rgb(15 30 60 / .18); }
+/* 人の形：白い ふちどり（4 方向に 白い かげ）＋ 下に こい かげ。どの 地面の 上でも うき上がって 見えるように */
+.home-friend-body {
+  width: 100%; height: auto; display: block; fill: var(--c); scale: var(--face) 1; transition: scale .3s;
+  filter: drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(0 4px 5px rgb(15 30 60 / .35));
+}
+.home-friend-shadow { width: 82%; height: 9px; margin-top: -6px; border-radius: 50%; background: rgb(15 30 60 / .3); }
 /* 歩いているあいだは、ぴょこぴょこ上下にゆれる */
 .home-friend.is-walking .home-friend-body { animation: home-friend-step .42s ease-in-out infinite; }
 @keyframes home-friend-step { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
-.home-friend:hover .home-friend-body, .home-friend.is-open .home-friend-body { filter: drop-shadow(0 0 0 #fff) drop-shadow(0 3px 6px color-mix(in srgb, var(--c) 50%, transparent)); }
+.home-friend:hover .home-friend-body, .home-friend.is-open .home-friend-body {   /* マウスを のせた・カードを 出している：ふちを 人の色に */
+  filter: drop-shadow(2.5px 0 0 #fff) drop-shadow(-2.5px 0 0 #fff) drop-shadow(0 2.5px 0 #fff) drop-shadow(0 -2.5px 0 #fff) drop-shadow(0 0 6px color-mix(in srgb, var(--c) 70%, transparent));
+}
 .home-friend:focus-visible { outline: 2px solid var(--c); outline-offset: 3px; border-radius: 8px; }
 /* 足もとの下の名前（オンラインなら緑の点）。
    position: absolute … 名前の高さで 足もとの場所（plaza.js が決める bottom）が ずれないように、人の下に はみ出して置く */
 .home-friend-name {
   position: absolute; top: calc(100% + 3px); left: 50%; translate: -50% 0;
-  display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px; border-radius: 99px; white-space: nowrap;
-  background: var(--surface); border: 1.5px solid color-mix(in srgb, var(--c) 45%, transparent);
-  font-size: 12.5px; font-weight: 800; line-height: 1.5; box-shadow: 0 2px 6px rgb(15 30 60 / .1);
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 13px; border-radius: 99px; white-space: nowrap;
+  background: var(--surface); border: 2.5px solid var(--c);   /* 人の色の ふち */
+  font-size: 14px; font-weight: 900; line-height: 1.5; box-shadow: 0 3px 8px rgb(15 30 60 / .22);
 }
 .home-friend-name i, .home-friend-online i { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 2px rgb(34 197 94 / .25); }
 /* 押したときの小さなカード（名前とアイコン・オンライン or 最後のログイン・アチーブの取得率） */
@@ -466,16 +474,15 @@ body { padding: 0; overflow: hidden; }
 .home-friend-more span { font-size: 15px; line-height: 1; }
 .mb-quiz-list > li > div { flex: 1; min-width: 0; }
 
-/* ═════════ 2 つの広場（横にならべて、すべらせる。js/main.js の showPlaza） ═════════
-   .home-world … 画面いっぱいの窓。.home-track … 2 つの広場を横にならべた帯（画面 2 つ分の はば）
-   is-second のとき、帯を左へ半分ずらして、となりの広場を見せる */
+/* ═════════ 3 つの広場（js/main.js の showPlaza） ═════════
+   .home-world … 画面いっぱいの窓。.home-track … 広場を 重ねて入れる 入れもの
+   見せる広場は --pos 0、ほかは となり（−1 ／ 1：画面の外）。切りかえは カットイン（下）で 画面を おおっているあいだに いっきに */
 .home-world { position: absolute; inset: 0; overflow: hidden; }
-.home-track { display: flex; width: 200%; height: 100%; transition: transform .7s cubic-bezier(.65, 0, .35, 1); }
-.home-track.is-second { transform: translateX(-50%); }
-.reduce-motion .home-track { transition: none; }
-.home-track > .home-records-chara { position: relative; inset: auto; flex: 0 0 50%; height: 100%; }
-/* ② そのほかの広場：奥の丘は左うしろ */
-.home-hill-back.is-left { right: auto; left: -20%; }
+.home-track { position: absolute; inset: 0; }
+.home-track > .home-records-chara { position: absolute; inset: 0; translate: calc(var(--pos, 0) * 100%) 0; }
+/* 公園の広場：丘の かわりに 公園の 景色（object/park）。もの を入れる入れもの（重なりの順番は 中の もの ごと） */
+.home-park::before { display: none; }
+.home-props { position: absolute; inset: 0; pointer-events: none; }
 /* だれもいないときの お知らせ（広場のまん中） */
 .home-plaza-empty {
   position: absolute; z-index: 3; left: 50%; bottom: 26%; translate: -50% 0; margin: 0; padding: 10px 18px; border-radius: 14px;
@@ -483,41 +490,91 @@ body { padding: 0; overflow: hidden; }
   font-size: 13px; font-weight: 700; color: var(--text-2); text-align: center; line-height: 1.6; white-space: nowrap;
 }
 
-/* 広場の札の切りかえ（★ お気に入り ／ そのほか） */
+/* 広場の札の切りかえ（★ お気に入り ／ フレンド ／ おすすめ） */
 .home-plaza-tabs { display: flex; gap: 2px; padding: 2px; border-radius: 99px; background: var(--surface-2); }
 .home-plaza-tabs button {
   display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 99px; cursor: pointer;
   background: none; color: var(--text-2); font: inherit; font-size: 12px; font-weight: 800; white-space: nowrap;
 }
-.home-plaza-tabs button[aria-selected="true"] { background: var(--surface); color: var(--primary); box-shadow: 0 1px 4px rgb(15 30 60 / .14); }
+.home-plaza-tabs button[aria-current="true"] { background: var(--surface); color: var(--primary); box-shadow: 0 1px 4px rgb(15 30 60 / .14); }   /* 今いる 広場 */
+.home-plaza-tabs button:hover { color: var(--primary); }
+.home-plaza-tabs button[aria-expanded="true"] { outline: 2px solid color-mix(in srgb, var(--primary) 55%, transparent); outline-offset: -2px; }   /* リストを 開いている */
+.home-plaza-tabs button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* 広場の人の リスト（右下の 札の上に 開く。js/plaza-list.js） */
+.home-plaza-list {
+  position: absolute; right: 0; bottom: calc(100% + 10px); width: 330px; max-height: min(440px, 62vh);
+  display: flex; flex-direction: column; border-radius: 16px; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--border); box-shadow: 0 14px 36px rgb(15 30 60 / .22);
+  animation: home-list-in .18s ease-out; transform-origin: 85% 100%;
+}
+.home-plaza-list[hidden] { display: none; }
+@keyframes home-list-in { from { opacity: 0; translate: 0 8px; scale: .97; } }
+.reduce-motion .home-plaza-list { animation: none; }
+.pl-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 10px 8px 16px; }
+.pl-head h3 { margin: 0; font-size: 14px; font-weight: 900; color: var(--text); }
+.pl-head i { min-width: 20px; height: 18px; padding: 0 6px; border-radius: 99px; background: color-mix(in srgb, var(--primary) 12%, transparent); font-style: normal; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; color: var(--primary); }
+.pl-close { margin-left: auto; display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--text-3); cursor: pointer; }
+.pl-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.pl-close:hover { background: var(--surface-2); color: var(--text); }
+.pl-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 2px 8px 10px; list-style: none; }
+.pl-row + .pl-row { border-top: 1px solid var(--border); }
+/* 1 人ぶんの 行：押すと 開く（.pl-open）。右はしに ☆（フレンドだけ） */
+.pl-top { display: flex; align-items: center; gap: 4px; }
+.pl-toggle {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 7px 8px; border: 0; border-radius: 10px; cursor: pointer;
+  background: none; font: inherit; text-align: left; color: inherit;
+}
+.pl-toggle:hover, .pl-row.is-open .pl-toggle { background: color-mix(in srgb, var(--c) 9%, transparent); }
+.pl-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.pl-chev { margin-left: auto; flex: none; width: 16px; height: 16px; fill: none; stroke: var(--text-3); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: rotate .2s; }
+.pl-row.is-open .pl-chev { rotate: 180deg; }
+.pl-fav { flex: none; width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 9px; cursor: pointer; background: var(--surface); color: var(--text-3); font: inherit; font-size: 16px; line-height: 1; }
+.pl-fav:hover { color: #f59e0b; border-color: #f59e0b; }
+.pl-fav.is-on { color: #f59e0b; background: color-mix(in srgb, #f59e0b 12%, var(--surface)); border-color: color-mix(in srgb, #f59e0b 50%, var(--border)); }
+/* 開いたところ：アチーブ・おすすめの わけ・ボタン */
+.pl-open { display: flex; flex-direction: column; gap: 8px; padding: 4px 8px 10px 50px; }
+.pl-ach { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 700; color: var(--text-2); }
+.pl-ach span { flex: 1; height: 7px; border-radius: 99px; background: var(--sky-soft); overflow: hidden; }
+.pl-ach span i { display: block; height: 100%; background: var(--c); border-radius: inherit; }
+.pl-ach b { color: var(--text); font-variant-numeric: tabular-nums; }
+.pl-reason { margin: 0; font-size: 12px; font-weight: 700; color: var(--text-2); }
+.pl-actions { display: flex; gap: 6px; }
+.pl-btn {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 30px; padding: 0 6px; border: 0; border-radius: 9px; cursor: pointer;
+  background: color-mix(in srgb, var(--c) 12%, var(--surface)); color: var(--text); font: inherit; font-size: 12px; font-weight: 800; white-space: nowrap;
+}
+.pl-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.pl-btn:hover { background: color-mix(in srgb, var(--c) 22%, var(--surface)); }
+.pl-btn.is-go { background: linear-gradient(150deg, var(--sky), var(--primary) 80%); color: #fff; }
+.pl-btn.is-go:hover { filter: brightness(1.08); }
+.pl-avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--c); color: #fff; font-size: 13px; font-weight: 800; }
+.pl-who { min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.pl-who b { font-size: 13.5px; font-weight: 800; color: var(--text); }
+.pl-who small { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: var(--text-2); }
+.pl-who small i { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
+.pl-empty { padding: 18px 8px; text-align: center; font-size: 12.5px; font-weight: 700; color: var(--text-3); }
+/* せまい 画面：札が 横いっぱいなので、リストは 札の まん中の上に */
+@media (max-width: 640px) {
+  .home-plaza-list { right: 50%; translate: 50% 0; width: min(330px, calc(100vw - 40px)); }
+}
 .home-plaza-tabs i { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: color-mix(in srgb, var(--primary) 12%, transparent); font-style: normal; font-size: 11px; line-height: 18px; text-align: center; }
 
 /* 左右の矢印（画面の左右のまん中） */
+/* 左右の 移動ボタン：たて長（はば 60px・高さ 130px）。上に 青い 丸の中の 白い 矢印（← →）、その下に 広場の名前を たて書き */
 .home-plaza-arrow {
   position: absolute; z-index: 25; top: 50%; translate: 0 -50%;
-  display: flex; flex-direction: column; align-items: center; gap: 2px; width: 54px; padding: 8px 0 6px; border-radius: 16px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 60px; height: 130px; padding: 8px 0; border-radius: 20px; cursor: pointer;
   background: color-mix(in srgb, var(--surface) 80%, transparent); backdrop-filter: blur(8px);
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); box-shadow: 0 6px 18px rgb(15 30 60 / .14);
   color: var(--primary); font: inherit; transition: background .15s, scale .15s;
 }
-.home-plaza-arrow span { font-size: 26px; font-weight: 800; line-height: .9; }
-.home-plaza-arrow small { font-size: 10.5px; font-weight: 800; color: var(--text-2); white-space: nowrap; }
+.home-plaza-arrow-ic { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(150deg, var(--sky), var(--primary) 80%); box-shadow: 0 3px 8px color-mix(in srgb, var(--primary) 35%, transparent); }
+.home-plaza-arrow-ic svg { width: 20px; height: 20px; fill: none; stroke: #fff; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.home-plaza-arrow small { writing-mode: vertical-rl; font-size: 14px; font-weight: 800; letter-spacing: .04em; line-height: 1; color: var(--text); white-space: nowrap; }   /* たて書き */
 .home-plaza-arrow:hover { background: var(--surface); scale: 1.05; }
 .home-plaza-arrow.is-next { right: 14px; }
 .home-plaza-arrow.is-prev { left: 14px; }
-
-/* 花ばたけ（② の広場。花の絵と ならべ方は object/flowers） */
-.home-flowerbed { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-
-/* 観覧車（① の広場の 左の奥。手前の丘のうしろ。絵と動きは object/wheel） */
-.home-wheel {
-  position: absolute; z-index: -2; left: 2%; bottom: 38%; width: clamp(80px, 27cqh, 200px);
-}
-
-/* ジェットコースター（① の広場の 右の奥。手前の丘のうしろ。絵と動きは object/coaster） */
-.home-coaster {
-  position: absolute; z-index: -2; right: 1.5%; bottom: 43%; width: clamp(140px, 38cqh, 290px);
-}
 
 /* フレンドの頭の すぐ上の吹き出し（まだ見ていない問題が届いている人。しっぽは頭を指す。押すとポストのその問題が開く） */
 .home-friend-bubble {
@@ -709,7 +766,73 @@ body { padding: 0; overflow: hidden; }
 .rk-none { padding: 24px; text-align: center; color: var(--text-3); font-weight: 700; }
 @media (max-width: 520px) { .rk-streak { display: none; } .rk-mine-next { margin-left: 0; } }
 
-/* ═════════ 大きい木（そのほかの広場の まん中の奥。絵と動きは object/tree） ═════════
-   上の札のすぐ下（176px）から地面まで。はばは高さに合わせる（木の絵の たて横の わり合い）
-   z-index 5：手前のフレンド（6〜8）は木の前、奥のフレンド（3〜4）は木のうしろに見える（重なりは js/plaza.js） */
-.home-tree { position: absolute; z-index: 5; left: 50%; top: 176px; bottom: 27%; translate: -50% 0; aspect-ratio: 200 / 210; pointer-events: none; }
+/* ═════════ おすすめの人の カード：フレンド申請の ボタン（js/plaza.js の onRequest） ═════════ */
+.home-friend-reason { font-size: 11.5px; font-weight: 700; color: var(--text-2); line-height: 1.5; }
+.home-friend-request {
+  display: flex; align-items: center; justify-content: center; gap: 6px; height: 32px; margin-top: 2px; border: 0; border-radius: 9px; cursor: pointer;
+  background: linear-gradient(150deg, var(--sky), var(--primary) 80%); color: #fff; font: inherit; font-size: 12.5px; font-weight: 800;
+}
+.home-friend-request:hover { filter: brightness(1.08); }
+.home-friend-request:disabled { cursor: default; background: var(--surface-2); color: var(--text-2); filter: none; }
+.home-friend.is-recommend .home-friend-name { border-style: dashed; }   /* おすすめの人：名前の わくを 点線に（フレンドではない） */
+
+/* ランキングの モーダルの 見出しの 下の 小さな文字（今週の勉強時間） */
+.rk-sub { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--text-3); }
+
+/* ═════════ カットイン（広場を 行き来するとき。js/main.js の goPlaza） ═════════
+   1. 次の広場（.is-cut-next ／ .is-cut-prev）が、ぼかした まま ななめの 形で 横から 入ってきて 画面を おおう
+      → おおいきったら 広場を 切りかえて → 帯が 通りすぎたら ぼかしが 消えて くっきり
+   2. 右上の 広場の名前（.home-place。下）が ふわっと 入れかわり、スタッピーが その場で とことこ 歩く
+   is-rev … 左どなりへ 行くとき（左から 入ってくる）。時間は 1.3 秒（js の CUTIN_MS と同じ） */
+.home-track > .home-records-chara:is(.is-cut-next, .is-cut-prev) { z-index: 2; animation-duration: 1.3s; animation-timing-function: linear; animation-fill-mode: forwards; }
+.home-track > .is-cut-next { animation-name: home-cut-next; }
+.home-track > .is-cut-prev { animation-name: home-cut-prev; }
+/* ななめの はし（上が 20% 右）が、右から 左へ 動いて おおう（45% で ぜんぶ）。ぼかしは 帯が 通りすぎる ころ（65%〜）に 消える */
+@keyframes home-cut-next {
+  0% { clip-path: polygon(125% 0, 150% 0, 150% 100%, 105% 100%); filter: blur(10px) saturate(1.1); animation-timing-function: cubic-bezier(.6, 0, .3, 1); }
+  45% { clip-path: polygon(0% 0, 150% 0, 150% 100%, -20% 100%); filter: blur(10px) saturate(1.1); }
+  65% { clip-path: polygon(-50% 0, 150% 0, 150% 100%, -50% 100%); filter: blur(10px) saturate(1.1); animation-timing-function: ease-out; }
+  100% { clip-path: polygon(-50% 0, 150% 0, 150% 100%, -50% 100%); filter: blur(0) saturate(1); }
+}
+@keyframes home-cut-prev {
+  0% { clip-path: polygon(-50% 0, -25% 0, -5% 100%, -50% 100%); filter: blur(10px) saturate(1.1); animation-timing-function: cubic-bezier(.6, 0, .3, 1); }
+  45% { clip-path: polygon(-50% 0, 100% 0, 120% 100%, -50% 100%); filter: blur(10px) saturate(1.1); }
+  65% { clip-path: polygon(-50% 0, 150% 0, 150% 100%, -50% 100%); filter: blur(10px) saturate(1.1); animation-timing-function: ease-out; }
+  100% { clip-path: polygon(-50% 0, 150% 0, 150% 100%, -50% 100%); filter: blur(0) saturate(1); }
+}
+.home-cutin { position: absolute; inset: 0; z-index: 60; pointer-events: none; overflow: hidden; visibility: hidden; }
+.home-cutin.is-on { visibility: visible; pointer-events: auto; }   /* とちゅうは 広場を 押せない（見えない まく） */
+
+/* ═════════ 右上（名前の帯の すぐ下）：今いる 広場の名前と スタッピー（いつも出す。js/main.js の drawPlace・placePlace） ═════════
+   top は js が 決める（名前の帯の すぐ下）。広場を 切りかえると（.is-changing）、名前が 左へ ふわっと 消えて、新しい名前が 右から 入ってくる
+   そのあいだ（.is-walking）、スタッピーは その場で とことこ 歩く */
+.home-place {
+  position: absolute; z-index: 30; top: 130px; right: 20px; display: flex; align-items: center; gap: 8px; pointer-events: none;
+}
+/* 広場の名前：青い 文字に 白の ふちどり（paint-order で ふちを 文字の うしろに）と うすい かげ */
+.home-place-text { display: flex; flex-direction: column; line-height: 1.1; color: #1e3a8a; filter: drop-shadow(0 3px 6px rgb(15 30 60 / .3)); }
+.home-place-text :is(small, b) { paint-order: stroke fill; -webkit-text-stroke: 6px #fff; }
+.home-place-text small { font-size: 11px; font-weight: 900; letter-spacing: .3em; color: #3b82f6; -webkit-text-stroke-width: 4px; }
+.home-place-text b { font-size: 28px; font-weight: 900; letter-spacing: .04em; white-space: nowrap; }
+.home-place.is-changing .home-place-text { animation: home-place-swap .65s ease-in-out; }
+@keyframes home-place-swap {
+  0% { opacity: 1; translate: 0 0; }
+  45% { opacity: 0; translate: -16px 0; }
+  50% { opacity: 0; translate: 30px 0; }   /* ここで 名前が かわる（js：CUTIN_SWAP_NAME） */
+  100% { opacity: 1; translate: 0 0; }
+}
+/* スタッピー：切りかえの あいだ、その場で とことこ 歩く（広場で 歩くときと 同じ ゆれ） */
+.home-place-owl { height: 72px; width: auto; transform-origin: 50% 100%; filter: drop-shadow(0 3px 6px rgb(15 30 60 / .3)); }
+.home-place.is-walking .home-place-owl { animation: home-owl-step .84s ease-in-out infinite; }
+@keyframes home-owl-step {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  25% { transform: translateY(-4px) rotate(0); }
+  50% { transform: translateY(0) rotate(4deg); }
+  75% { transform: translateY(-4px) rotate(0); }
+}
+.reduce-motion .home-place :is(.home-place-text, .home-place-owl) { animation: none; }
+@media (max-width: 640px) {
+  .home-place { right: 12px; }
+  .home-place-owl { height: 56px; }
+  .home-place-text b { font-size: 22px; }
+}

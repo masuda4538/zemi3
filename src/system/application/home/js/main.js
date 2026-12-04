@@ -13,18 +13,28 @@
 //    drawLogin   … いちばん上の帯の、ログイン日数・連続日数
 //    greet       … ホームを開いたときの、スタッピーのあいさつ（スタッピーのふきだし。GREETS で言葉を変えられる）
 //    drawScene   … 広場の空（時間帯で 朝・昼・夕方・夜 の色に。1 分ごとに見直す）
-//    drawRecords … 右下の札（今日／今週／これまでの時間・「記録を見る」ボタン）と、スタッピーのひとこと
+//    drawRecords … 左上の札（帯の すぐ下。今日／今週／これまでの時間・「記録を見る」ボタン）と、スタッピーのひとこと
 //    広場        … フレンドが歩きまわる（js/plaza.js。★ 今は pages/friends/friends-sample.js の仮のフレンドで、見た目だけ）
-//                 まん中に掲示板（勉強時間ランキング）。フレンドもスタッピーも、掲示板の前では立ち止まらない
+//                 お気に入りの広場は まん中に掲示板（勉強時間ランキング）。フレンドもスタッピーも、掲示板の前では立ち止まらない
+//    公園の景色  … PARKS（広場ごとの 地面と、街灯・ベンチ・噴水・遊具 などの 置き場所の 表。絵は object/park）
 //    ポスト      … 左下。チャットの通知（だれから来たか）と、フレンド申請 だけを受け取る（js/mailbox.js。★ フレンドは仮の人たち）
 //    openFriend  … 広場のカードの「くわしく見る」・ポストの送った人 → フレンドのページの「フレンド詳細」へ
 //    openChat    … ポストのチャットの通知・広場の吹き出し → フレンドのページの その人とのチャットへ
-//    2 つの広場  … 最初は お気に入りの広場（plazaFav。噴水・観覧車・ジェットコースター・スタッピー）、
-//                 右どなりは そのほかの広場（plazaOther。花ばたけ）。showPlaza(0 ／ 1) で横にすべる
+//    3 つの広場  … まん中が お気に入りの広場（plazaFav。噴水の公園・掲示板・スタッピー）、
+//                 右どなりが フレンドの広場（plazaOther。石だたみの広場。お気に入りではないフレンド）、
+//                 左どなりが おすすめの広場（plazaRec。遊具の公園。★ 仮の おすすめの人：js/recommend-sample.js）
+//                 ぐるっと つながっている（右へ：お気に入り → フレンド → おすすめ → お気に入り）。goPlaza(0 ／ 1 ／ 2) で 行き来する
+//                 行き来するときは カットイン：ぼかした 次の広場が ななめに 入ってきて、くっきりする
+//                 えらぶのは 左右の矢印・← → キー（長押ししても 1 つずつ。カットインの とちゅうは うけつけない）
+//                 右上（名前の帯の すぐ下）には、今いる 広場の名前と スタッピーを いつも 出す（drawPlace。切りかえると ふわっと 入れかわる）
+//                 右下の 広場の札の 項目を 押すと、その広場の人の リストが 出る（js/plaza-list.js。項目を 押しても 移動は しない）
+//                 リストの 人を 押すと 開いて、アチーブ・おすすめの わけ と「広場へ」「くわしく」「チャット」。☆ で お気に入り
+//                 「広場へ」で その人の いる広場へ（カットイン）行って、その人の カードを 開く
 //                 カードの ☆ で お気に入りを切りかえると、その人は となりの広場へ歩いていく
+//                 おすすめの人の カードは「フレンド申請を送る」（★ 今は イメージだけ。送ったことは この画面の あいだだけ 覚える）
 //    吹き出し    … まだ見ていないチャットがあるフレンドの頭の上に「チャットが来たよ！」（いちばん新しいのが問題なら「問題を送ったよ！」。drawBubbles）
-//    掲示板      … お気に入りの広場の奥。お気に入りのフレンドと自分の、今週の勉強時間ランキング（js/ranking.js。掲示板の絵は object/board。フレンドの時間は仮）
-//    大きい木    … そのほかの広場の奥。フレンドは根もとを よけて歩く（絵は object/tree）
+//    掲示板      … どの広場も 奥の まん中。その広場の人 ＋ 自分の、今週の勉強時間ランキング（js/ranking.js。掲示板の絵は object/board。フレンド・おすすめの人の時間は仮）
+//    噴水・プール … お気に入りの広場の 噴水と、おすすめの広場の プールは、フレンドも スタッピーも よけて歩く
 //    スタッピー … いちばん下の mountCharacter（言葉は src/system/object/character/lines.js で変えられる）
 //                 マウスのほうへ体を向ける・近づくとよろこぶ（follow）、つかんで投げられる（grab）、丘の上をとことこ（stroll）、
 //                 ホームの画面の中をおさんぽ（roam）、時間帯・今日の学習時間でしゃべる（talk）
@@ -32,16 +42,16 @@
 //  スタッピー（キャラクター）と広場の「もの」は src/system/object/ にまとめてある（絵・動き・見た目）。ここでは置く場所とふきだしだけ決める
 // ═══════════════════════════════════════════════════════════════
 import { mountCharacter } from "../../../object/character/character.js";   // スタッピー（src/system/object/character）
+import { IMAGES } from "../../../object/character/images.js";              // スタッピーの絵（右上の 広場の名前の となりに出す）
 // 広場の「もの」（絵と見た目。src/system/object）
 import { drawPost } from "../../../object/post/post.js";               // 赤い丸ポスト
-import { drawWheel } from "../../../object/wheel/wheel.js";            // 観覧車
-import { drawCoaster } from "../../../object/coaster/coaster.js";      // ジェットコースター
-import { drawTree } from "../../../object/tree/tree.js";               // 大きい木
-import { drawFlowerField } from "../../../object/flowers/flowers.js";  // 花ばたけ
+import { drawBackdrop, drawGround, drawProps, mountPigeons } from "../../../object/park/park.js";   // 公園の 景色と もの（街なみ・地面・街灯・ベンチ・噴水・遊具・ハト）
 import { mountPlaza } from "./plaza.js";                              // 広場のフレンド（★ 今は見た目のイメージだけ）
-import { FRIENDS_SAMPLE, RANKING_SAMPLE } from "../../../pages/friends/friends-sample.js";   // 仮のフレンド（フレンドのページと同じ）
+import { RECOMMEND_SAMPLE } from "./recommend-sample.js";            // おすすめの広場の人（★ 仮のデータ）
+import { FRIENDS_SAMPLE } from "../../../pages/friends/friends-sample.js";   // 仮のフレンド（フレンドのページと同じ）
 import { mountMailbox } from "./mailbox.js";
-import { mountRanking } from "./ranking.js";                          // お気に入りの広場の掲示板（今週の勉強ランキング）
+import { mountRanking } from "./ranking.js";                          // 広場の掲示板（今週の勉強ランキング）
+import { mountPlazaList } from "./plaza-list.js";                    // 右下の 札の 項目を 押すと出る、その広場の人の リスト
 import { REQUEST_SAMPLE } from "../../../pages/friends/mail-sample.js";   // 届いたフレンド申請（仮のデータ）
 import { stampOf } from "../../../pages/friends/stamps.js";                 // スタンプの名前（チャットの通知の文）
 import { unreadChats, markAllRead } from "../../../pages/friends/chat-store.js";   // チャット（まだ見ていないもの）
@@ -156,8 +166,8 @@ const SKY_TIMES = [[0, "night"], [5, "morning"], [10, "day"], [16, "evening"], [
 const drawScene = () => {
   const hour = new Date().getHours();
   const time = SKY_TIMES.filter(([h]) => hour >= h).at(-1)[1];
-  // 2 つの広場と、ホーム全体（ポストの色に使う）に付ける
-  for (const el of [$("records-chara"), $("plaza-2"), document.querySelector(".home")]) el.dataset.time = time;
+  // 3 つの広場と、ホーム全体（ポストの色に使う）に付ける
+  for (const el of [$("records-chara"), $("plaza-2"), $("plaza-3"), document.querySelector(".home")]) el.dataset.time = time;
 };
 
 // ───────── 右下の札：今日・今週・これまでの時間（くわしいグラフは記録のページで） ─────────
@@ -185,10 +195,59 @@ $("go-login").addEventListener("click", () => app.open("account"));
 
 // ───────── 広場の「もの」を置く（絵は src/system/object。置く場所と大きさは css/style.css） ─────────
 drawPost($("mailbox-post"));
-drawWheel($("plaza-wheel"));
-drawCoaster($("plaza-coaster"));
-const tree = drawTree($("plaza-tree"));                // { svg, foot }：根もとを、フレンドが よける
-drawFlowerField($("flowerbed"), { count: 120, path: true });
+
+// ───────── 公園の景色（広場ごとの 地面と もの。絵は object/park） ─────────
+//   ground … 地面の 形（"fountain" 噴水の公園 ／ "square" 石だたみの広場 ／ "playground" 遊具の公園）、fence … 奥に 赤い さく
+//   props  … もの と 置く場所：kind（もの）・x（まん中の 左右 %）・y（足もとの 高さ 下から %）・h（高さ 広場の 高さの %）
+//            flip（左右反対）・z（重なり：1 奥 ／ 2 掲示板 ／ 3〜8 フレンド（手前ほど 大きい）／ 9 スタッピー ／ 10 いちばん手前）
+//   ★ フレンドが歩くのは 下から 14〜38% のあいだ。奥の もの（y が 38 より上）は フレンドの うしろに 見える
+const PARKS = [
+  { // ① お気に入り：噴水の公園（奥の 横の 道に 街灯と ベンチ、手前の まるい 広場に 噴水と ハト）
+    ground: "fountain", fence: true,
+    props: [
+      { kind: "tree", x: 3, y: 37, h: 44, z: 1 }, { kind: "tree", x: 97, y: 37, h: 44, z: 1, flip: true },
+      { kind: "bush", x: 11, y: 40, h: 8 }, { kind: "bush", x: 89, y: 40, h: 8, flip: true },
+      { kind: "bench", x: 19, y: 39.5, h: 8.5 }, { kind: "bin", x: 25, y: 39.5, h: 5 },
+      { kind: "lamp", x: 30, y: 39, h: 23 }, { kind: "lamp", x: 70, y: 39, h: 23 },
+      { kind: "bin", x: 75, y: 39.5, h: 5 }, { kind: "bench", x: 81, y: 39.5, h: 8.5 },
+      { kind: "fountain", x: 50, y: 7, h: 25, z: 5, id: "park-fountain" },
+      { kind: "bush", x: 20, y: 1, h: 11, z: 10 },
+    ],
+  },
+  { // ② フレンド：石だたみの広場（奥の ふち石に そって ベンチと 街灯。まん中は 広く あける）
+    ground: "square",
+    props: [
+      { kind: "pine", x: 4, y: 39, h: 30 }, { kind: "pine", x: 96, y: 39, h: 30 },
+      { kind: "bush", x: 10, y: 39.5, h: 7.5 }, { kind: "bush", x: 90, y: 39.5, h: 7.5, flip: true },
+      { kind: "lamp", x: 14, y: 38, h: 27, z: 2 }, { kind: "bench", x: 22, y: 38.5, h: 9.5 }, { kind: "bin", x: 28, y: 39.5, h: 5 },
+      { kind: "lamp", x: 32, y: 39.5, h: 22 }, { kind: "lamp", x: 68, y: 39.5, h: 22 },
+      { kind: "bench", x: 78, y: 38.5, h: 9.5 }, { kind: "lamp", x: 86, y: 38, h: 27, z: 2 },
+    ],
+  },
+  { // ③ おすすめ：遊具の公園（ブランコ・すべり台・シーソー・パラソル。手前の まん中に まるい プール）
+    ground: "playground",
+    props: [
+      { kind: "tree", x: 95, y: 40, h: 36, flip: true },
+      { kind: "bush", x: 4, y: 38, h: 9 }, { kind: "bush", x: 97, y: 37, h: 9 },
+      { kind: "parasol", x: 7, y: 35, h: 17, z: 2 },
+      { kind: "swing", x: 20, y: 36, h: 19, z: 2 },
+      { kind: "lamp", x: 31, y: 39, h: 22 }, { kind: "lamp", x: 69, y: 39, h: 22 },
+      { kind: "slide", x: 81, y: 36, h: 19, z: 2 },
+      { kind: "seesaw", x: 89, y: 27, h: 6.5, z: 3 },
+      { kind: "pool", x: 50, y: 5, h: 14, z: 5, id: "park-pool" },
+      { kind: "bush", x: 28, y: 1, h: 10, z: 10 },
+    ],
+  },
+];
+PARKS.forEach((park, i) => {
+  drawBackdrop($(`park-back-${i}`), { fence: park.fence });
+  drawGround($(`park-ground-${i}`), park.ground);
+  drawProps($(`park-props-${i}`), park.props);
+});
+// ハト（お気に入りの広場の 噴水の 左。空から 飛んできて 止まる。押すと みんな 飛びちって、しばらくすると もどってくる）
+mountPigeons($("park-props-0"), [{ x: 34, y: 7, h: 4.2 }, { x: 39, y: 3, h: 4.2 }, { x: 42, y: 10, h: 3.8 }]);
+/** 噴水・プールの 足もと（いちばん下）と ふち（.pk-rim）：フレンドが よけて歩く（js/plaza.js） */
+const fountain = $("park-fountain"), pool = $("park-pool");
 
 // ───────── スタッピー（なでる・押す・自分から動く。くわしくは src/system/object/character/character.js） ─────────
 /** ふきだしの言葉を変えて、ぽんと出す */
@@ -213,15 +272,36 @@ const onPet = () => { app.unlock("pet-1"); app.addProgress("pet-100"); };
 //   grab   … マウスでつかんで投げられる（重力で落ちて、地面でぽよんとはねる。止まったら歩いて丘に帰る）
 //   stroll … 丘の上をとことこ歩く（ふきだしもいっしょ。右に寄ったら、ふきだしは左がわに出す）
 //            rise … 奥へ歩ける高さ（px）。奥へ行くほど上に・小さく見える（css の --depth）
-//            avoid … 立ち止まらない場所（まん中の掲示板と、左下のポスト）。通りすぎるときは、掲示板の前に見える
+//            area  … 歩ける枠（スタッピーが 今いる広場）
+//            avoid … 立ち止まらない場所（まん中の掲示板と、左下のポストと、手前の噴水・プール）。通りすぎるときは、掲示板の前に見える
+//            block … 立ち止まらず、通りぬけもしない場所（その広場の 人。重ならないように）
+//            busy  … フレンドが 歩いているあいだは 歩きださない（歩く道が 交わって 重ならないように）
 //   roam   … しばらくさわらないと、ホームの画面の中をおさんぽ（歩くときは小さめ：143px。帰ってくるまで、ふきだしはかくす）
 //   ground … 地面の高さ。おさんぽでは足もとが 丘の地面（画面の下から 5〜38%）の中だけを歩く（空は歩かない）。投げたときも地面に落ちる
-//   entrance … ホームを開いたとき、空から 羽ばたいて おりてくる（おりてくるあいだは、ふきだしを かくす：onEnter）
-mountCharacter($("chara-records"), {
-  entrance: true, onEnter: (on) => $("records-bubble").classList.toggle("is-away", on),
+//   スタッピーは 今 見ている広場に いる（広場を 切りかえても、画面の 同じ 場所に いる：showPlaza で 新しい広場へ 入れかえる）
+//   なので stroll の 枠・よけるもの は、スタッピーが 今いる広場（stappyAt）の ものを かえす
+let stappyAt = 0;   // スタッピーが いる広場（0 お気に入り ／ 1 フレンド ／ 2 おすすめ）
+const SCENES = [$("records-chara"), $("plaza-2"), $("plaza-3")];
+const BOARDS = [$("plaza-board"), $("plaza-board-2"), $("plaza-board-3")];
+/** 広場の外に 重ねてある もの（ポスト・右下の 広場の札）の 四角を、i 番の広場の 中の 場所に なおす。
+ *  となりの 広場（画面の外）に いるときは その分 ずらす */
+const inScene = (i, el) => {
+  const r = el.getBoundingClientRect(), shift = SCENES[i].getBoundingClientRect().left - $("plaza-world").getBoundingClientRect().left;
+  return { left: r.left + shift, right: r.right + shift, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+};
+const stappy = mountCharacter($("chara-records"), {
   pose: "jump", motion: "none", shadow: true, follow: true, grab: true, roam: true, roamHeight: 143, talk: studyTalk,
   ground: () => ({ top: window.innerHeight * 0.62, bottom: window.innerHeight * 0.95 }),
-  stroll: { area: $("records-chara"), mover: $("records-walker"), rise: 36, avoid: () => [$("plaza-board").getBoundingClientRect(), $("mailbox-post").getBoundingClientRect()], onMove: (r) => $("records-bubble").classList.toggle("is-left", r > 0.55) },
+  stroll: {
+    area: () => SCENES[stappyAt], mover: $("records-walker"), rise: 36,
+    avoid: () => [
+      ...[BOARDS[stappyAt], [fountain, null, pool][stappyAt]].filter(Boolean).map((e) => e.getBoundingClientRect()),
+      inScene(stappyAt, $("mailbox-post")),
+      inScene(stappyAt, document.querySelector(".home-plaza-label")),   // 右下の 広場の札
+    ],
+    block: () => PLAZAS[stappyAt].plaza().rects(), busy: () => PLAZAS[stappyAt].plaza().walking(),
+    onMove: (r) => $("records-bubble").classList.toggle("is-left", r > 0.55),
+  },
   onRoam: (on) => $("records-bubble").classList.toggle("is-away", on),
   onSay: (t) => { clearTimeout(greetTimer); greetTimer = 0; pop($("records-bubble"), t); },
   onRestore: () => drawRecords(), onPet,
@@ -234,31 +314,76 @@ const openChat = (userId) => { requestChat(userId); app.open("friends"); };
 const isFriend = (userId) => FRIENDS_SAMPLE.some((f) => f.userId === userId);
 
 // ───────── 広場のフレンド（★ 今は仮のフレンドで、見た目のイメージだけ。js/plaza.js） ─────────
-//   お気に入りの人は 最初の広場、そうでない人は となりの広場（お気に入りは favorites.js。その PC の中に覚えておく）
+//   お気に入りの人は まん中の広場、そうでない人は 右どなりの フレンドの広場（お気に入りは favorites.js。その PC の中に覚えておく）
+//   左どなりの おすすめの広場には、フレンドではない おすすめの人（★ 仮。js/recommend-sample.js）
 const me = app.user?.userId ?? null;
 let favorites = loadFavorites(me);
 const plazaOpts = { edge: $("mailbox-post"), onDetail: (f) => openFriend(f.userId), isFavorite: (id) => favorites.has(id), onFavorite: (f) => flipFavorite(f), onBubble: (id) => openBubble(id) };
+/** スタッピーと ふきだしの 四角（スタッピーが いる広場の人が よける）。
+ *  スタッピーの 入れもの（#chara-records）は、おさんぽ中も 同じ大きさで のこるので、帰ってくる場所も あけておける */
+const stappyRects = () => {
+  const b = $("records-bubble");
+  return [$("chara-records").getBoundingClientRect(), ...(b.classList.contains("is-away") ? [] : [b.getBoundingClientRect()])];
+};
+/** 右下の 広場の札（お気に入り・フレンド・おすすめ）の 四角：人が その うしろに かくれないように、どの広場でも よける */
+const uiRects = (i) => [inScene(i, document.querySelector(".home-plaza-label"))];
+/** i 番の広場の人が よけるもの：右下の 広場の札 と、スタッピーが その広場に いれば スタッピー */
+const avoidIn = (i) => () => [...(stappyAt === i ? stappyRects() : []), ...uiRects(i)];
+/** i 番の広場に スタッピーが いて、歩いて（走って）いるか：そのあいだ 広場の人は 歩きださない */
+const stappyBusyIn = (i) => () => stappyAt === i && !!document.querySelector("#records-walker .chara.is-walking");
 const plazaFav = mountPlaza({
   ...plazaOpts, scene: $("records-chara"), layer: $("plaza-friends"), empty: $("plaza-empty-1"),
   friends: FRIENDS_SAMPLE.filter((f) => favorites.has(f.userId)), noStop: $("plaza-board"),   // 掲示板の前では立ち止まらない
+  fountain, rim: fountain.querySelector(".pk-rim"),   // 噴水を よける
+  avoid: avoidIn(0),      // スタッピー（と ふきだし）・右下の 広場の札と 重ならない
+  busy: stappyBusyIn(0),  // スタッピーが 歩いているあいだは 歩きださない
 });
 const plazaOther = mountPlaza({
   ...plazaOpts, scene: $("plaza-2"), layer: $("plaza-friends-2"), empty: $("plaza-empty-2"),
-  friends: FRIENDS_SAMPLE.filter((f) => !favorites.has(f.userId)),
-  fountain: tree.foot, rim: tree.foot,   // 大きい木の根もとを よける（噴水と同じしくみ）
+  friends: FRIENDS_SAMPLE.filter((f) => !favorites.has(f.userId)), noStop: $("plaza-board-2"),   // 掲示板の前では立ち止まらない
+  avoid: avoidIn(1), busy: stappyBusyIn(1),
+});
+// おすすめの人：カードは「フレンド申請を送る」（★ 今は イメージだけ。送った人は この画面の あいだだけ 覚える）
+const requested = new Set();
+const plazaRec = mountPlaza({
+  scene: $("plaza-3"), layer: $("plaza-friends-3"), empty: $("plaza-empty-3"), edge: $("mailbox-post"),
+  friends: RECOMMEND_SAMPLE, fountain: pool, rim: pool.querySelector(".pk-rim"),   // プールを よける
+  noStop: $("plaza-board-3"), avoid: avoidIn(2), busy: stappyBusyIn(2),
+  isRequested: (id) => requested.has(id),
+  onRequest: (f) => {
+    requested.add(f.userId);
+    app.notify({ type: "success", title: `${f.name} さんに フレンド申請を送りました`, message: "（イメージ）フレンドの機能が できたら、本当に 届くようになります。" });
+  },
 });
 
-// ───────── 掲示板の上のはし：広場の札（左上）の すぐ下。ただし わくの上の アーチの看板が、名前の帯（いちばん上）に かからないように下げる ─────────
+// ───────── 右上の 広場の名前（.home-place）の 高さ：名前の帯（いちばん上）の すぐ下 ─────────
+//   画面が せまくて 時間の札（左上）と 左右が 重なるときは、時間の札の 下へ
+const placePlace = () => {
+  const place = $("plaza-place"), home = document.querySelector(".home").getBoundingClientRect();
+  const hero = document.querySelector(".home-hero").getBoundingClientRect();
+  const foot = document.querySelector(".home-records-foot").getBoundingClientRect();
+  place.style.top = `${Math.round(hero.bottom - home.top + 10)}px`;
+  const r = place.getBoundingClientRect();
+  if (r.left < foot.right && r.right > foot.left && r.top < foot.bottom) place.style.top = `${Math.round(foot.bottom - home.top + 8)}px`;
+};
+
+// ───────── 掲示板の上のはし：時間の札（左上）の すぐ下。ただし わくの上の アーチの看板が、名前の帯（いちばん上）・時間の札・右上の 広場の名前に かからないように下げる ─────────
 //   看板の大きさは 掲示板の大きさで変わるので、置いてから はかって、かかっていたら その分 下げる（2 回 くり返して ととのえる）
 const placeBoard = () => {
+  placePlace();   // 先に 右上の 広場の名前を 置く
   const home = document.querySelector(".home");
-  const label = document.querySelector(".home-plaza-label").getBoundingClientRect();
+  const place = $("plaza-place").getBoundingClientRect();
+  const label = document.querySelector(".home-records-foot").getBoundingClientRect();
   const hero = document.querySelector(".home-hero").getBoundingClientRect();
   let top = Math.round(label.bottom + 14);
   home.style.setProperty("--board-top", `${top}px`);
   for (let i = 0; i < 2; i++) {
-    const sign = document.querySelector("#plaza-board .bd-sign")?.getBoundingClientRect();
-    const over = sign ? hero.bottom + 10 - sign.top : 0;   // 看板が 帯に かかっている長さ
+    // 今 見ている 広場（スタッピーが いる 広場）の 掲示板で はかる（ほかの 広場の 掲示板は 画面の外）
+    const sign = BOARDS[stappyAt].querySelector(".bd-sign")?.getBoundingClientRect();
+    const board = BOARDS[stappyAt].getBoundingClientRect();
+    // 看板が 帯（または 左右が 重なっている 時間の札）に かかっている長さ。右上の 広場の名前は、掲示板ぜんたいと 重なるかで みる（せまい 画面）
+    const below = (r, el) => (el.left < r.right && el.right > r.left ? r.bottom + 8 - Math.min(el.top, sign.top) : 0);
+    const over = sign ? Math.max(hero.bottom + 10 - sign.top, below(label, sign), below(place, board)) : 0;
     if (over <= 0) break;
     top += Math.ceil(over);
     home.style.setProperty("--board-top", `${top}px`);
@@ -266,65 +391,135 @@ const placeBoard = () => {
 };
 window.addEventListener("resize", placeBoard);
 
-// ───────── 掲示板：今週の勉強時間ランキング（お気に入りのフレンドと自分。js/ranking.js。絵は object/board） ─────────
-//   自分は本当の今週の時間（studyTimes）、フレンドは仮の時間（friends-sample.js の weekSec）
-const ranking = mountRanking({
-  board: $("plaza-board"), format: timeText,
-  //   今週の人のならび：お気に入りのフレンド ＋ 仮のメンバー（RANKING_SAMPLE。★ デザイン確認用） ＋ 自分
-  //   自分は本当の今週の時間・連続ログイン日数
-  getRows: () => {
-    const rows = [...FRIENDS_SAMPLE.filter((f) => favorites.has(f.userId)), ...RANKING_SAMPLE].map((f) => ({
-      userId: f.userId, name: f.name, color: f.color, sec: f.weekSec ?? 0, streak: f.streak,
-    }));
-    const times = studyTimes();   // ゲストなら null（ランキングに入らない）
-    if (app.user && times) {
-      rows.push({
-        userId: app.user.userId, name: app.user.name || app.user.userId, color: "#2563eb", me: true,
-        sec: times.week, streak: app.loginDays()?.streak ?? 0,
-      });
-    }
-    return rows;
-  },
-  guestNote: () => (app.user ? "" : "ログインすると、あなたも ランキングに入ります。"),
-});
+// ───────── 掲示板：今週の勉強時間ランキング（その広場の人 ＋ 自分。js/ranking.js。絵は object/board） ─────────
+//   自分は本当の今週の時間（studyTimes）・連続ログイン日数、ほかの人は仮の時間（weekSec）・連続日数（streak）
+/** ランキングの 人の ならび：list の人 ＋ 自分（ゲストなら 自分は 入らない） */
+function rankRows(list) {
+  const rows = list.map((f) => ({ userId: f.userId, name: f.name, color: f.color, sec: f.weekSec ?? 0, streak: f.streak }));
+  const times = studyTimes();   // ゲストなら null
+  if (app.user && times) {
+    rows.push({
+      userId: app.user.userId, name: app.user.name || app.user.userId, color: "#2563eb", me: true,
+      sec: times.week, streak: app.loginDays()?.streak ?? 0,
+    });
+  }
+  return rows;
+}
+const rankOpts = { format: timeText, guestNote: () => (app.user ? "" : "ログインすると、あなたも ランキングに入ります。") };
+const rankings = [
+  mountRanking({ ...rankOpts, board: $("plaza-board"), title: "お気に入りの ランキング", getRows: () => rankRows(FRIENDS_SAMPLE.filter((f) => favorites.has(f.userId))) }),
+  mountRanking({ ...rankOpts, board: $("plaza-board-2"), title: "フレンドの ランキング", getRows: () => rankRows(FRIENDS_SAMPLE.filter((f) => !favorites.has(f.userId))) }),
+  mountRanking({ ...rankOpts, board: $("plaza-board-3"), title: "おすすめの人の ランキング", getRows: () => rankRows(RECOMMEND_SAMPLE) }),
+];
+/** 3 つの 掲示板を 書き直す（勉強時間・お気に入り・ログインしている人が 変わったとき） */
+const drawRankings = () => rankings.forEach((r) => r.draw());
 placeBoard();   // 掲示板（看板つき）を かいてから、置く場所を決める
 /** お気に入りを切りかえる：その人は 今の広場の右はし（または左はし）へ歩いて出ていき、となりの広場に はしから入ってくる */
 function flipFavorite(f) {
   favorites = toggleFavorite(me, f.userId);
   const nowFav = favorites.has(f.userId);
   const [from, to] = nowFav ? [plazaOther, plazaFav] : [plazaFav, plazaOther];
-  from.remove(f.userId, nowFav ? "left" : "right");      // お気に入り（左の広場）へは左へ、そのほか（右の広場）へは右へ
+  from.remove(f.userId, nowFav ? "left" : "right");      // お気に入り（フレンドの広場の 左どなり）へは左へ、フレンドの広場（右どなり）へは右へ
   setTimeout(() => { to.add(f, nowFav ? "right" : "left"); drawBubbles(mailbox.list()); }, 400);
   drawPlazaCount();
-  ranking.draw();   // お気に入りが変わったので、ランキングも書き直す
-  app.notify({ type: "success", title: nowFav ? `${f.name} さんを お気に入りにしました` : `${f.name} さんを お気に入りから外しました`, message: nowFav ? "最初の広場に来ます。" : "となりの広場（そのほか）へ行きます。" });
+  drawRankings();   // お気に入りが変わったので、ランキングも書き直す
+  plazaList.draw(); // 右下の リストも（開いていれば）
+  app.notify({ type: "success", title: nowFav ? `${f.name} さんを お気に入りにしました` : `${f.name} さんを お気に入りから外しました`, message: nowFav ? "まん中の お気に入りの広場に来ます。" : "右どなりの フレンドの広場へ行きます。" });
 }
 /** 上の札：それぞれの広場の人数と、オンラインの人数 */
 function drawPlazaCount() {
   const fav = FRIENDS_SAMPLE.filter((f) => favorites.has(f.userId)).length;
   $("plaza-n-0").textContent = fav;
   $("plaza-n-1").textContent = FRIENDS_SAMPLE.length - fav;
+  $("plaza-n-2").textContent = RECOMMEND_SAMPLE.length;
   $("plaza-count").textContent = `オンライン ${FRIENDS_SAMPLE.filter((f) => f.online).length}人`;
 }
 drawPlazaCount();
 
-// ───────── 2 つの広場の行き来（左右の矢印・上の札・← → キー） ─────────
-let plazaNow = 0;   // 0 ＝ お気に入りの広場、1 ＝ そのほかの広場
+// ───────── 3 つの広場の行き来（左右の矢印・右下の 広場の札・← → キー） ─────────
+//   広場は ぐるっと つながっている：右どなり ＝ (今 ＋ 1) ／ 左どなり ＝ (今 ＋ 2)（3 で わった あまり）
+//   0 お気に入り（まん中）→ 1 フレンド（右）→ 2 おすすめ（左）→ 0 …
+const PLAZAS = [
+  { el: $("records-chara"), name: "お気に入り", plaza: () => plazaFav },
+  { el: $("plaza-2"), name: "フレンド", plaza: () => plazaOther },
+  { el: $("plaza-3"), name: "おすすめ", plaza: () => plazaRec },
+];
+let plazaNow = 0;
+/** n 番の広場を まん中に見せる（すべらせずに、いっきに 切りかえる。ふつうは カットインで 次の広場が 画面を おおった ところで よぶ）。
+ *  となりの 2 つは 右どなり（1）・左どなり（−1）の 画面の外へ */
 function showPlaza(n) {
+  PLAZAS.forEach((p, i) => {
+    p.el.style.setProperty("--pos", String([0, 1, -1][(i - n + 3) % 3]));
+    p.el.inert = i !== n;   // となりの 広場は 押せない（キーボードでも えらばれない）
+  });
+  // スタッピーは 走ってこない：ふきだしごと 新しい広場へ 入れかえるだけ（広場は どれも 同じ 大きさなので、画面の 同じ 場所に いる）
+  if (n !== stappyAt) {
+    SCENES[n].append($("records-walker"));
+    stappyAt = n;
+  }
   plazaNow = n;
-  $("plaza-track").classList.toggle("is-second", n === 1);
-  $("plaza-next").hidden = n === 1;
-  $("plaza-prev").hidden = n === 0;
-  document.querySelectorAll(".home-plaza-tabs [data-plaza]").forEach((b) => b.setAttribute("aria-selected", String(Number(b.dataset.plaza) === n)));
-  plazaFav.closeCard(); plazaOther.closeCard();
+  const right = PLAZAS[(n + 1) % 3], left = PLAZAS[(n + 2) % 3];
+  $("plaza-next-name").textContent = right.name; $("plaza-next").setAttribute("aria-label", `右の広場（${right.name}）へ`);
+  $("plaza-prev-name").textContent = left.name; $("plaza-prev").setAttribute("aria-label", `左の広場（${left.name}）へ`);
+  document.querySelectorAll(".home-plaza-tabs [data-plaza]").forEach((b) => b.setAttribute("aria-current", String(Number(b.dataset.plaza) === n)));   // 右下の 札：今いる 広場に 色
+  PLAZAS.forEach((p) => p.plaza().closeCard());
 }
-$("plaza-next").addEventListener("click", () => showPlaza(1));
-$("plaza-prev").addEventListener("click", () => showPlaza(0));
-document.querySelectorAll(".home-plaza-tabs [data-plaza]").forEach((b) => b.addEventListener("click", () => showPlaza(Number(b.dataset.plaza))));
+/** 右上の 広場の名前を n 番の広場に する */
+function drawPlace(n) {
+  $("place-name").textContent = `${PLAZAS[n].name}の広場`;
+  $("place-sub").textContent = ["FAVORITE", "FRIENDS", "RECOMMEND"][n];
+}
+$("place-owl").src = IMAGES.jump;
+showPlaza(0);
+drawPlace(0);
+
+// ───────── カットイン：ぼかした 次の広場が ななめに 入ってきて、くっきりする。右上の 広場の名前は ふわっと 入れかわる ─────────
+//   CUTIN_MS   … ぜんぶの 時間（css の home-cut-next と同じ 1.3 秒）
+//   CUTIN_SWAP … 次の広場が 画面を ぜんぶ おおった ところ（css の 45%）。ここで 広場を 切りかえる（スタッピーも 次の広場へ）
+//   CUTIN_SWAP_NAME … 右上の 名前が 消えた ところ（css の home-place-swap の 50%）。ここで 名前を かえる
+const CUTIN_MS = 1300, CUTIN_SWAP = 600, CUTIN_SWAP_NAME = 325;
+let cutting = false;   // カットインの とちゅう（そのあいだは 次の 切りかえを うけつけない。1 つずつ 切りかわる）
+/** n 番の広場へ 行く。done … 切りかえた あとに すること（その人の カードを 開く など）
+ *  右どなりへは 右から、左どなりへは 左から 入ってくる。「へらす動き」の 設定なら カットインなしで すぐ切りかえる */
+function goPlaza(n, done) {
+  if (cutting) return;
+  if (n === plazaNow) { done?.(); return; }
+  if (document.documentElement.classList.contains("reduce-motion")) { showPlaza(n); drawPlace(n); done?.(); return; }
+  const box = $("plaza-cutin"), place = $("plaza-place"), next = PLAZAS[n].el;
+  const cls = n === (plazaNow + 1) % 3 ? "is-cut-next" : "is-cut-prev";   // 右どなり ／ 左どなり
+  cutting = true;
+  box.classList.add("is-on");   // とちゅうは 広場を 押せない
+  place.classList.remove("is-changing");
+  void place.offsetWidth;       // アニメーションを 最初から やりなおす
+  place.classList.add("is-changing", "is-walking");   // 右上：名前が 入れかわる・スタッピーが 歩く
+  next.style.setProperty("--pos", "0");   // 次の広場を 今の広場の 上に 重ねて、ななめに 見せていく（css）
+  next.classList.add(cls);
+  setTimeout(() => drawPlace(n), CUTIN_SWAP_NAME);
+  setTimeout(() => { showPlaza(n); done?.(); }, CUTIN_SWAP);
+  setTimeout(() => { box.classList.remove("is-on"); place.classList.remove("is-changing", "is-walking"); next.classList.remove(cls); cutting = false; }, CUTIN_MS);
+}
+$("plaza-next").addEventListener("click", () => goPlaza((plazaNow + 1) % 3));
+$("plaza-prev").addEventListener("click", () => goPlaza((plazaNow + 2) % 3));
+
+// ───────── 右下の 広場の札：項目を 押すと、その広場の人の リスト（js/plaza-list.js。項目を 押しても 移動は しない） ─────────
+//   リストの 人を 押すと 開く：☆ お気に入り・「広場へ」・「くわしく」・「チャット」
+//   「広場へ」… その人の いる 広場（お気に入り 0 ／ フレンド 1 ／ おすすめ 2）へ 行って、その人の カードを 開く（カードが 出ると、その人は その場で 止まる）
+const plazaList = mountPlazaList({
+  buttons: [...document.querySelectorAll(".home-plaza-tabs [data-plaza]")], box: $("plaza-list"),
+  groups: [
+    { title: "お気に入りの広場", kind: "friend", people: () => FRIENDS_SAMPLE.filter((f) => favorites.has(f.userId)) },
+    { title: "フレンドの広場", kind: "friend", people: () => FRIENDS_SAMPLE.filter((f) => !favorites.has(f.userId)) },
+    { title: "おすすめの広場", kind: "recommend", people: () => RECOMMEND_SAMPLE },
+  ],
+  isFavorite: (id) => favorites.has(id), onFavorite: (f) => flipFavorite(f),
+  onGo: (f, n) => goPlaza(n, () => setTimeout(() => PLAZAS[n].plaza().openFor(f.userId), 60)),
+  onDetail: openFriend, onChat: openChat,
+});
 document.addEventListener("keydown", (e) => {
-  if (e.target.closest?.("input, textarea, [contenteditable]") || e.ctrlKey || e.altKey || e.metaKey) return;
-  if (e.key === "ArrowRight" && plazaNow === 0) showPlaza(1);
-  if (e.key === "ArrowLeft" && plazaNow === 1) showPlaza(0);
+  // e.repeat … 長押しで くり返し 来る キー。長押ししても 1 回だけ 切りかえる（次へは、いったん はなして もう一度 押す）
+  if (e.repeat || e.target.closest?.("input, textarea, [contenteditable]") || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === "ArrowRight") goPlaza((plazaNow + 1) % 3);
+  if (e.key === "ArrowLeft") goPlaza((plazaNow + 2) % 3);
 });
 
 // ───────── はじめに描く・変わったら描き直す ─────────
@@ -333,8 +528,8 @@ drawAll();
 drawScene();
 setInterval(drawScene, 60 * 1000);   // 時間帯が変わったら、空の色も変える
 greet();                             // ホームを開いたときのあいさつ
-app.onLoginDaysChange(() => { drawAll(); ranking.draw(); });          // ログインした日・ログインしている人が変わったとき
-app.onUsageChange(() => { if (!greetTimer) drawRecords(); ranking.draw(); });   // 使った時間の記録が増えたとき（30 秒ごとなど。あいさつ中は待つ）
+app.onLoginDaysChange(() => { drawAll(); drawRankings(); });          // ログインした日・ログインしている人が変わったとき
+app.onUsageChange(() => { if (!greetTimer) drawRecords(); drawRankings(); });   // 使った時間の記録が増えたとき（30 秒ごとなど。あいさつ中は待つ）
 app.onUserChange(drawUser);              // 名前・アイコンを変えたとき（アカウント → プロフィール）
 
 // ───────── 左下のポスト（チャットの通知と フレンド申請。js/mailbox.js） ─────────
