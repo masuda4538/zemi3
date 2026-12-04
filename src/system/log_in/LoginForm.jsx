@@ -10,6 +10,7 @@
 //      initialId … ログインの欄に、はじめから入れておく文字（3 か月使わずにログインし直すとき。ユーザ ID）
 //      notice    … カードの上に出すお知らせ（3 か月たったので、もう一度ログインしてください など）
 //  ログイン・新規登録の関数は session.js、入力のチェックは register.js と core/utils/validate.js
+//  データベースに つながらない エラーの ときは、下に「くわしく見る」「もう一度つなぐ」を 出す（DbHelp.jsx）
 // ═══════════════════════════════════════════════════════════════
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Icon from "../core/components/Icon";
@@ -19,6 +20,7 @@ import { getGenders, getLanguages } from "../core/storage/account.js";
 import { login, register } from "./session.js";
 import { emptyRegister, toRegisterInput, STEPS, stepErrors, firstInvalidStep } from "./register.js";
 import { toKatakana } from "../core/utils/validate.js";
+import DbHelp from "./DbHelp";   // DB に つながらないときの「くわしく見る」「もう一度つなぐ」
 import "./login-form.css";
 
 export default function LoginForm({ onLogin, initialId = "", notice = "" }) {
@@ -72,13 +74,14 @@ function LoginTab({ onLogin, onRegister, initialId = "" }) {
   const [userId, setUserId] = useState(initialId);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [ok, setOk] = useState("");          // 「つながりました」など
   const [busy, setBusy] = useState(false);
 
   const submit = async (e) => {
     e.preventDefault();
     if (!userId.trim()) { setError("メールアドレス か ユーザ ID を入力してください。"); return; }
     setBusy(true);
-    setError("");
+    setError(""); setOk("");
     try {
       onLogin(await login(userId, password));
     } catch (err) {
@@ -101,7 +104,8 @@ function LoginTab({ onLogin, onRegister, initialId = "" }) {
         <PasswordInput value={password} onChange={setPassword} />
       </Field>
       {/* エラーの場所（空でも高さを取っておく） */}
-      <MessageSlot message={error} />
+      <MessageSlot message={error || ok} type={error ? "error" : "ok"} />
+      <DbHelp error={error} onFixed={() => { setError(""); setOk("データベースに つながりました。もう一度「ログイン」を 押してください。"); }} />
       <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
         {busy ? <Spinner /> : "ログイン"}
       </button>
@@ -122,6 +126,7 @@ function RegisterForm({ onLogin, onSwitch }) {
   const [genders, setGenders] = useState([]);
   const [languages, setLanguages] = useState([]);
   const [error, setError] = useState("");
+  const [ok, setOk] = useState("");          // 「つながりました」
   const [busy, setBusy] = useState(false);
   const stepRef = useRef(null);
   const mounted = useRef(false);
@@ -143,7 +148,7 @@ function RegisterForm({ onLogin, onSwitch }) {
     (target ?? el.closest("form")?.querySelector(".reg-next"))?.focus({ preventScroll: true });
   }, [step, last]);
 
-  const set = (key) => (value) => { setError(""); setForm((f) => ({ ...f, [key]: value })); };
+  const set = (key) => (value) => { setError(""); setOk(""); setForm((f) => ({ ...f, [key]: value })); };
   const errors = touched.includes(step) ? stepErrors(form, step) : {};
 
   const go = (next) => {
@@ -253,7 +258,12 @@ function RegisterForm({ onLogin, onSwitch }) {
       </div>
 
       {/* エラーの場所（空でも高さを取っておく） */}
-      <MessageSlot message={error} />
+      <MessageSlot message={error || ok} type={error ? "error" : "ok"} />
+      <DbHelp error={error} onFixed={() => {
+        setError(""); setOk("データベースに つながりました。");
+        getGenders().then(setGenders).catch((e) => setError(String(e)));      // 一覧を 読みなおす
+        getLanguages().then(setLanguages).catch((e) => setError(String(e)));
+      }} />
       <div className="reg-actions">
         {step > 0
           ? <button type="button" className="btn btn-ghost" onClick={() => go(step - 1)} disabled={busy}>戻る</button>
