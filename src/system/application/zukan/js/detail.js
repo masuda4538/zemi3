@@ -2,12 +2,12 @@ import { $, esc, initCommon, updateNavCounts } from "./common.js";
 
 // index.js と同一の初期データ（localStorage未保存時のフォールバック用）
 const DEFAULT_ITEMS = [
-    { w: "IPアドレス", d: ["インターネットやイントラネットなどのネットワークに接続されたすべての機器を識別するための番号。"], t: ["ネットワーク", "応用情報技術者試験", "基礎知識"] },
-    { w: "サブネットマスク", d: ["IPアドレスのネットワーク部とホスト部を区別するための値。"], t: ["ネットワーク", "基礎知識"] },
-    { w: "正規化", d: ["データの重複や矛盾を避けるため、表を分割して整理すること。"], t: ["データベース", "応用情報技術者試験"] },
-    { w: "HSRP", d: ["ルータの冗長化を行うシスコ独自のプロトコル。"], t: ["ネットワーク", "プロトコル"] },
-    { w: "主キー", d: ["表の中で行を一意に識別するための列。"], t: ["データベース", "基礎知識"] },
-    { w: "TCP", d: ["信頼性のある通信を実現するトランスポート層のプロトコル。"], t: ["ネットワーク", "プロトコル"] }
+    { id: 1, w: "IPアドレス", d: ["インターネットやイントラネットなどのネットワークに接続されたすべての機器を識別するための番号。"], t: ["ネットワーク", "応用情報技術者試験", "基礎知識"] },
+    { id: 2, w: "サブネットマスク", d: ["IPアドレスのネットワーク部とホスト部を区別するための値。"], t: ["ネットワーク", "基礎知識"] },
+    { id: 3, w: "正規化", d: ["データの重複や矛盾を避けるため、表を分割して整理すること。"], t: ["データベース", "応用情報技術者試験"] },
+    { id: 4, w: "HSRP", d: ["ルータの冗長化を行うシスコ独自のプロトコル。"], t: ["ネットワーク", "プロトコル"] },
+    { id: 5, w: "主キー", d: ["表の中で行を一意に識別するための列。"], t: ["データベース", "基礎知識"] },
+    { id: 6, w: "TCP", d: ["信頼性のある通信を実現するトランスポート層のプロトコル。"], t: ["ネットワーク", "プロトコル"] }
 ];
 
 const DEFAULT_TAGS = [
@@ -37,12 +37,11 @@ function loadData() {
 
 const { items, tags } = loadData();
 
-// クエリパラメータ (?w=単語名) から対象単語を取得（未指定時は先頭を表示）
-const params = new URLSearchParams(location.search);
-const targetWord = params.get("w");
-const item = targetWord
-    ? items.find(i => i.w === targetWord)
-    : items[0];
+// クエリパラメータ (?id=) から対象を取得（未指定・該当なしは「見つかりません」）
+const idParam = new URLSearchParams(location.search).get("id");
+const item = idParam === null
+    ? null
+    : items.find(i => String(i.id) === idParam) ?? null;
 
 function renderDetail() {
     updateNavCounts(items.length, tags.length);
@@ -70,7 +69,7 @@ function renderDetail() {
         .join("");
 
     $("#editBtn").onclick = () => {
-        location.href = `register.html?w=${encodeURIComponent(item.w)}`;
+        location.href = `register.html?id=${item.id}`;
     };
 }
 
