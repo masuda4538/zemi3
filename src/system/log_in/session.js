@@ -42,6 +42,18 @@ export async function dbReady() {
   return false;
 }
 
+/** DB の つながり具合と くわしい 情報（Rust の db_status。ログインの画面の「くわしく見る」：DbHelp.jsx） */
+export async function dbStatus() {
+  if (!inTauri) return { connected: false, message: NO_APP, detail: null };
+  try { return await invoke("db_status"); } catch (err) { return { connected: false, message: String(err), detail: null }; }
+}
+
+/** もう一度 DB に つなぐ（.env も 読みなおす。Rust の db_reconnect）→ db_status と 同じ形 */
+export async function reconnectDb() {
+  if (!inTauri) return { connected: false, message: NO_APP, detail: null };
+  try { return await invoke("db_reconnect"); } catch (err) { return { connected: false, message: String(err), detail: null }; }
+}
+
 /** Rust の アカウントの 関数を呼ぶ（src-tauri/src/account.rs の account_…）。失敗したら 画面に出せる文を throw */
 export async function callAccount(name, args = {}) {
   if (!inTauri) throw NO_APP;
