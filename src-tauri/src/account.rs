@@ -92,7 +92,7 @@ fn db_err(e: sqlx::Error) -> String {
     if text.contains("ck_user_last_name_kana") { return "姓（カタカナ）は カタカナで入力してください。".into(); }
     if text.contains("ck_user_first_name_kana") { return "名（カタカナ）は カタカナで入力してください。".into(); }
     if text.contains("fk_user_gender") { return "性別が正しくありません。".into(); }
-    if text.contains("doesn't exist") { return format!("データベースに テーブルが ありません（新しい DB は docs/sql/01_create_tables.sql、前の 名前の テーブルが ある DB は 03_rename_to_core.sql を 流してください）：{text}"); }
+    if text.contains("doesn't exist") { return format!("データベースに テーブルが ありません（docs/sql/01_create_tables.sql と 02_sample_data.sql を 流してください）：{text}"); }
     format!("データベースの エラー：{text}")
 }
 

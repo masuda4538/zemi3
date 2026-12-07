@@ -240,7 +240,6 @@ friends_〇〇 ・ records_〇〇 ・ achieve_〇〇 … アプリではない �
 - この アプリで テーブルを 作るときは、名前の 頭に **`research_`** を つける。アプリの id（`core/page-list.js` の id）は 略さない。
 - ユーザを 指す 列は `user_id CHAR(8)` にして、`core_user (user_id)` に つなぐ（`FOREIGN KEY`）。
 - `core_` の テーブルには つないで よい。ほかの アプリの テーブルには つながない。`core_` の テーブルの 形（列）は かってに 変えない。
-- 前の 名前（`user`・`gender` など）で DB を 作った PC は、`docs\sql\03_rename_to_core.sql` を 1 回 流すと 名前だけ 変わる（データは そのまま）。
 
 ## 8. 大事なこと
 
@@ -260,7 +259,7 @@ friends_〇〇 ・ records_〇〇 ・ achieve_〇〇 … アプリではない �
 | データベースに つないでいるところです | 起動した直後。少し待って もう一度 |
 | データベースに つながっていません（…） | 起動したときに つながらなかった。（ ）の中が 理由。DB の準備・.env を 確かめて、`npm run tauri dev` を 起動し直す |
 | `Table 'zemi3.〇〇' doesn't exist` | テーブルを まだ 作っていない（`docs/sql/01_create_tables.sql`）。名前の 頭（`core_`・`research_`）を わすれていないかも 見る |
-| `Table 'zemi3.core_〇〇' doesn't exist` | DB が 前の 名前（`user` など）のまま。`docs\sql\03_rename_to_core.sql` を 1 回 流す |
+| `Table 'zemi3.core_〇〇' doesn't exist` | システム全体の テーブルが ない。`docs\sql\01_create_tables.sql` → `02_sample_data.sql` を 流す |
 | `Unknown column '〇〇'` | 列名が 設計書と ちがう |
 
 DB・ユーザー・`.env` の 準備のしかたは、チームで共有している 手順を 見てください。

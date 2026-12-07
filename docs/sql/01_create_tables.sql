@@ -1,7 +1,7 @@
 -- ═══════════════════════════════════════════════════════════════
 --  学習支援アプリ（zemi3）：ユーザまわりの テーブルを作る SQL（MariaDB）
 --  作るテーブル（5 こ）：core_gender 性別 ／ core_user ユーザ ／ core_language 言語・試験 ／ core_user_language ユーザの言語・試験 ／ core_login_history ログイン履歴
---  ※ 各アプリの テーブル（フレンド・チャット・問題・記録・アチーブ など）は ここでは 作らない
+--  ※ フレンド・チャット・記録・アチーブの テーブルは 03_create_app_tables.sql（データは 04_app_sample_data.sql）
 --
 --  ★ テーブル名の きまり（チームで そろえる）
 --    ・システム全体で 使うもの（ログイン・ユーザ・一覧 など）… core_〇〇（src/system/core と 同じ 名前）
@@ -9,16 +9,18 @@
 --    ・アプリではない 共通の ページ … ページの 名前_〇〇（friends_・records_・achieve_）
 --    ・小文字と _ だけ。アプリの id は 略さない。ユーザを 指す 列は user_id（CHAR(8)）で core_user.user_id に つなぐ
 --    ・アプリの テーブルから core_ の テーブルには つないでよい。ほかの アプリの テーブルには つながない
---  ※ 前の 名前（user・gender など）で 作ってある DB は、03_rename_to_core.sql で 名前だけ 変えられる（データは そのまま）
 --  もとにした設計書：docs/DB_テーブル追加.docx（user）・docs/gender_性別テーブル.docx・
 --                    docs/テーブル設計書_フレンド・チャット・記録.docx（language・user_language・login_history）
 --
 --  使い方（PowerShell で、zemi3 フォルダーにいるとき。パスワードを聞かれたら MariaDB の root のパスワード）
+--    01 → 02 → 03 → 04 の じゅんに 1 回ずつ 流すと、テーブルが できて テスト用の データが 入る
 --    cmd /c "mariadb -u root -p --default-character-set=utf8mb4 < docs\sql\01_create_tables.sql"   … DB「zemi3」と テーブルを作る
 --    cmd /c "mariadb -u root -p --default-character-set=utf8mb4 < docs\sql\02_sample_data.sql"     … テスト用の データを入れる（1 回だけ）
---    cmd /c "mariadb -u root -p --default-character-set=utf8mb4 < docs\sql\03_rename_to_core.sql"  … 前の 名前の テーブルを core_ に（前に 作った DB だけ）
+--    cmd /c "mariadb -u root -p --default-character-set=utf8mb4 < docs\sql\03_create_app_tables.sql" … フレンド・チャット・記録・アチーブの テーブルを作る
+--    cmd /c "mariadb -u root -p --default-character-set=utf8mb4 < docs\sql\04_app_sample_data.sql"  … その テスト用の データを入れる（1 回だけ）
 --    ※ PowerShell では「<」が 使えないので、cmd /c "…" で コマンドプロンプトに まかせている
 --  ※ もう あるもの（DB・テーブル）は作りなおさない（IF NOT EXISTS）。消す命令（DROP）は 入れていません
+--  ※ 入れなおすときは、DB「zemi3」を 自分で 消してから 01 → 02 → 03 → 04 を 流す（前の テーブルが 残っていると 作りなおされない）
 --
 --  共通のきまり
 --    ・文字コードは utf8mb4（日本語と記号がそのまま入る）
