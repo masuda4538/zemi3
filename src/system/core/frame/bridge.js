@@ -47,6 +47,7 @@ import { PAGES } from "../page-list";
 import { notify } from "../utils/notify.js";
 import { inTauri } from "../storage/account.js";
 import { cursorMoved, cursorClicked } from "../effects/mouse-effects.js";
+import { notePoint } from "../effects/theme-transition.js";   // ダーク／ホワイトの アニメーションが 広がりはじめる 場所
 import { installScrollbars } from "../effects/scrollbar.js";
 import {
   unlockAchievement, addProgress, setProgress, getUnlocked, getProgress, onAchievementsChange,
@@ -168,7 +169,10 @@ function createApp(win) {
     const last = records[records.length - 1]?.attributeName;
     const theme = last === "class" ? (to.classList.contains("dark") ? "dark" : "light") : (to.dataset.theme === "dark" ? "dark" : "light");
     if (theme === mainTheme()) { applyTheme(theme); return; }            // 本体と 同じ（片方だけ 変わった）→ もう片方も そろえる
-    if (Date.now() - lastInput < 1500 && themeHandler) themeHandler(theme);   // アプリの ボタン → 本体を 変える（全部に 広がる）
+    if (Date.now() - lastInput < 1500 && themeHandler) {                 // アプリの ボタン → 本体を 変える（全部に 広がる）
+      applyTheme(mainTheme());   // いったん もどして、画面全体の アニメーション（theme-transition.js）で いっしょに 切りかえる
+      themeHandler(theme);
+    }
     else applyTheme(mainTheme());                                        // アプリが 勝手に 変えた → 本体の モードに もどす
   });
   mine.observe(win.document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
@@ -183,7 +187,7 @@ function createApp(win) {
   const iframe = frame[0];
   const toOuter = (e) => { const r = iframe.getBoundingClientRect(); return [r.left + e.clientX, r.top + e.clientY]; };
   const onMove = (e) => cursorMoved(...toOuter(e));
-  const onDown = (e) => cursorClicked(...toOuter(e));
+  const onDown = (e) => { const [x, y] = toOuter(e); cursorClicked(x, y); notePoint(x, y); };
   win.addEventListener("pointermove", onMove, { passive: true });
   win.addEventListener("pointerdown", onDown, { passive: true });
   stops.push(() => { try { win.removeEventListener("pointermove", onMove); win.removeEventListener("pointerdown", onDown); } catch { /* 窓がもうない */ } });

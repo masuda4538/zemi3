@@ -1,13 +1,22 @@
 -- ═══════════════════════════════════════════════════════════════
 --  学習支援アプリ（zemi3）：ユーザまわりの テーブルを作る SQL（MariaDB）
---  作るテーブル（5 こ）：gender 性別 ／ user ユーザ ／ language 言語・試験 ／ user_language ユーザの言語・試験 ／ login_history ログイン履歴
+--  作るテーブル（5 こ）：core_gender 性別 ／ core_user ユーザ ／ core_language 言語・試験 ／ core_user_language ユーザの言語・試験 ／ core_login_history ログイン履歴
 --  ※ 各アプリの テーブル（フレンド・チャット・問題・記録・アチーブ など）は ここでは 作らない
+--
+--  ★ テーブル名の きまり（チームで そろえる）
+--    ・システム全体で 使うもの（ログイン・ユーザ・一覧 など）… core_〇〇（src/system/core と 同じ 名前）
+--    ・各アプリの もの … アプリの id_〇〇（id は core/page-list.js と 同じ：home_・programming_・research_・zukan_・quiz_・timer_）
+--    ・アプリではない 共通の ページ … ページの 名前_〇〇（friends_・records_・achieve_）
+--    ・小文字と _ だけ。アプリの id は 略さない。ユーザを 指す 列は user_id（CHAR(8)）で core_user.user_id に つなぐ
+--    ・アプリの テーブルから core_ の テーブルには つないでよい。ほかの アプリの テーブルには つながない
+--  ※ 前の 名前（user・gender など）で 作ってある DB は、03_rename_to_core.sql で 名前だけ 変えられる（データは そのまま）
 --  もとにした設計書：docs/DB_テーブル追加.docx（user）・docs/gender_性別テーブル.docx・
 --                    docs/テーブル設計書_フレンド・チャット・記録.docx（language・user_language・login_history）
 --
 --  使い方（PowerShell で、zemi3 フォルダーにいるとき。パスワードを聞かれたら MariaDB の root のパスワード）
 --    cmd /c "mariadb -u root -p --default-character-set=utf8mb4 < docs\sql\01_create_tables.sql"   … DB「zemi3」と テーブルを作る
 --    cmd /c "mariadb -u root -p --default-character-set=utf8mb4 < docs\sql\02_sample_data.sql"     … テスト用の データを入れる（1 回だけ）
+--    cmd /c "mariadb -u root -p --default-character-set=utf8mb4 < docs\sql\03_rename_to_core.sql"  … 前の 名前の テーブルを core_ に（前に 作った DB だけ）
 --    ※ PowerShell では「<」が 使えないので、cmd /c "…" で コマンドプロンプトに まかせている
 --  ※ もう あるもの（DB・テーブル）は作りなおさない（IF NOT EXISTS）。消す命令（DROP）は 入れていません
 --
@@ -25,8 +34,8 @@ CREATE DATABASE IF NOT EXISTS zemi3 CHARACTER SET utf8mb4 COLLATE utf8mb4_genera
 USE zemi3;
 SET NAMES utf8mb4;   -- 下の カタカナの きまり（CHECK）を 正しく 送るため
 
--- 性別（user.gender が指す 一覧）  1 男性 ／ 2 女性 ／ 3 その他 ／ 9 回答しない
-CREATE TABLE IF NOT EXISTS gender (
+-- 性別（core_user.gender が指す 一覧）  1 男性 ／ 2 女性 ／ 3 その他 ／ 9 回答しない
+CREATE TABLE IF NOT EXISTS core_gender (
   gender_id   INT(3)      NOT NULL,
   gender_name VARCHAR(20) NOT NULL,
   PRIMARY KEY (gender_id),
@@ -43,7 +52,7 @@ CREATE TABLE IF NOT EXISTS gender (
 --   last_active_at  … アプリを使っているあいだ ときどき更新（例えば 5 分以内なら「オンライン」）
 --   user_color      … 広場のキャラクターとアイコンの丸の色（例：#3b82f6）。NULL なら アプリで決めた色
 --   password        … ★ テスト用のデータは そのままの文字。本当は ハッシュ（元にもどせない形）にして入れる
-CREATE TABLE IF NOT EXISTS user (
+CREATE TABLE IF NOT EXISTS core_user (
   user_id         CHAR(8)      NOT NULL,
   user_name       VARCHAR(255) NOT NULL,
   last_name       VARCHAR(100) NOT NULL,
@@ -67,12 +76,12 @@ CREATE TABLE IF NOT EXISTS user (
   CONSTRAINT ck_user_id CHECK (user_id REGEXP '^[A-Za-z0-9]{8}$'),
   CONSTRAINT ck_user_last_name_kana CHECK (last_name_kana REGEXP '^[ァ-ヶー・ 　]+$'),
   CONSTRAINT ck_user_first_name_kana CHECK (first_name_kana REGEXP '^[ァ-ヶー・ 　]+$'),
-  CONSTRAINT fk_user_gender FOREIGN KEY (gender) REFERENCES gender (gender_id)
+  CONSTRAINT fk_user_gender FOREIGN KEY (gender) REFERENCES core_gender (gender_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- 言語・試験（アカウントでえらぶ一覧。ユーザが追加することもできる）
 --   language_kind：0 プログラム言語 ／ 1 試験　　created_by：はじめから入れたものは NULL
-CREATE TABLE IF NOT EXISTS language (
+CREATE TABLE IF NOT EXISTS core_language (
   language_id   CHAR(8)      NOT NULL,
   language_name VARCHAR(100) NOT NULL,
   language_kind TINYINT(1)   NOT NULL,
@@ -81,23 +90,23 @@ CREATE TABLE IF NOT EXISTS language (
   PRIMARY KEY (language_id),
   UNIQUE KEY uq_language_name (language_name),
   CONSTRAINT ck_language_id CHECK (language_id REGEXP '^[A-Za-z0-9]{8}$'),
-  CONSTRAINT fk_language_user FOREIGN KEY (created_by) REFERENCES user (user_id)
+  CONSTRAINT fk_language_user FOREIGN KEY (created_by) REFERENCES core_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ユーザがえらんだ 言語・試験（1 人が いくつもえらべる）。PK は user_id と language_id の組み合わせ
-CREATE TABLE IF NOT EXISTS user_language (
+CREATE TABLE IF NOT EXISTS core_user_language (
   user_id     CHAR(8)  NOT NULL,
   language_id CHAR(8)  NOT NULL,
   created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id, language_id),
-  CONSTRAINT fk_user_language_user FOREIGN KEY (user_id) REFERENCES user (user_id),
-  CONSTRAINT fk_user_language_language FOREIGN KEY (language_id) REFERENCES language (language_id)
+  CONSTRAINT fk_user_language_user FOREIGN KEY (user_id) REFERENCES core_user (user_id),
+  CONSTRAINT fk_user_language_language FOREIGN KEY (language_id) REFERENCES core_language (language_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- ログイン履歴（ログインした日。1 日に何回開いても 1 行）。最後にログインした日時は user.last_login_at
-CREATE TABLE IF NOT EXISTS login_history (
+-- ログイン履歴（ログインした日。1 日に何回開いても 1 行）。最後にログインした日時は core_user.last_login_at
+CREATE TABLE IF NOT EXISTS core_login_history (
   user_id    CHAR(8) NOT NULL,
   login_date DATE    NOT NULL,
   PRIMARY KEY (user_id, login_date),
-  CONSTRAINT fk_login_history_user FOREIGN KEY (user_id) REFERENCES user (user_id)
+  CONSTRAINT fk_login_history_user FOREIGN KEY (user_id) REFERENCES core_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

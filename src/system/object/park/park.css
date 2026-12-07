@@ -1,7 +1,8 @@
 /* ═════════ 公園（広場の 景色と もの）の 見た目と 動き（park.js が 作る形） ═════════
    .pk-backdrop … 奥の 街なみ（.pk-skyline）と 木のならび（.pk-treeline）
    .pk-ground   … 地面　.pk-prop … もの 1 つ（--x 左右 % ／ --y 足もとの 高さ % ／ --h 高さ %）
-   外がわの data-time（morning 朝／day 昼／evening 夕方／night 夜）で 色が 変わる。夜は 街灯が 光る
+   外がわの data-time（morning 朝／day 昼／evening 夕方／night 夜）で 色が 変わる
+   夜（data-time="night"）と ダークモード（data-theme="dark"）は、街灯（と 足もとの あかり）と ビルの まど（いくつか）が 光る
    使う画面で、.pk-backdrop・.pk-ground の 置く場所と、外がわに container-type: size（cqh を 使うため）を 決める */
 
 /* ── 色（平らな イラストの 明るい色） ── */
@@ -22,6 +23,8 @@
 .pk-iron { fill: #2f3a46; }
 .pk-lamp-glass { fill: #fff6d6; }
 .pk-glow { fill: #ffe9a3; opacity: 0; transition: opacity .8s; filter: blur(4px); }
+.pk-glow-floor { fill: #ffe7a0; opacity: 0; transition: opacity .8s; filter: blur(3px); }   /* 街灯の 足もとの あかり */
+.pk-win-lit { fill: #ffd977; }   /* 夜に 光る まど（.pk-lights） */
 .pk-wood { fill: #b85a32; } .pk-wood-2 { fill: #a24d29; }
 .pk-flower { fill: #ffd84a; }
 .pk-bin { fill: #4b5a68; }
@@ -104,16 +107,78 @@
 .reduce-motion :is(.pk-fall, .pk-jet, .pk-spray, .pk-ripple, .pk-pigeon-head, .pk-pg-all, .pk-pg-fly, .pk-swing-a, .pk-swing-b, .pk-seesaw-bar, .pk-boat) { animation: none; }
 .reduce-motion .pk-pigeon.is-landing svg { animation: none; }
 
-/* ── 時間帯 ── */
-:is([data-time="morning"]) :is(.pk-backdrop, .pk-ground, .pk-prop) { filter: sepia(.12) saturate(1.05) brightness(1.02); }
-:is([data-time="evening"]) :is(.pk-backdrop, .pk-ground, .pk-prop) { filter: sepia(.3) saturate(1.15) hue-rotate(-8deg) brightness(.93); }
-:is([data-time="night"]) :is(.pk-backdrop, .pk-ground, .pk-prop) { filter: brightness(.5) saturate(.75) hue-rotate(8deg); }
-:is([data-time="night"]) .pk-lamp { filter: none; }   /* 街灯は 暗くしない（光っているので） */
-:is([data-time="night"]) .pk-lamp .pk-iron { fill: #1c242d; }
-:is([data-time="night"]) .pk-glow { opacity: .9; }
-:is([data-time="night"]) .pk-lamp-glass { fill: #fff3b8; }
-:is([data-time="night"]) .pk-win { fill: #ffe9a3; }   /* 夜は ビルの まどに あかり */
+/* ── 時間帯 ──
+   景色を 暗くする（filter）のは、街なみ（.pk-skyline）・木のならび・地面・もの。光る まど（.pk-lights）は 暗くしない */
+:is([data-time="morning"]) :is(.pk-backdrop > :not(.pk-lights), .pk-ground, .pk-prop, .pk-owl-perch) { filter: sepia(.12) saturate(1.05) brightness(1.02); }
+:is([data-time="evening"]) :is(.pk-backdrop > :not(.pk-lights), .pk-ground, .pk-prop, .pk-owl-perch) { filter: sepia(.3) saturate(1.15) hue-rotate(-8deg) brightness(.93); }
+:is([data-time="night"]) :is(.pk-backdrop > :not(.pk-lights), .pk-ground, .pk-prop, .pk-owl-perch) { filter: brightness(.5) saturate(.75) hue-rotate(8deg); }
 :is([data-time="evening"]) .pk-glow { opacity: .35; }
 /* ダークモード：少し 暗く */
-:root[data-theme="dark"] :is([data-time="day"], [data-time="morning"]) :is(.pk-backdrop, .pk-ground, .pk-prop) { filter: brightness(.78) saturate(.9); }
-.pk-backdrop, .pk-ground, .pk-prop { transition: filter .8s; }
+:root[data-theme="dark"] :is([data-time="day"], [data-time="morning"]) :is(.pk-backdrop > :not(.pk-lights), .pk-ground, .pk-prop, .pk-owl-perch) { filter: brightness(.78) saturate(.9); }
+.pk-backdrop > *, .pk-ground, .pk-prop, .pk-owl-perch { transition: filter .8s; }
+/* 夜・ダークモード：街灯と ビルの まどが 光る */
+:is([data-time="night"], :root[data-theme="dark"] *) .pk-lamp { filter: none; }   /* 街灯は 暗くしない（光っているので） */
+:is([data-time="night"], :root[data-theme="dark"] *) .pk-lamp .pk-iron { fill: #1c242d; }
+:is([data-time="night"], :root[data-theme="dark"] *) .pk-glow { opacity: .9; }
+:is([data-time="night"], :root[data-theme="dark"] *) .pk-glow-floor { opacity: .55; }
+:is([data-time="night"], :root[data-theme="dark"] *) .pk-lamp-glass { fill: #fff3b8; filter: drop-shadow(0 0 4px #ffd76a); }
+.pk-lights { opacity: 0; transition: opacity .8s; }
+[data-time="night"] .pk-lights, :root[data-theme="dark"] .pk-lights { opacity: 1; }
+.pk-lights .pk-win-lit { filter: drop-shadow(0 0 2px rgb(255 205 90 / .9)); }
+
+/* ═════════ フクロウ（mountOwl。夜に 飛んできて 木に とまる） ═════════
+   置き方：木と 同じ --tx --ty --th（木の 左右・足もと・高さ）と、木の 箱の 中の 場所 --ox --oy・大きさ --oh・木の 横たて比 --ar
+   動き：.is-flying 飛ぶ（羽を 広げて ぱたぱた）／ .is-landing とまって ぽよん ／ ふだん まばたき・ときどき 首を かしげる ／ .is-hoot 押したら「ホー ホー」 */
+.pk-owl {
+  position: absolute; z-index: 2; pointer-events: auto; cursor: pointer;
+  left: calc(var(--tx) * 1% + var(--ox) * var(--th) * var(--ar) * 1cqh);
+  bottom: calc(var(--ty) * 1% + var(--oy) * var(--th) * 1cqh);
+  height: calc(var(--oh) * var(--th) * 1cqh); aspect-ratio: 60 / 66;
+  translate: -50% 0;
+}
+/* とまる 枝：フクロウの 足もとに、木の がわから のびる（--dir：1 右の 木から 左へ ／ -1 左の 木から 右へ） */
+.pk-owl-perch {
+  position: absolute; z-index: 1; pointer-events: none;
+  left: calc(var(--tx) * 1% + var(--ox) * var(--th) * var(--ar) * 1cqh);
+  bottom: calc(var(--ty) * 1% + var(--oy) * var(--th) * 1cqh - var(--oh) * var(--th) * .12cqh);
+  height: calc(var(--oh) * var(--th) * .26cqh); aspect-ratio: 100 / 24;
+  translate: -42% 0; scale: var(--dir, 1) 1;
+}
+.pk-owl-perch svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pk-owl svg { display: block; width: 100%; height: 100%; overflow: visible; scale: var(--face, 1) 1; filter: drop-shadow(0 3px 3px rgb(0 0 0 / .25)); }
+.pk-owl-body { fill: #8a6a4b; }
+.pk-owl-wing { fill: #725639; }
+.pk-owl-belly { fill: #ead9bb; }
+.pk-owl-mark { fill: none; stroke: #b4936b; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.pk-owl-face { fill: #f4e7d0; }
+.pk-owl-eye { fill: #f7c948; filter: drop-shadow(0 0 2px rgb(253 224 71 / .8)); }
+.pk-owl-pupil { fill: #2b2118; }
+.pk-owl-shine { fill: #fff; }
+.pk-owl-lid { fill: #8a6a4b; }
+.pk-owl-beak { fill: #e8973a; }
+.pk-owl-feet { fill: none; stroke: #e8973a; stroke-width: 2.2; stroke-linecap: round; }
+/* まばたき（まぶたが 上から おりる）・首を かしげる */
+.pk-owl-lids { transform-box: fill-box; transform-origin: 50% 0; scale: 1 0; animation: pk-owl-blink 4.8s infinite; }
+@keyframes pk-owl-blink { 0%, 90%, 100% { scale: 1 0; } 93%, 95% { scale: 1 1; } }
+.pk-owl-head { transform-box: view-box; transform-origin: 30px 38px; animation: pk-owl-tilt 10s ease-in-out infinite; }
+@keyframes pk-owl-tilt { 0%, 55%, 100% { rotate: 0deg; } 60%, 68% { rotate: -16deg; } 74% { rotate: 0deg; } 80%, 86% { rotate: 12deg; } 92% { rotate: 0deg; } }
+/* 飛ぶ：たたんだ 羽と 足を かくして、広げた 羽を ぱたぱた */
+.pk-owl-wings-open { display: none; }
+.pk-owl.is-flying .pk-owl-wings-open, .pk-owl.is-hoot .pk-owl-wings-open { display: inline; transform-box: view-box; transform-origin: 30px 32px; animation: pk-owl-flap .18s ease-in-out infinite alternate; }
+.pk-owl.is-flying :is(.pk-owl-fold, .pk-owl-feet) { display: none; }
+.pk-owl.is-flying .pk-owl-head { animation: none; }
+@keyframes pk-owl-flap { from { scale: 1 1; } to { scale: 1 -.4; } }
+.pk-owl.is-hoot .pk-owl-wings-open { animation-iteration-count: 6; }
+.pk-owl.is-hoot .pk-owl-all { transform-box: view-box; transform-origin: 30px 62px; animation: pk-owl-hop .45s ease-out 2; }
+@keyframes pk-owl-hop { 50% { translate: 0 -4px; scale: 1.04 .97; } }
+/* とまった：ぽよん */
+.pk-owl.is-landing svg { transform-origin: 50% 100%; animation: pk-land .5s ease-out; }
+/* 押したら：「ホー ホー」の ふきだし */
+.pk-owl-say {
+  position: absolute; left: 50%; bottom: calc(100% + 6px); translate: -50% 4px; padding: 4px 10px; border-radius: 99px; white-space: nowrap;
+  background: #fff; color: #5b4630; font-size: 12px; font-weight: 800; letter-spacing: .08em; box-shadow: 0 4px 10px rgb(0 0 0 / .2);
+  opacity: 0; pointer-events: none; transition: opacity .2s, translate .2s;
+}
+.pk-owl.is-hoot .pk-owl-say { opacity: 1; translate: -50% 0; }
+.reduce-motion :is(.pk-owl-lids, .pk-owl-head, .pk-owl-wings-open, .pk-owl-all) { animation: none !important; }
+.reduce-motion .pk-owl.is-landing svg { animation: none; }

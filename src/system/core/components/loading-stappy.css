@@ -1,0 +1,46 @@
+/* ═══════════════════════════════════════════════════════════════
+   ロード画面の スタッピー（LoadingStappy.jsx）
+   .ls-stage … 枠（まん中に スタッピー、足もとに かげ）　.ls-body … スタッピーと 道具（いっしょに ぽよぽよ はずむ）
+   .ls-props … 道具の 絵（スタッピーの 絵と ぴったり 重なる SVG）。道具ごとの 動きは 下
+   ═══════════════════════════════════════════════════════════════ */
+.ls-stage { position: relative; width: 190px; height: 203px; }
+.ls-body { position: absolute; inset: 0; transform-origin: 50% 100%; animation: ls-bob 1.2s ease-in-out infinite; }
+.ls-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; user-select: none; filter: drop-shadow(0 6px 10px rgb(20 40 80 / .18)); }
+.ls-props { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ls-shadow { position: absolute; left: 50%; bottom: -6px; width: 110px; height: 14px; translate: -50% 0; border-radius: 50%; background: rgb(20 40 80 / .14); filter: blur(3px); animation: ls-shadow 1.2s ease-in-out infinite; }
+@keyframes ls-bob { 0%, 100% { translate: 0 0; scale: 1 1; } 50% { translate: 0 -6px; scale: 1.01 .99; } }
+@keyframes ls-shadow { 50% { scale: .86 1; opacity: .7; } }
+
+/* プログラム学習：コードが 1 行ずつ 打たれる・カーソルが 点めつ */
+.ls-pc-tag { font: 800 11px ui-monospace, Consolas, monospace; fill: #7dd3fc; }
+.ls-code path { stroke-dasharray: 70; stroke-dashoffset: 70; animation: ls-type 2.4s steps(10) infinite; }
+.ls-code .ls-c2 { animation-delay: .25s; } .ls-code .ls-c3 { animation-delay: .5s; } .ls-code .ls-c4 { animation-delay: .75s; } .ls-code .ls-c5 { animation-delay: 1s; }
+@keyframes ls-type { 0% { stroke-dashoffset: 70; } 40%, 85% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+.ls-cursor { animation: ls-blink .6s steps(1) infinite; }
+@keyframes ls-blink { 50% { opacity: 0; } }
+
+/* 情報収集：虫めがねが ゆれる（持ち手の はしを 中心に） */
+.ls-lens { transform-box: view-box; transform-origin: 226px 176px; animation: ls-lens 1.6s ease-in-out infinite; }
+@keyframes ls-lens { 0%, 100% { rotate: -5deg; } 50% { rotate: 6deg; translate: -4px 2px; } }
+
+/* デジタル図鑑：右の ページが めくれる（まん中の とじめを 中心に） */
+.ls-page { transform-box: view-box; transform-origin: 128px 210px; animation: ls-flip 1.8s ease-in-out infinite; }
+@keyframes ls-flip { 0%, 30% { scale: 1 1; } 60% { scale: -1 1; } 100% { scale: -1 1; opacity: 0; } }
+
+/* 問題作成：いちばん 前の カードが リングを 中心に めくれて、うらの 答えが 見える */
+.ls-card-q, .ls-card-a { font: 800 17px "Hiragino Maru Gothic ProN", "Yu Gothic UI", system-ui, sans-serif; text-anchor: middle; }
+.ls-card-q { fill: #1d4ed8; } .ls-card-a { fill: #dc2626; }
+.ls-card-front { transform-box: view-box; transform-origin: 88px 184px; animation: ls-card 2.2s ease-in-out infinite; }
+@keyframes ls-card { 0%, 35% { rotate: 0deg; opacity: 1; } 55%, 85% { rotate: -100deg; opacity: 0; } 100% { rotate: 0deg; opacity: 1; } }
+
+/* タイマー：針が まわり、青い わが のびる */
+.ls-watch-hand { transform-box: view-box; transform-origin: 128px 208px; animation: ls-spin 1.2s linear infinite; }
+@keyframes ls-spin { to { rotate: 360deg; } }
+.ls-watch-arc { stroke-dasharray: 239; stroke-dashoffset: 239; animation: ls-arc 1.2s linear infinite; }
+@keyframes ls-arc { to { stroke-dashoffset: 0; } }
+
+/* ダークモード：かげを 少し こく */
+:root[data-theme="dark"] .ls-shadow { background: rgb(0 0 0 / .35); }
+/* アニメーションを減らす：止める */
+.reduce-motion :is(.ls-body, .ls-shadow, .ls-code path, .ls-cursor, .ls-lens, .ls-page, .ls-card-front, .ls-watch-hand, .ls-watch-arc) { animation: none !important; }
+.reduce-motion .ls-code path { stroke-dashoffset: 0; }

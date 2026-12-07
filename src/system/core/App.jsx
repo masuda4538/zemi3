@@ -40,7 +40,8 @@ import { APP_TITLE, START_PAGE, findPage } from "./page-list";
 import { comboFromEvent, actionOfCombo } from "./shortcuts.js";
 import { watchExit } from "../start-end/exit-confirm.js";   // 終了画面（閉じる前の確認）
 import { ThemeContext } from "./theme-context.js";   // ダーク／ホワイトの切り替え（上のバーのボタンで使う）
-import { setThemeHandler } from "./frame/bridge.js";   // アプリの中の ボタンで ダーク／ホワイトを 切りかえたとき、全部を そろえる
+import { setThemeHandler } from "./frame/bridge.js";
+import { playThemeTransition } from "./effects/theme-transition.js";   // ダーク／ホワイトを 切りかえるときの アニメーション（円が 広がる）   // アプリの中の ボタンで ダーク／ホワイトを 切りかえたとき、全部を そろえる
 import "./App.css";
 
 // 一度読み込んだ画面は覚えておく（2 回目からはすぐ出る）
@@ -93,8 +94,17 @@ export default function App() {
     return watchSystemTheme(() => { applySettings(settingsRef.current); setTick((n) => n + 1); });
   }, []);
 
-  const changeSettings = useCallback((patch) => setSettings((s) => ({ ...s, ...patch })), []);
-  const resetSettings = useCallback(() => setSettings({ ...DEFAULTS }), []);
+  //  ダーク／ホワイトが 変わるときは、画面を 円（core/effects/theme-transition.js）で おおってから 設定を 変える
+  //  → 上のバーの アイコンや グラフなども、おおわれている あいだに いっしょに 切りかわる（先に チカッと 変わらない）
+  const withThemeTransition = useCallback((make) => {
+    const cur = settingsRef.current;
+    const next = make(cur);
+    const theme = effectiveTheme(next);
+    if (theme !== effectiveTheme(cur)) playThemeTransition(theme, () => setSettings(make));
+    else setSettings(make);
+  }, []);
+  const changeSettings = useCallback((patch) => withThemeTransition((s) => ({ ...s, ...patch })), [withThemeTransition]);
+  const resetSettings = useCallback(() => withThemeTransition(() => ({ ...DEFAULTS })), [withThemeTransition]);
 
   // ───── アプリの中の ボタンで ダーク／ホワイトを 切りかえたら、本体の 設定も 同じにする（→ 全部の アプリに 広がる。core/frame/bridge.js） ─────
   useEffect(() => setThemeHandler((theme) => changeSettings({ theme })), [changeSettings]);
@@ -248,10 +258,11 @@ export default function App() {
               <TimerBadge onOpen={() => setCurrent("timer")} onWake={() => wake("timer")} />
             </WindowControls>
             <main className="stage" ref={stageRef} style={{ "--accent": accent }} onScroll={onStageScroll}>
-              {/* 裏で動かし続けるページ（タイマー）。見ていないときは隠すだけで、窓は消さない */}
+              {/* 裏で動かし続けるページ（タイマー）。見ていないときは隠すだけで、窓は消さない
+                  visible … 今 見ているか（開くたびに ロード画面を 出すため。AppFrame.jsx） */}
               {alive.map((id) => (
                 <section key={id} className="page" hidden={id !== current}>
-                  <AppFrame page={findPage(id)} user={user} onOpenPage={setCurrent} />
+                  <AppFrame page={findPage(id)} user={user} onOpenPage={setCurrent} visible={id === current} />
                 </section>
               ))}
               <section className="page" hidden={findPage(current).keepAlive}>

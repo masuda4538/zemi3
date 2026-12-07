@@ -2,11 +2,11 @@
 --  学習支援アプリ（zemi3）：ユーザまわりの テスト用の データ（MariaDB）
 --  先に 01_create_tables.sql で テーブルを作ってから、からの テーブルに 1 回だけ 流す
 --    cmd /c "mariadb -u root -p --default-character-set=utf8mb4 < docs\sql\02_sample_data.sql"
---  入れるもの：gender 性別 4 ／ user ユーザ 15 人 ／ language 言語・試験 10 ／ user_language ／ login_history
+--  入れるもの：core_gender 性別 4 ／ core_user ユーザ 15 人 ／ core_language 言語・試験 10 ／ core_user_language ／ core_login_history
 --  ※ 同じ ID の行が もう あると「Duplicate entry」の エラーになる（2 回目は 流さない）
 --  ※ 「今」は 2026-12-04 10:00 として 日時を 入れている
 --  ※ ID は 英数字 8 けた（大文字と数字。見まちがえやすい 0・O・1・I・L は 使っていない）
---     下の user の 一覧に、だれが どの ID かを 書いてある
+--     下の core_user の 一覧に、だれが どの ID かを 書いてある
 --  ※ 名前は ぜんぶ 架空の人。外国の人（スミス・王・ガルシア）は 本名を そのまま、読みを カタカナで 入れている
 --  ※ パスワードは テスト用に そのままの文字（全員 password1）。本当は ハッシュにして入れる
 --  ※ メールアドレスは 見本用の example.com（本当には 届かない アドレス）
@@ -18,7 +18,7 @@ START TRANSACTION;   -- mariadb コマンドで 流して とちゅうで エラ
 -- ───────────────────────────────────────────────────────────────
 --  1. 性別
 -- ───────────────────────────────────────────────────────────────
-INSERT INTO gender (gender_id, gender_name) VALUES
+INSERT INTO core_gender (gender_id, gender_name) VALUES
   (1, '男性'),
   (2, '女性'),
   (3, 'その他'),
@@ -29,7 +29,7 @@ INSERT INTO gender (gender_id, gender_name) VALUES
 --    user_name は ニックネーム。本名は 姓・名（漢字 ／ 外国の人は 本名）と、その カタカナ
 --    だれが どの ID かは 行の右の コメント。オンラインの人は last_active_at が「今」の すぐ前
 -- ───────────────────────────────────────────────────────────────
-INSERT INTO user (user_id, user_name, last_name, first_name, last_name_kana, first_name_kana, email, password, birthday, gender, avatar_url, is_deleted, created_at, updated_at, deleted_at, last_login_at, last_active_at, user_color) VALUES
+INSERT INTO core_user (user_id, user_name, last_name, first_name, last_name_kana, first_name_kana, email, password, birthday, gender, avatar_url, is_deleted, created_at, updated_at, deleted_at, last_login_at, last_active_at, user_color) VALUES
   ('2SANCG3F', 'nkc', '中川', '健一', 'ナカガワ', 'ケンイチ', 'nkc@example.com', 'password1', '2005-04-12', 9, 'images/avatar/2SANCG3F.png', 0, '2026-10-05 09:00:00', '2026-12-04 08:00:00', NULL, '2026-12-04 08:00:00', '2026-12-04 09:55:00', '#2563eb'),   -- 中川 健一（nkc） オンライン
   ('DT5UGNFU', 'たろう', '田中', '太郎', 'タナカ', 'タロウ', 'taro@example.com', 'password1', '2005-06-03', 1, 'images/avatar/DT5UGNFU.png', 0, '2026-10-08 10:07:00', '2026-12-04 09:11:00', NULL, '2026-12-04 09:11:00', '2026-12-04 09:54:00', '#3b82f6'),   -- 田中 太郎（たろう） オンライン
   ('XM7ANXC7', 'はなこ', '山田', '花子', 'ヤマダ', 'ハナコ', 'hanako@example.com', 'password1', '2005-09-21', 2, 'images/avatar/XM7ANXC7.png', 0, '2026-10-11 11:14:00', '2026-12-01 10:22:00', NULL, '2026-12-01 10:22:00', '2026-12-01 10:22:00', '#ec4899'),   -- 山田 花子（はなこ）
@@ -49,7 +49,7 @@ INSERT INTO user (user_id, user_name, last_name, first_name, last_name_kana, fir
 -- ───────────────────────────────────────────────────────────────
 --  3. 言語・試験（はじめに 入れておく 9 こ ＋ ユーザが 追加した 1 こ）
 -- ───────────────────────────────────────────────────────────────
-INSERT INTO language (language_id, language_name, language_kind, created_by, created_at) VALUES
+INSERT INTO core_language (language_id, language_name, language_kind, created_by, created_at) VALUES
   ('JHF4FBQD', 'Python', 0, NULL, '2026-09-05 09:00:00'),
   ('TPMKKR49', 'Java', 0, NULL, '2026-09-05 09:00:00'),
   ('9X3399WC', 'JavaScript', 0, NULL, '2026-09-05 09:00:00'),
@@ -64,7 +64,7 @@ INSERT INTO language (language_id, language_name, language_kind, created_by, cre
 -- ───────────────────────────────────────────────────────────────
 --  4. ユーザが えらんだ 言語・試験 ／ ログイン履歴
 -- ───────────────────────────────────────────────────────────────
-INSERT INTO user_language (user_id, language_id, created_at) VALUES
+INSERT INTO core_user_language (user_id, language_id, created_at) VALUES
   ('2SANCG3F', 'M5QWX5AM', '2026-10-15 10:00:00'),
   ('DT5UGNFU', 'JHF4FBQD', '2026-10-18 10:00:00'),
   ('DT5UGNFU', 'M5QWX5AM', '2026-10-18 10:00:00'),
@@ -96,7 +96,7 @@ INSERT INTO user_language (user_id, language_id, created_at) VALUES
   ('7GQJUVHQ', '9X3399WC', '2026-11-26 10:00:00'),
   ('DT5UGNFU', 'AT3GSUNG', '2026-10-25 12:00:00');
 
-INSERT INTO login_history (user_id, login_date) VALUES
+INSERT INTO core_login_history (user_id, login_date) VALUES
   ('2SANCG3F', '2026-12-04'),
   ('2SANCG3F', '2026-12-03'),
   ('2SANCG3F', '2026-12-02'),

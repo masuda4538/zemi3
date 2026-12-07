@@ -32,7 +32,7 @@
                                      手前の 噴水は よけて歩く
                    おすすめの広場：おすすめの人（★ 仮の人。js/recommend-sample.js）。押すと フレンド申請を 送れる（★ 今は イメージだけ）
                    フレンドから まだ見ていない問題が届いていると、その人の頭の上に「問題を送ったよ！」の吹き出し
-    2. いちばん上の帯（重ねる）… 左にアイコンと名前、右にログイン日数・連続日数
+    2. いちばん上の帯（重ねる）… 左にアイコンと名前、右にログイン日数・連続日数と、ダーク／ホワイトの 切りかえボタン（太陽／月）
                    帯の下（左上）に 今日・今週・これまでの時間と「記録を見る」
     5. 右下の 広場の札 …… 「広場 ★ お気に入り｜フレンド｜おすすめ オンライン 〇人」
                    項目を 押すと、札の上に その広場に いる人の リストが 出る（広場は 移動しない。js/plaza-list.js）
@@ -143,6 +143,11 @@
           <span>連続 <b id="login-streak">0</b> 日</span>
         </div>
         <button type="button" class="home-link home-hero-guest" id="go-login" hidden>ログインすると記録されます ›</button>
+        <!-- 右はし：ダーク／ホワイトの 切りかえ（押すと アプリ全体が 円の アニメーションで 切りかわる。js/main.js） -->
+        <button type="button" class="home-theme-btn" id="theme-toggle" aria-label="ダークモードにする" title="ダークモードにする">
+          <svg class="is-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z"/></svg>
+          <svg class="is-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+        </button>
       </section>
       <!-- 3. 帯の下（左上）：今日・今週・これまでの時間（ゲストのときは隠す）と、記録のページへのボタン -->
       <div class="home-records-foot">

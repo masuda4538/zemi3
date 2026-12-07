@@ -2,10 +2,10 @@
 //  アカウント（ログイン・新規登録・プロフィール・ログインした日）を データベース（MariaDB）で あつかう
 //  ★ このファイルは本体の共通部分です（各アプリの rust/main.rs ではない）
 //
-//  使うテーブル（docs/sql/01_create_tables.sql）
-//    user          … ユーザ（ニックネーム・姓・名・カタカナ・メール・パスワード・生年月日・性別・アイコンの場所 など）
-//    gender        … 性別の一覧　　language … 言語・試験の一覧　　user_language … ユーザがえらんだ 言語・試験
-//    login_history … ログインした日（1 日 1 行）
+//  使うテーブル（docs/sql/01_create_tables.sql。システム全体で 使う テーブルなので 名前の 頭に core_ が つく）
+//    core_user          … ユーザ（ニックネーム・姓・名・カタカナ・メール・パスワード・生年月日・性別・アイコンの場所 など）
+//    core_gender        … 性別の一覧　　core_language … 言語・試験の一覧　　core_user_language … ユーザがえらんだ 言語・試験
+//    core_login_history … ログインした日（1 日 1 行）
 //
 //  画面（JS）からは src/system/log_in/session.js・core/storage/account.js・core/storage/logins.js が
 //    invoke("account_login", { … }) のように呼ぶ（lib.rs で「account_」で はじまる名前を ここへ 渡している）
@@ -33,7 +33,7 @@ use tauri::Manager;
 #[serde(rename_all = "camelCase")]
 pub struct User {
     user_id: String,
-    name: String,              // ニックネーム（user.user_name）
+    name: String,              // ニックネーム（core_user.user_name）
     last_name: String,         // 姓（漢字。外国の人は 本名）
     first_name: String,        // 名
     last_name_kana: String,    // 姓（カタカナ）
@@ -92,7 +92,7 @@ fn db_err(e: sqlx::Error) -> String {
     if text.contains("ck_user_last_name_kana") { return "姓（カタカナ）は カタカナで入力してください。".into(); }
     if text.contains("ck_user_first_name_kana") { return "名（カタカナ）は カタカナで入力してください。".into(); }
     if text.contains("fk_user_gender") { return "性別が正しくありません。".into(); }
-    if text.contains("doesn't exist") { return format!("データベースに テーブルが ありません（docs/sql/01_create_tables.sql を 流してください）：{text}"); }
+    if text.contains("doesn't exist") { return format!("データベースに テーブルが ありません（新しい DB は docs/sql/01_create_tables.sql、前の 名前の テーブルが ある DB は 03_rename_to_core.sql を 流してください）：{text}"); }
     format!("データベースの エラー：{text}")
 }
 
@@ -199,7 +199,7 @@ const USER_COLUMNS: &str = "u.user_id, u.user_name, u.last_name, u.first_name, u
 async fn languages_of(user_id: &str) -> Result<Vec<Language>, String> {
     let rows = sqlx::query(
         "SELECT l.language_id, l.language_name, CAST(l.language_kind AS SIGNED) AS language_kind \
-         FROM user_language ul JOIN language l ON l.language_id = ul.language_id \
+         FROM core_user_language ul JOIN core_language l ON l.language_id = ul.language_id \
          WHERE ul.user_id = ? ORDER BY l.language_kind, l.language_name",
     )
     .bind(user_id)
@@ -243,7 +243,7 @@ async fn to_user(app: &tauri::AppHandle, r: &MySqlRow) -> Result<User, String> {
 
 /// user_id で 1 人 さがす（退会した人は 見つからない）
 async fn find_user(user_id: &str) -> Result<Option<MySqlRow>, String> {
-    sqlx::query(&format!("SELECT {USER_COLUMNS} FROM user u JOIN gender g ON g.gender_id = u.gender WHERE u.user_id = ? AND u.is_deleted = 0"))
+    sqlx::query(&format!("SELECT {USER_COLUMNS} FROM core_user u JOIN core_gender g ON g.gender_id = u.gender WHERE u.user_id = ? AND u.is_deleted = 0"))
         .bind(user_id)
         .fetch_optional(pool()?)
         .await
@@ -260,9 +260,9 @@ async fn load_user(app: &tauri::AppHandle, user_id: &str) -> Result<User, String
 
 /// えらんだ 言語・試験を 入れなおす（いったん ぜんぶ消して 入れる）
 async fn save_languages(tx: &mut Transaction<'_, MySql>, user_id: &str, ids: &[String]) -> Result<(), String> {
-    sqlx::query("DELETE FROM user_language WHERE user_id = ?").bind(user_id).execute(&mut **tx).await.map_err(db_err)?;
+    sqlx::query("DELETE FROM core_user_language WHERE user_id = ?").bind(user_id).execute(&mut **tx).await.map_err(db_err)?;
     for id in ids {
-        sqlx::query("INSERT IGNORE INTO user_language (user_id, language_id) VALUES (?, ?)")
+        sqlx::query("INSERT IGNORE INTO core_user_language (user_id, language_id) VALUES (?, ?)")
             .bind(user_id)
             .bind(id)
             .execute(&mut **tx)
@@ -274,7 +274,7 @@ async fn save_languages(tx: &mut Transaction<'_, MySql>, user_id: &str, ids: &[S
 
 /// ログインした日を 1 行 入れる（同じ日は 入れない）
 async fn add_login_day(user_id: &str, day: &str) -> Result<(), String> {
-    sqlx::query("INSERT IGNORE INTO login_history (user_id, login_date) VALUES (?, ?)")
+    sqlx::query("INSERT IGNORE INTO core_login_history (user_id, login_date) VALUES (?, ?)")
         .bind(user_id)
         .bind(day)
         .execute(pool()?)
@@ -288,7 +288,7 @@ async fn add_login_day(user_id: &str, day: &str) -> Result<(), String> {
 /// 性別の一覧
 #[tauri::command]
 pub async fn account_genders() -> Result<Vec<Gender>, String> {
-    let rows = sqlx::query("SELECT CAST(gender_id AS SIGNED) AS gender_id, gender_name FROM gender ORDER BY gender_id")
+    let rows = sqlx::query("SELECT CAST(gender_id AS SIGNED) AS gender_id, gender_name FROM core_gender ORDER BY gender_id")
         .fetch_all(pool()?)
         .await
         .map_err(db_err)?;
@@ -298,7 +298,7 @@ pub async fn account_genders() -> Result<Vec<Gender>, String> {
 /// 言語・試験の一覧（プログラム言語 → 試験 の順）
 #[tauri::command]
 pub async fn account_languages() -> Result<Vec<Language>, String> {
-    let rows = sqlx::query("SELECT language_id, language_name, CAST(language_kind AS SIGNED) AS language_kind FROM language ORDER BY language_kind, language_name")
+    let rows = sqlx::query("SELECT language_id, language_name, CAST(language_kind AS SIGNED) AS language_kind FROM core_language ORDER BY language_kind, language_name")
         .fetch_all(pool()?)
         .await
         .map_err(db_err)?;
@@ -311,13 +311,13 @@ pub async fn account_languages() -> Result<Vec<Language>, String> {
 pub async fn account_add_language(name: String, user_id: Option<String>) -> Result<Language, String> {
     let name = name.trim().to_string();
     if name.is_empty() { return Err("言語・試験の名前を入力してください。".into()); }
-    let find = || sqlx::query("SELECT language_id, language_name, CAST(language_kind AS SIGNED) AS language_kind FROM language WHERE language_name = ?").bind(name.clone());
+    let find = || sqlx::query("SELECT language_id, language_name, CAST(language_kind AS SIGNED) AS language_kind FROM core_language WHERE language_name = ?").bind(name.clone());
     if let Some(r) = find().fetch_optional(pool()?).await.map_err(db_err)? {
         return Ok(language_of(&r));
     }
     let kind: i64 = if name.contains("試験") { 1 } else { 0 };
     let creator = match user_id { Some(id) if find_user(&id).await?.is_some() => Some(id), _ => None };
-    sqlx::query("INSERT INTO language (language_id, language_name, language_kind, created_by) VALUES (?, ?, ?, ?)")
+    sqlx::query("INSERT INTO core_language (language_id, language_name, language_kind, created_by) VALUES (?, ?, ?, ?)")
         .bind(new_id())
         .bind(&name)
         .bind(kind)
@@ -336,7 +336,7 @@ pub async fn account_login(app: tauri::AppHandle, login_id: String, password: St
     if id.is_empty() { return Err("メールアドレス か ユーザ ID を入力してください。".into()); }
     if password.is_empty() { return Err("パスワードを入力してください。".into()); }
     let row = sqlx::query(&format!(
-        "SELECT {USER_COLUMNS} FROM user u JOIN gender g ON g.gender_id = u.gender WHERE (u.email = ? OR u.user_id = ?) AND u.is_deleted = 0"
+        "SELECT {USER_COLUMNS} FROM core_user u JOIN core_gender g ON g.gender_id = u.gender WHERE (u.email = ? OR u.user_id = ?) AND u.is_deleted = 0"
     ))
     .bind(id)
     .bind(id)
@@ -349,7 +349,7 @@ pub async fn account_login(app: tauri::AppHandle, login_id: String, password: St
         return Err("メールアドレス（ユーザ ID）か パスワードが ちがいます。".into());
     }
     let user_id: String = row.get("user_id");
-    sqlx::query("UPDATE user SET last_login_at = NOW(), last_active_at = NOW() WHERE user_id = ?")
+    sqlx::query("UPDATE core_user SET last_login_at = NOW(), last_active_at = NOW() WHERE user_id = ?")
         .bind(&user_id)
         .execute(pool()?)
         .await
@@ -366,11 +366,11 @@ pub async fn account_register(app: tauri::AppHandle, input: ProfileInput, day: S
     let mut tx = pool()?.begin().await.map_err(db_err)?;
     // 使われていない ID を さがす（ほとんど 1 回で 見つかる）
     let mut user_id = new_id();
-    while sqlx::query("SELECT 1 FROM user WHERE user_id = ?").bind(&user_id).fetch_optional(&mut *tx).await.map_err(db_err)?.is_some() {
+    while sqlx::query("SELECT 1 FROM core_user WHERE user_id = ?").bind(&user_id).fetch_optional(&mut *tx).await.map_err(db_err)?.is_some() {
         user_id = new_id();
     }
     sqlx::query(
-        "INSERT INTO user (user_id, user_name, last_name, first_name, last_name_kana, first_name_kana, email, password, birthday, gender, \
+        "INSERT INTO core_user (user_id, user_name, last_name, first_name, last_name_kana, first_name_kana, email, password, birthday, gender, \
          last_login_at, last_active_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
     )
     .bind(&user_id)
@@ -405,7 +405,7 @@ pub async fn account_update_me(app: tauri::AppHandle, user_id: String, input: Pr
     if find_user(&user_id).await?.is_none() { return Err("アカウントが 見つかりません。もう一度ログインしてください。".into()); }
     let mut tx = pool()?.begin().await.map_err(db_err)?;
     sqlx::query(
-        "UPDATE user SET user_name = ?, last_name = ?, first_name = ?, last_name_kana = ?, first_name_kana = ?, email = ?, birthday = ?, gender = ? \
+        "UPDATE core_user SET user_name = ?, last_name = ?, first_name = ?, last_name_kana = ?, first_name_kana = ?, email = ?, birthday = ?, gender = ? \
          WHERE user_id = ?",
     )
     .bind(input.name.trim())
@@ -432,7 +432,7 @@ pub async fn account_change_password(user_id: String, current: String, next: Str
     let saved: String = row.get("password");
     if !check_password(&current, &saved) { return Err("今のパスワードが ちがいます。".into()); }
     if next.chars().count() < 8 { return Err("新しいパスワードは 8 文字以上にしてください。".into()); }
-    sqlx::query("UPDATE user SET password = ? WHERE user_id = ?")
+    sqlx::query("UPDATE core_user SET password = ? WHERE user_id = ?")
         .bind(&next)
         .bind(&user_id)
         .execute(pool()?)
@@ -450,7 +450,7 @@ pub async fn account_update_avatar(app: tauri::AppHandle, user_id: String, data_
     let file = data_dir(&app)?.join(&rel);
     if data_url.is_empty() {
         let _ = std::fs::remove_file(&file);   // なくても よい
-        sqlx::query("UPDATE user SET avatar_url = NULL WHERE user_id = ?").bind(&user_id).execute(pool()?).await.map_err(db_err)?;
+        sqlx::query("UPDATE core_user SET avatar_url = NULL WHERE user_id = ?").bind(&user_id).execute(pool()?).await.map_err(db_err)?;
     } else {
         let body = data_url.split_once(";base64,").map(|(_, b)| b).ok_or("画像の形が 正しくありません。")?;
         let bytes = b64_decode(body).ok_or("画像を 読めませんでした。")?;
@@ -458,15 +458,15 @@ pub async fn account_update_avatar(app: tauri::AppHandle, user_id: String, data_
             std::fs::create_dir_all(parent).map_err(|e| format!("images フォルダーを 作れませんでした：{e}"))?;
         }
         std::fs::write(&file, bytes).map_err(|e| format!("画像を 保存できませんでした：{e}"))?;
-        sqlx::query("UPDATE user SET avatar_url = ? WHERE user_id = ?").bind(&rel).bind(&user_id).execute(pool()?).await.map_err(db_err)?;
+        sqlx::query("UPDATE core_user SET avatar_url = ? WHERE user_id = ?").bind(&rel).bind(&user_id).execute(pool()?).await.map_err(db_err)?;
     }
     load_user(&app, &user_id).await
 }
 
-/// 「今 使っている」と 記録する（user.last_active_at。オンラインの 表示に使う）
+/// 「今 使っている」と 記録する（core_user.last_active_at。オンラインの 表示に使う）
 #[tauri::command]
 pub async fn account_touch(user_id: String) -> Result<(), String> {
-    sqlx::query("UPDATE user SET last_active_at = NOW() WHERE user_id = ?")
+    sqlx::query("UPDATE core_user SET last_active_at = NOW() WHERE user_id = ?")
         .bind(&user_id)
         .execute(pool()?)
         .await
@@ -479,7 +479,7 @@ pub async fn account_touch(user_id: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn account_login_days(user_id: String, day: String) -> Result<Vec<String>, String> {
     if !day.is_empty() { add_login_day(&user_id, &day).await?; }
-    let rows = sqlx::query("SELECT DATE_FORMAT(login_date, '%Y-%m-%d') AS d FROM login_history WHERE user_id = ? ORDER BY login_date")
+    let rows = sqlx::query("SELECT DATE_FORMAT(login_date, '%Y-%m-%d') AS d FROM core_login_history WHERE user_id = ? ORDER BY login_date")
         .bind(&user_id)
         .fetch_all(pool()?)
         .await

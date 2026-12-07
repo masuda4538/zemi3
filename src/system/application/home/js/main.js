@@ -13,6 +13,8 @@
 //    drawLogin   … いちばん上の帯の、ログイン日数・連続日数
 //    greet       … ホームを開いたときの、スタッピーのあいさつ（スタッピーのふきだし。GREETS で言葉を変えられる）
 //    drawScene   … 広場の空（時間帯で 朝・昼・夕方・夜 の色に。1 分ごとに見直す）
+//                 夜か ダークモードの ときは、街灯と ビルの まどが 光って、フクロウが 飛んできて 木に とまる（drawOwls。絵は object/park）
+//    モード切替  … 名前の帯の 右はしの 太陽／月の ボタン：ダーク／ホワイトを 切りかえる（アプリ全体が 円の アニメーションで 切りかわる）
 //    drawRecords … 左上の札（帯の すぐ下。今日／今週／これまでの時間・「記録を見る」ボタン）と、スタッピーのひとこと
 //    広場        … フレンドが歩きまわる（js/plaza.js。★ 今は pages/friends/friends-sample.js の仮のフレンドで、見た目だけ）
 //                 お気に入りの広場は まん中に掲示板（勉強時間ランキング）。フレンドもスタッピーも、掲示板の前では立ち止まらない
@@ -45,7 +47,7 @@ import { mountCharacter } from "../../../object/character/character.js";   // �
 import { IMAGES } from "../../../object/character/images.js";              // スタッピーの絵（右上の 広場の名前の となりに出す）
 // 広場の「もの」（絵と見た目。src/system/object）
 import { drawPost } from "../../../object/post/post.js";               // 赤い丸ポスト
-import { drawBackdrop, drawGround, drawProps, mountPigeons } from "../../../object/park/park.js";   // 公園の 景色と もの（街なみ・地面・街灯・ベンチ・噴水・遊具・ハト）
+import { drawBackdrop, drawGround, drawProps, mountPigeons, mountOwl } from "../../../object/park/park.js";   // 公園の 景色と もの（街なみ・地面・街灯・ベンチ・噴水・遊具・ハト・フクロウ）
 import { mountPlaza } from "./plaza.js";                              // 広場のフレンド（★ 今は見た目のイメージだけ）
 import { RECOMMEND_SAMPLE } from "./recommend-sample.js";            // おすすめの広場の人（★ 仮のデータ）
 import { FRIENDS_SAMPLE } from "../../../pages/friends/friends-sample.js";   // 仮のフレンド（フレンドのページと同じ）
@@ -168,7 +170,9 @@ const drawScene = () => {
   const time = SKY_TIMES.filter(([h]) => hour >= h).at(-1)[1];
   // 3 つの広場と、ホーム全体（ポストの色に使う）に付ける
   for (const el of [$("records-chara"), $("plaza-2"), $("plaza-3"), document.querySelector(".home")]) el.dataset.time = time;
+  if (time !== lastTime) { lastTime = time; drawOwls(); }   // 夜に なった ／ 朝に なった → フクロウ
 };
+let lastTime = "";
 
 // ───────── 右下の札：今日・今週・これまでの時間（くわしいグラフは記録のページで） ─────────
 const drawRecords = () => {
@@ -239,11 +243,18 @@ const PARKS = [
     ],
   },
 ];
+// フクロウ：どの広場も、いちばん 右の 木（丸い木 か 細い木）に とまる（夜か ダークモードの ときだけ。drawOwls）
+const owls = [];
 PARKS.forEach((park, i) => {
   drawBackdrop($(`park-back-${i}`), { fence: park.fence });
   drawGround($(`park-ground-${i}`), park.ground);
-  drawProps($(`park-props-${i}`), park.props);
+  const items = drawProps($(`park-props-${i}`), park.props);
+  const perch = items.filter((el) => el.matches(".pk-tree, .pk-pine")).sort((a, b) => a.style.getPropertyValue("--x") - b.style.getPropertyValue("--x")).at(-1);
+  if (perch) owls.push(mountOwl($(`park-props-${i}`), perch));
 });
+/** 夜か（時間帯が 夜 か、ダークモード）→ フクロウが 来る ／ 帰る */
+const isNight = () => document.querySelector(".home").dataset.time === "night" || document.documentElement.dataset.theme === "dark";
+const drawOwls = () => owls.forEach((owl) => owl.setNight(isNight()));
 // ハト（お気に入りの広場の 噴水の 左。空から 飛んできて 止まる。押すと みんな 飛びちって、しばらくすると もどってくる）
 mountPigeons($("park-props-0"), [{ x: 34, y: 7, h: 4.2 }, { x: 39, y: 3, h: 4.2 }, { x: 42, y: 10, h: 3.8 }]);
 /** 噴水・プールの 足もと（いちばん下）と ふち（.pk-rim）：フレンドが よけて歩く（js/plaza.js） */
@@ -521,6 +532,21 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight") goPlaza((plazaNow + 1) % 3);
   if (e.key === "ArrowLeft") goPlaza((plazaNow + 2) % 3);
 });
+
+// ───────── ダーク／ホワイトの 切りかえ（名前の帯の 右はしの ボタン） ─────────
+//   この画面の <html data-theme> を かえると、本体（core/frame/bridge.js）が 気づいて、アプリ全体を 円の アニメーションで 切りかえる
+//   ダークに なると 街灯と ビルの まどが 光って、フクロウが 来る（drawOwls）
+const themeBtn = $("theme-toggle");
+const drawThemeBtn = () => {
+  const label = document.documentElement.dataset.theme === "dark" ? "ホワイトモードにする" : "ダークモードにする";
+  themeBtn.setAttribute("aria-label", label);
+  themeBtn.title = label;
+};
+themeBtn.addEventListener("click", () => {
+  document.documentElement.dataset.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+});
+new MutationObserver(() => { drawThemeBtn(); drawOwls(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+drawThemeBtn();
 
 // ───────── はじめに描く・変わったら描き直す ─────────
 const drawAll = () => { drawUser(); drawLogin(); drawRecords(); };

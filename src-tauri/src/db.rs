@@ -192,7 +192,9 @@ async fn connect() -> (Result<MySqlPool, String>, Detail) {
     };
 
     // ④ つながった：テーブルが そろっているか 見る（ない ときは ヒントだけ。つながった ことに する）
-    const NEED: [&str; 5] = ["gender", "user", "language", "user_language", "login_history"];
+    //   システム全体で 使う テーブルは 名前の 頭に core_ が つく（01_create_tables.sql）
+    const NEED: [&str; 5] = ["core_gender", "core_user", "core_language", "core_user_language", "core_login_history"];
+    const OLD: [&str; 5] = ["gender", "user", "language", "user_language", "login_history"];   // core_ が つく前の 名前
     let have: Vec<String> = sqlx::query_scalar("SELECT CAST(table_name AS CHAR) FROM information_schema.tables WHERE table_schema = DATABASE()")
         .fetch_all(&mut conn)
         .await
@@ -200,7 +202,13 @@ async fn connect() -> (Result<MySqlPool, String>, Detail) {
     let missing: Vec<&str> = NEED.iter().copied().filter(|t| !have.iter().any(|h| h.eq_ignore_ascii_case(t))).collect();
     if !missing.is_empty() {
         d.warnings.push(format!("テーブルが ありません：{}", missing.join("・")));
-        d.hints.push("docs\\sql\\01_create_tables.sql と 02_sample_data.sql を 流してください（HeidiSQL の「ファイル」→「SQL ファイルを実行」でも できます）。".into());
+        let old_left = OLD.iter().any(|t| have.iter().any(|h| h.eq_ignore_ascii_case(t)));
+        if old_left {
+            // 前の 名前（user・gender など）の テーブルが ある → 名前を 変える SQL を 流せば 使える（データは そのまま）
+            d.hints.push("前の 名前（user・gender など）の テーブルが あります。docs\\sql\\03_rename_to_core.sql を 1 回 流すと、データは そのままで core_ の 名前に 変わります：cmd /c \"mariadb -u root -p --default-character-set=utf8mb4 < docs\\sql\\03_rename_to_core.sql\"".into());
+        } else {
+            d.hints.push("docs\\sql\\01_create_tables.sql と 02_sample_data.sql を 流してください（HeidiSQL の「ファイル」→「SQL ファイルを実行」でも できます）。".into());
+        }
     }
     let _ = conn.close().await;
 
