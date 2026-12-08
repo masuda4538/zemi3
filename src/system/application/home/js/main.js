@@ -403,10 +403,14 @@ const placeBoard = () => {
 window.addEventListener("resize", placeBoard);
 
 // ───────── 掲示板：今週の勉強時間ランキング（その広場の人 ＋ 自分。js/ranking.js。絵は object/board） ─────────
-//   自分は本当の今週の時間（studyTimes）・連続ログイン日数、ほかの人は仮の時間（weekSec）・連続日数（streak）
+//   自分は本当の今週の時間（studyTimes）・連続ログイン日数
+//   ほかの人は データベースの 今週の時間・連続日数（app.studyOf。ホームを 開くときに 読む）。DB に いない人は 仮の時間（weekSec）・連続日数（streak）
 /** ランキングの 人の ならび：list の人 ＋ 自分（ゲストなら 自分は 入らない） */
 function rankRows(list) {
-  const rows = list.map((f) => ({ userId: f.userId, name: f.name, color: f.color, sec: f.weekSec ?? 0, streak: f.streak }));
+  const rows = list.map((f) => {
+    const db = app.studyOf?.(f.userId);   // DB の 時間（なければ null）
+    return { userId: f.userId, name: f.name, color: f.color, sec: db ? db.weekSec : (f.weekSec ?? 0), streak: db ? db.streak : f.streak };
+  });
   const times = studyTimes();   // ゲストなら null
   if (app.user && times) {
     rows.push({

@@ -11,8 +11,12 @@
 //    invoke("account_login", { … }) のように呼ぶ（lib.rs で「account_」で はじまる名前を ここへ 渡している）
 //
 //  きまり
-//    ・user_id は 英数字 8 けた。新規登録のときに ここで作る（見まちがえやすい 0 O 1 I L は 使わない）
-//    ・ログインは「メールアドレス か ユーザ ID」と パスワード
+//    ・user_id は 半角の 英字・数字・「_」で 3〜16 文字（例：taro・nkc_2025）。新規登録のときに 自分で 決める
+//      登録画面を 開くと、メールアドレスを もとに まだ 使われていない ID を 入れておく（account_suggest_id）
+//      ほかの人と 同じ ID は 使えない（大文字と 小文字は 同じと みなす：Taro と taro は 同じ）。登録したあとは 変えられない
+//    ・ログインは メールアドレスと パスワード。2 段階で 行う
+//        ① account_check_login … あっているか だけ 確かめて、アイコン・ニックネーム・ID を 返す（ログインの 記録は しない）
+//        ② 画面で「この アカウントで 合っていますか？」→「はい」を 押したら account_login で ログインする
 //    ・パスワードは 入力した文字を そのまま入れて、そのまま くらべる（★ あとで ハッシュにするなら check_password と 入れるところを 直す）
 //    ・アイコンの画像は DB に入れない：AppData の images/avatar/<user_id>.png に 保存して、user.avatar_url に 場所だけ入れる
 //      画面には 画像を data URL（data:image/png;base64,…）にして わたす
@@ -65,6 +69,16 @@ pub struct Language {
     language_kind: i64,   // 0 プログラム言語 ／ 1 試験
 }
 
+/// ログインの 前の 確認に 出す 人（account_check_login が 返す）
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoginPreview {
+    user_id: String,
+    name: String,     // ニックネーム
+    avatar: String,   // アイコンの画像（data URL）。なければ ""
+    color: String,    // キャラクターの色（なければ ""）
+}
+
 /// 新規登録・プロフィールの変更で 画面から 送られてくる形
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -81,6 +95,8 @@ pub struct ProfileInput {
     language_ids: Vec<String>,
     #[serde(default)]
     password: String,   // 新規登録のときだけ
+    #[serde(default)]
+    user_id: String,    // 新規登録のときだけ（自分で 決めた ユーザ ID。空なら メールアドレスから 作る）
 }
 
 // ───────── 共通の 小さな関数 ─────────
@@ -92,6 +108,7 @@ fn db_err(e: sqlx::Error) -> String {
     if text.contains("ck_user_last_name_kana") { return "姓（カタカナ）は カタカナで入力してください。".into(); }
     if text.contains("ck_user_first_name_kana") { return "名（カタカナ）は カタカナで入力してください。".into(); }
     if text.contains("fk_user_gender") { return "性別が正しくありません。".into(); }
+    if text.contains("ck_user_id") { return "ユーザ ID は 半角の 英字・数字・「_」で 3〜16 文字にしてください。".into(); }
     if text.contains("doesn't exist") { return format!("データベースに テーブルが ありません（docs/sql/01_create_tables.sql と 02_sample_data.sql を 流してください）：{text}"); }
     format!("データベースの エラー：{text}")
 }
@@ -107,7 +124,7 @@ fn random_u64() -> u64 {
     h.finish()
 }
 
-/// 英数字 8 けたの ID を作る（数字と 英字が かならず 両方 入る。見まちがえやすい 0 O 1 I L は 使わない）
+/// 英数字 8 けたの ID を作る（言語・試験の ID に 使う。数字と 英字が かならず 両方 入る。見まちがえやすい 0 O 1 I L は 使わない）
 ///   すでに 使われている ID と 同じに なったときは、入れるところで 作りなおす
 fn new_id() -> String {
     const CHARS: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -116,6 +133,43 @@ fn new_id() -> String {
         if id.chars().any(|c| c.is_ascii_digit()) && id.chars().any(|c| c.is_ascii_alphabetic()) {
             return id;
         }
+    }
+}
+
+// ───────── ユーザ ID ─────────
+
+const USER_ID_MIN: usize = 3;
+const USER_ID_MAX: usize = 16;
+
+/// ユーザ ID の 形が 正しいか（半角の 英字・数字・「_」で 3〜16 文字）。だめなら 理由の文
+fn check_user_id_format(id: &str) -> Result<(), String> {
+    if id.is_empty() { return Err("ユーザ ID を入力してください。".into()); }
+    if !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err("ユーザ ID は 半角の 英字・数字・「_」だけで 入力してください。".into());
+    }
+    let n = id.chars().count();
+    if !(USER_ID_MIN..=USER_ID_MAX).contains(&n) { return Err(format!("ユーザ ID は {USER_ID_MIN}〜{USER_ID_MAX} 文字にしてください。")); }
+    Ok(())
+}
+
+/// その ユーザ ID が もう 使われているか（退会した人の ID も 使えない。大文字と 小文字は 同じと みなす）
+async fn user_id_taken(id: &str) -> Result<bool, String> {
+    Ok(sqlx::query("SELECT 1 FROM core_user WHERE user_id = ?").bind(id).fetch_optional(pool()?).await.map_err(db_err)?.is_some())
+}
+
+/// まだ 使われていない ユーザ ID を 作る。base … もとに する 文字（メールアドレスの @ の 前 など）
+///   使えない 文字は 消して 小文字に する → 使われていれば 後ろに 2・3・… を つける（taro → taro2 → taro3 …）
+async fn free_user_id(base: &str) -> Result<String, String> {
+    let mut b: String = base.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').map(|c| c.to_ascii_lowercase()).take(12).collect();
+    if b.chars().count() < USER_ID_MIN { b = format!("user{b}"); }
+    if !user_id_taken(&b).await? { return Ok(b); }
+    for n in 2..1000 {
+        let id = format!("{b}{n}");
+        if !user_id_taken(&id).await? { return Ok(id); }
+    }
+    loop {   // ここまで 使われていることは まず ないが、念のため でたらめな 数字を つける
+        let id = format!("user{}", random_u64() % 100_000_000);
+        if !user_id_taken(&id).await? { return Ok(id); }
     }
 }
 
@@ -329,25 +383,43 @@ pub async fn account_add_language(name: String, user_id: Option<String>) -> Resu
     Ok(language_of(&r))
 }
 
-/// ログイン：login_id は メールアドレス か ユーザ ID。day は 今日（"2026-12-04"。PC の 日付）
-#[tauri::command]
-pub async fn account_login(app: tauri::AppHandle, login_id: String, password: String, day: String) -> Result<User, String> {
-    let id = login_id.trim();
-    if id.is_empty() { return Err("メールアドレス か ユーザ ID を入力してください。".into()); }
+/// メールアドレスと パスワードで 1 人 さがす（あっていなければ エラー）。ログインの 記録は しない
+async fn find_by_login(mail: &str, password: &str) -> Result<MySqlRow, String> {
+    let mail = mail.trim();
+    if mail.is_empty() { return Err("メールアドレスを入力してください。".into()); }
     if password.is_empty() { return Err("パスワードを入力してください。".into()); }
     let row = sqlx::query(&format!(
-        "SELECT {USER_COLUMNS} FROM core_user u JOIN core_gender g ON g.gender_id = u.gender WHERE (u.email = ? OR u.user_id = ?) AND u.is_deleted = 0"
+        "SELECT {USER_COLUMNS} FROM core_user u JOIN core_gender g ON g.gender_id = u.gender WHERE u.email = ? AND u.is_deleted = 0"
     ))
-    .bind(id)
-    .bind(id)
+    .bind(mail)
     .fetch_optional(pool()?)
     .await
     .map_err(db_err)?;
-    let Some(row) = row else { return Err("メールアドレス（ユーザ ID）か パスワードが ちがいます。".into()) };
+    let Some(row) = row else { return Err("メールアドレスか パスワードが ちがいます。".into()) };
     let saved: String = row.get("password");
-    if !check_password(&password, &saved) {
-        return Err("メールアドレス（ユーザ ID）か パスワードが ちがいます。".into());
-    }
+    if !check_password(password, &saved) { return Err("メールアドレスか パスワードが ちがいます。".into()); }
+    Ok(row)
+}
+
+/// ログインの 前の 確認：メールアドレスと パスワードが あっていたら、その人の アイコン・ニックネーム・ID を返す
+///   画面は「この アカウントで 合っていますか？」と 聞いて、「はい」なら account_login を 呼ぶ（ここでは ログインの 記録を しない）
+#[tauri::command]
+pub async fn account_check_login(app: tauri::AppHandle, mail: String, password: String) -> Result<LoginPreview, String> {
+    let row = find_by_login(&mail, &password).await?;
+    let avatar_url: String = row.get("avatar_url");
+    Ok(LoginPreview {
+        user_id: row.get("user_id"),
+        name: row.get("user_name"),
+        avatar: read_avatar(&app, &avatar_url),
+        color: row.get("user_color"),
+    })
+}
+
+/// ログイン：メールアドレスと パスワード（もう一度 確かめる）。day は 今日（"2026-12-04"。PC の 日付）
+///   最後に ログインした 日時と、ログインした 日を 記録する
+#[tauri::command]
+pub async fn account_login(app: tauri::AppHandle, mail: String, password: String, day: String) -> Result<User, String> {
+    let row = find_by_login(&mail, &password).await?;
     let user_id: String = row.get("user_id");
     sqlx::query("UPDATE core_user SET last_login_at = NOW(), last_active_at = NOW() WHERE user_id = ?")
         .bind(&user_id)
@@ -358,17 +430,36 @@ pub async fn account_login(app: tauri::AppHandle, login_id: String, password: St
     load_user(&app, &user_id).await
 }
 
-/// 新規登録：ユーザ ID を作って 入れる → その人で ログインした状態の User を返す
+/// 新規登録の 画面を 開いたとき・メールアドレスを 入れたとき：まだ 使われていない ユーザ ID を 1 つ 返す
+///   base … もとに する 文字（メールアドレスの @ の 前。空なら user）
+#[tauri::command]
+pub async fn account_suggest_id(base: String) -> Result<String, String> {
+    let base = base.split('@').next().unwrap_or("").to_string();
+    free_user_id(if base.is_empty() { "user" } else { &base }).await
+}
+
+/// 新規登録で 入力した ユーザ ID が 使えるか（使えれば ok、だめなら 理由の文の エラー）
+#[tauri::command]
+pub async fn account_check_id(user_id: String) -> Result<(), String> {
+    let id = user_id.trim();
+    check_user_id_format(id)?;
+    if user_id_taken(id).await? { return Err("その ユーザ ID は もう 使われています。ほかの ID に してください。".into()); }
+    Ok(())
+}
+
+/// 新規登録：自分で 決めた ユーザ ID で 入れる → その人で ログインした状態の User を返す
+///   ユーザ ID が 空なら メールアドレスから 作る。もう 使われていたら エラー（ほかの人が 先に 登録した ときなど）
 #[tauri::command]
 pub async fn account_register(app: tauri::AppHandle, input: ProfileInput, day: String) -> Result<User, String> {
     check_input(&input)?;
     if input.password.chars().count() < 8 { return Err("パスワードは 8 文字以上にしてください。".into()); }
+    let user_id = match input.user_id.trim() {
+        "" => free_user_id(input.mail.trim().split('@').next().unwrap_or("")).await?,
+        id => id.to_string(),
+    };
+    check_user_id_format(&user_id)?;
+    if user_id_taken(&user_id).await? { return Err("その ユーザ ID は もう 使われています。ほかの ID に してください。".into()); }
     let mut tx = pool()?.begin().await.map_err(db_err)?;
-    // 使われていない ID を さがす（ほとんど 1 回で 見つかる）
-    let mut user_id = new_id();
-    while sqlx::query("SELECT 1 FROM core_user WHERE user_id = ?").bind(&user_id).fetch_optional(&mut *tx).await.map_err(db_err)?.is_some() {
-        user_id = new_id();
-    }
     sqlx::query(
         "INSERT INTO core_user (user_id, user_name, last_name, first_name, last_name_kana, first_name_kana, email, password, birthday, gender, \
          last_login_at, last_active_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())",
@@ -385,7 +476,10 @@ pub async fn account_register(app: tauri::AppHandle, input: ProfileInput, day: S
     .bind(input.gender_id)
     .execute(&mut *tx)
     .await
-    .map_err(db_err)?;
+    .map_err(|e| {
+        // 確かめた あとに、ほかの人が 同じ ID で 先に 登録した とき（PRIMARY の かぶり）
+        if e.to_string().contains("for key 'PRIMARY'") { "その ユーザ ID は もう 使われています。ほかの ID に してください。".to_string() } else { db_err(e) }
+    })?;
     save_languages(&mut tx, &user_id, &input.language_ids).await?;
     tx.commit().await.map_err(db_err)?;
     add_login_day(&user_id, &day).await?;
@@ -493,7 +587,10 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
         account_genders,
         account_languages,
         account_add_language,
+        account_check_login,
         account_login,
+        account_suggest_id,
+        account_check_id,
         account_register,
         account_get_me,
         account_update_me,

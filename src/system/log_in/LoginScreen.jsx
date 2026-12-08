@@ -2,11 +2,11 @@
 //  ログインの画面（スタート画面のあとに出る）★ 見た目は login-screen.css、文はここ
 //
 //  ・ログインしていないときは、アプリの中に入る前にこの画面を出します（ゲストでは使えません）
-//      ログイン … メールアドレス か ユーザ ID と パスワード（データベースの user テーブル）
+//      ログイン … メールアドレスと パスワード（データベースの user テーブル）。「この アカウントで 合っていますか？」を 出してから 入る
 //      新規登録 … 下の「新規登録」で切りかえ（中身は LoginForm.jsx）
 //  ・一度ログインしたら、ログアウトするまで覚えています（次の起動からは、すぐホームが開く）
 //  ・最後に使ってから 3 か月以上たったときは、もう一度ログインしてもらいます（session.js）
-//      → 前の人のログイン ID を入れておき、上にお知らせを出す
+//      → 前の人の メールアドレスを入れておき、上にお知らせを出す
 //  ・ログイン・新規登録ができたら「ようこそ画面」（スタッピーと「ようこそ、〇〇さん！」）を出し、
 //    Enter キー（またはボタン）を押したら、アプリ（ホーム）に入る → 下の Welcome
 //  呼んでいるところ：core/App.jsx（ログインしていないとき、サイドバーと画面のかわりにこれを出す）
@@ -17,7 +17,7 @@ import LoginForm from "./LoginForm";
 import NatureBackground from "./NatureBackground";   // うしろの背景（青空と草原）
 import { IMAGES } from "../object/character/images.js";   // スタッピーの絵（src/system/object/character/images）
 import { APP_TITLE } from "../core/config";
-import { SESSION_MONTHS } from "./session.js";
+import { SESSION_MONTHS, expiredUserMail } from "./session.js";
 import "./login-screen.css";
 
 /** ようこそ画面の Enter を受け付けるまでの時間（ミリ秒）。ログインの Enter を押しっぱなしにしても、すぐ進まないように */
@@ -42,7 +42,7 @@ export default function LoginScreen({ onLogin, expiredId = "" }) {
         </div>
         <LoginForm
           onLogin={(user, how = "login") => setWelcome({ user, how })}
-          initialId={expiredId}
+          initialMail={expiredId ? expiredUserMail() : ""}
           notice={expiredId ? `最後に使ってから ${SESSION_MONTHS} か月以上たったので、もう一度ログインしてください。` : ""}
         />
       </div>
@@ -72,8 +72,8 @@ function Welcome({ user, how, onEnter }) {
       <img className="gate-owl" src={IMAGES.main} alt="" draggable="false" />
       <h2>ようこそ、{user.name} さん！</h2>
       <p>{how === "register" ? "はじめまして！ これからいっしょに学んでいこうね。" : "今日もいっしょに学ぼう！"}</p>
-      {/* 新規登録のときは、作られた ユーザ ID を 見せる（メールアドレスの かわりに ログインに 使える） */}
-      {how === "register" && <p className="gate-userid">あなたの ユーザ ID は <b>{user.userId}</b> です（メールアドレスの かわりに ログインに 使えます）</p>}
+      {/* 新規登録のときは、決めた ユーザ ID を 見せる（アカウント画面でも 見られる） */}
+      {how === "register" && <p className="gate-userid">あなたの ユーザ ID は <b>{user.userId}</b> です（アカウント画面で いつでも 見られます）</p>}
       <button type="button" className="gate-enter" onClick={onEnter}>
         <kbd>Enter</kbd> キーを押してはじめる
       </button>

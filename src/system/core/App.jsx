@@ -33,10 +33,11 @@ import { findAchievement, ALL } from "../pages/achievements/achievement-list.js"
 import { logout, savedUser, expiredUserId, touchSession } from "../log_in/session.js";
 import { recordLogin } from "./storage/logins.js";
 import { setUsagePage } from "./storage/usage.js";
+import { loadAppData } from "./storage/app-data.js";   // ページを 開く前に、必要な データを データベースから 読む
 import {
   DEFAULTS, loadSettings, saveSettings, applySettings, applyStartup, effectiveTheme, watchSystemTheme,
 } from "../pages/settings/settings.js";
-import { APP_TITLE, START_PAGE, findPage } from "./page-list";
+import { APP_TITLE, START_PAGE, findPage, isHtmlPage } from "./page-list";
 import { comboFromEvent, actionOfCombo } from "./shortcuts.js";
 import { watchExit } from "../start-end/exit-confirm.js";   // 終了画面（閉じる前の確認）
 import { ThemeContext } from "./theme-context.js";   // ダーク／ホワイトの切り替え（上のバーのボタンで使う）
@@ -123,8 +124,9 @@ export default function App() {
     const page = findPage(current);
     const my = ++ticket.current;
     document.title = `${page.name} - ${APP_TITLE}`;
-    loadPage(page)
-      .then((Component) => {
+    // HTML の アプリは AppFrame が ロード画面の あいだに 読む。それ以外（記録の ページなど）は ここで 読んでから 出す
+    Promise.all([loadPage(page), isHtmlPage(page) ? null : loadAppData(page.id)])
+      .then(([Component]) => {
         if (my !== ticket.current) return;
         setError("");
         setShown({ page, Component });

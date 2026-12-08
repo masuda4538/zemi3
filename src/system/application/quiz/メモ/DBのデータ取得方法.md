@@ -238,7 +238,7 @@ friends_〇〇 ・ records_〇〇 ・ achieve_〇〇 … アプリではない �
 | `core_login_history` | ログインした日（1 日 1 行） |
 
 - この アプリで テーブルを 作るときは、名前の 頭に **`quiz_`** を つける。アプリの id（`core/page-list.js` の id）は 略さない。
-- ユーザを 指す 列は `user_id CHAR(8)` にして、`core_user (user_id)` に つなぐ（`FOREIGN KEY`）。
+- ユーザを 指す 列は `user_id VARCHAR(16)` にして、`core_user (user_id)` に つなぐ（`FOREIGN KEY`）。
 - `core_` の テーブルには つないで よい。ほかの アプリの テーブルには つながない。`core_` の テーブルの 形（列）は かってに 変えない。
 
 ## 8. 大事なこと
@@ -246,7 +246,7 @@ friends_〇〇 ・ records_〇〇 ・ achieve_〇〇 … アプリではない �
 - **SQL に 値を 直接 つなげない**。`format!("… WHERE user_id = '{}'", id)` は ダメ（入力しだいで ほかの データを 読まれたり 消されたりする：SQL インジェクション）。
   値は かならず `?` ＋ `.bind(値)`。
 - テーブル名・列名・型は 作る SQL（`docs/sql/01_create_tables.sql`）・設計書と 同じにする。変えたいときは みんなに 相談する。
-- ユーザーを表す列は、どの テーブルも `user_id CHAR(8)`（`core_user.user_id` と 同じ。英数字 8 けた）。
+- ユーザーを表す列は、どの テーブルも `user_id VARCHAR(16)`（`core_user.user_id` と 同じ。新規登録で 自分で 決める ID：半角の 英字・数字・「_」で 3〜16 文字）。
 - 画像は DB に入れない。`images` フォルダーに置いて、DB には 場所（文字）だけ 入れる。
 - テーブルや DB を 消す SQL（DROP・TRUNCATE）は プログラムに 書かない（DB の削除は 手で行う）。
 

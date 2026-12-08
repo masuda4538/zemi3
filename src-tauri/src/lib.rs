@@ -19,6 +19,8 @@
 //    つながらなかったときは invoke("db_reconnect") で もう一度 つなげる（.env も 読みなおす）
 //  アカウント（ログイン・新規登録・プロフィール・ログインした日）… src/account.rs（DB の user などの テーブルを使う）
 //    画面の log_in/session.js などが invoke("account_login") のように呼ぶ（「account_」で はじまる名前は 下で 先に受け取る）
+//  学習の記録（アプリを 開いていた 時間・学習時間の 内訳・大事な 数・ランキング）… src/records.rs（DB の records_ の テーブル）
+//    画面の core/storage/usage.js・stats.js・app-data.js が invoke("records_load") のように呼ぶ（「records_」も 下で 先に受け取る）
 //
 //  使っているプラグイン
 //    opener … URL やフォルダーを開く（設定画面の「フォルダを開く」、app.openUrl）
@@ -26,6 +28,7 @@
 // ═══════════════════════════════════════════════════════════════
 pub mod db;   // データベースへの接続（src/db.rs）
 pub mod account;   // アカウント（src/account.rs）
+pub mod records;   // 学習の記録（src/records.rs）
 
 use tauri::ipc::{Invoke, InvokeBody};
 use tauri::Runtime;
@@ -98,6 +101,9 @@ pub fn run() {
             // 本体の関数：account_… … ログイン・新規登録・プロフィール など（src/account.rs）
             if invoke.message.command().starts_with("account_") {
                 return account::handler()(invoke);
+            }
+            if invoke.message.command().starts_with("records_") {
+                return records::handler()(invoke);
             }
             match app_of(&invoke) {
                 Some(app) => route(&app, invoke),

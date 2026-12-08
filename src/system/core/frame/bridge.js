@@ -27,6 +27,9 @@
 //    app.usage("2026-11-01", "2026-11-30") … その間にアプリを開いていた時間（ゲストなら null）
 //                                      { total: 秒, apps: { quiz: 秒, … }, days, byDay: { 日付: { total, apps } }, byHour: [0〜23 時の { total, apps }] }
 //    app.onUsageChange(関数)         … 使った時間の記録が増えたら呼ぶ（30 秒ごとなど）
+//    app.studyOf("taro")             … ほかの人の 勉強時間と 連続ログイン日数（データベースから。ホームを 開くときに 読む。core/storage/ranking.js）
+//                                      { todaySec, weekSec, lastWeekSec, totalSec, streak }（読んでいない・DB に いない人は null）
+//    ※ 学習の記録（時間・内訳・大事な数）は データベースに 保存する。アプリを 開くときに、ロード画面の あいだに 読む（core/storage/app-data.js）
 //
 //  左のサイドバー（src/system/sidebar/index.html）だけで使えるもの（core/components/SidebarFrame.jsx が足す）
 //    app.sidebar.state()             … { current（開いているページの id）, theme, user, top: [ページ], bottom: [ページ] }
@@ -54,6 +57,7 @@ import {
 } from "../storage/achievements.js";
 import { getLoginDays, onLoginsChange } from "../storage/logins.js";
 import { getUsage, onUsageChange } from "../storage/usage.js";
+import { getRanking } from "../storage/ranking.js";
 import { addStudyTime, getStat, setStat, addStat, getAllStats, onStatsChange } from "../storage/stats.js";
 import { ALL, RARITIES } from "../../pages/achievements/achievement-list.js";
 
@@ -263,6 +267,7 @@ function createApp(win) {
     loginDays: () => getLoginDays(),
     onLoginDaysChange: (fn) => watch(onLoginsChange, fn),
     usage: (from, to) => getUsage(from, to),
+    studyOf: (userId) => getRanking(userId),
     startStudy: (id) => startStudy(id),
     stopStudy: () => stopStudy(),
     addStudyTime: (id, sec) => addStudyTime(page.id, id, sec),

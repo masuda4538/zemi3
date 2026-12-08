@@ -8,8 +8,11 @@
 //  プロフィールの変更などは core/storage/account.js にあります。
 //
 //  ★ データベース（MariaDB の user テーブル）を使います（Rust：src-tauri/src/account.rs）
-//    ・ログイン … 「メールアドレス か ユーザ ID」と パスワード（invoke("account_login")）
-//    ・新規登録 … user テーブルに 入れる。ユーザ ID（英数字 8 けた）は アプリが 作る（invoke("account_register")）
+//    ・ログイン … メールアドレスと パスワード。2 段階：
+//        checkLogin で あっているか 確かめて（アイコン・ニックネーム・ID が 返る。まだ ログインしない）
+//        画面で「この アカウントで 合っていますか？」→「はい」で login（invoke("account_login")）
+//    ・新規登録 … user テーブルに 入れる。ユーザ ID は 自分で 決める（invoke("account_register")）
+//        suggestUserId … まだ 使われていない ID を 1 つ もらう ／ checkUserIdFree … その ID が 使えるか
 //    ・DB に つながっていないときは、ログイン・新規登録が できない（理由の文が 出る）
 //      ただし、前に ログインして 覚えている人は、そのまま 使える（起動したときに DB に つながっていれば、DB の 最新の 情報に する）
 //    ・ブラウザで 開いたとき（npm run dev）は DB が 使えないので、ログイン・新規登録は できない
@@ -116,8 +119,10 @@ export async function initSession() {
   }
 }
 
-/** 起動したときに、期限が切れてログインし直してもらう人のログイン ID（なければ ""） */
+/** 起動したときに、期限が切れてログインし直してもらう人の ID（なければ ""） */
 export const expiredUserId = () => expiredUser?.userId ?? "";
+/** その人の メールアドレス（ログインの 欄に はじめから 入れておく。なければ ""） */
+export const expiredUserMail = () => expiredUser?.mail ?? "";
 
 /** 「今使っている」と記録する（ログインしている間、core/App.jsx が起動したときと 1 時間ごとに呼ぶ）
  *  DB の user.last_active_at も 今の 日時に する（オンラインの 表示に 使う。つながっていなければ しない） */
@@ -153,7 +158,7 @@ async function saveSession() {
 export const savedUser = () => (me ? copy(me) : null);
 
 /** 新規登録（入力のチェックは register.js で済んでいる）。DB の user に 入れて、その人で ログインした状態になる
- *  ユーザ ID（英数字 8 けた）は Rust が 作る（返ってきた user.userId） */
+ *  ユーザ ID は input.userId（自分で 決めた ID。もう 使われていたら エラーの 文が throw される） */
 export async function register(input) {
   me = await callAccount("account_register", { input, day: today() });
   expiredUser = null;
@@ -162,12 +167,32 @@ export async function register(input) {
   return copy(me);
 }
 
-/** ログイン：loginId は メールアドレス か ユーザ ID。DB の パスワードと くらべる */
-export async function login(loginId, password) {
-  const id = (loginId ?? "").trim();
-  if (!id) throw "メールアドレス か ユーザ ID を入力してください。";
+/** まだ 使われていない ユーザ ID を 1 つ もらう（mail … メールアドレス。@ の 前を もとに 作る：taro → 使われていれば taro2） */
+export async function suggestUserId(mail) {
+  return callAccount("account_suggest_id", { base: (mail ?? "").trim() });
+}
+
+/** その ユーザ ID が 使えるか：使えれば ""、だめなら 理由の文（形が ちがう・もう 使われている） */
+export async function checkUserIdFree(userId) {
+  try { await callAccount("account_check_id", { userId: (userId ?? "").trim() }); return ""; }
+  catch (err) { return String(err); }
+}
+
+/** ログインの 前の 確認：メールアドレスと パスワードが あっていたら { userId, name, avatar, color } を返す
+ *  （まだ ログインしない。画面で「この アカウントで 合っていますか？」と 聞いてから login を 呼ぶ） */
+export async function checkLogin(mail, password) {
+  const m = (mail ?? "").trim();
+  if (!m) throw "メールアドレスを入力してください。";
   if (!password) throw "パスワードを入力してください。";
-  me = await callAccount("account_login", { loginId: id, password, day: today() });
+  return callAccount("account_check_login", { mail: m, password });
+}
+
+/** ログイン：メールアドレスと パスワード（checkLogin で 確かめた あと、「はい」を 押したら 呼ぶ） */
+export async function login(mail, password) {
+  const m = (mail ?? "").trim();
+  if (!m) throw "メールアドレスを入力してください。";
+  if (!password) throw "パスワードを入力してください。";
+  me = await callAccount("account_login", { mail: m, password, day: today() });
   expiredUser = null;
   await saveSession();
   await touchSession();

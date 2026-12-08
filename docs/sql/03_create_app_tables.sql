@@ -31,11 +31,12 @@
 --  きまり（01 と 同じ）
 --    ・ID は 英数字 8 けた（CHAR(8)。例：K7QD2M4X）。AUTO_INCREMENT は 使わない（行を 入れるときに アプリが ID を 作る）
 --      ただし app_id（home など）・stamp_id（good など）は、プログラムの id と 同じ 文字
---    ・ユーザを 指す 列は user_id（など）CHAR(8) で、core_user (user_id) に つなぐ
+--    ・ユーザを 指す 列（user_id・from_user_id・created_by など）は VARCHAR(16) で、core_user (user_id) に つなぐ
+--      （ユーザ ID は 新規登録で 自分で 決める。半角の 英字・数字・「_」で 3〜16 文字）
 --    ・2 つ以上の 列の 組み合わせが PK の テーブルは、その 組み合わせで 1 行（同じ 組は 2 行 入らない）
 --    ・画像は DB に 入れない（スタンプの 絵は public/images/stamp。DB には 場所だけ）
---  ※ 今の アプリの 画面は、まだ この テーブルを 使っていない（チャットなどは PC の 中に 保存している）。
---    DB を 使う 機能を 作るときに、この テーブルを 読み書きする
+--  ※ 記録（records_）の テーブルは アプリが 読み書きしている（src-tauri/src/records.rs。アプリを 開くときに 読む）
+--    フレンド・チャット（friends_）・アチーブ（achieve_）の テーブルは、まだ 使っていない（今は PC の 中に 保存している）
 -- ═══════════════════════════════════════════════════════════════
 
 USE zemi3;
@@ -63,8 +64,8 @@ CREATE TABLE IF NOT EXISTS core_app (
 --   ホームの ポストの「フレンド申請」は、status が 0 で to_user_id が 自分の もの
 CREATE TABLE IF NOT EXISTS friends_request (
   request_id   CHAR(8)    NOT NULL,
-  from_user_id CHAR(8)    NOT NULL,         -- 申請した人
-  to_user_id   CHAR(8)    NOT NULL,         -- 申請された人
+  from_user_id VARCHAR(16) NOT NULL,         -- 申請した人
+  to_user_id   VARCHAR(16) NOT NULL,         -- 申請された人
   status       TINYINT(1) NOT NULL DEFAULT 0,
   created_at   DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP,
   responded_at DATETIME   NULL,             -- 返事を した 日時（申請中は NULL）
@@ -81,8 +82,8 @@ CREATE TABLE IF NOT EXISTS friends_request (
 --   is_favorite：0 ふつう ／ 1 お気に入り（★。ホームの 広場の 分け方にも 使う）
 --   フレンドを やめるときは 2 行とも 消す
 CREATE TABLE IF NOT EXISTS friends_list (
-  user_id        CHAR(8)    NOT NULL,
-  friend_user_id CHAR(8)    NOT NULL,
+  user_id        VARCHAR(16) NOT NULL,
+  friend_user_id VARCHAR(16) NOT NULL,
   is_favorite    TINYINT(1) NOT NULL DEFAULT 0,
   created_at     DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP,   -- フレンドに なった 日時
   updated_at     DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -110,14 +111,14 @@ CREATE TABLE IF NOT EXISTS friends_stamp (
 -- トーク（1 対 1 の 個人トークと、何人かで 話す グループトーク）
 --   room_type：0 個人トーク ／ 1 グループトーク
 --   room_name・room_color：グループトークの ときだけ（色は #0ea5e9 のような 形）
---   pair_key：個人トークの とき「小さいほうの ユーザ ID:大きいほうの ユーザ ID」。同じ 2 人の トークが 2 つ できないように する
+--   pair_key：個人トークの とき「小さいほうの ユーザ ID:大きいほうの ユーザ ID」（ID は 小文字に そろえる）。同じ 2 人の トークが 2 つ できないように する
 CREATE TABLE IF NOT EXISTS friends_chat_room (
   room_id    CHAR(8)     NOT NULL,
   room_type  TINYINT(1)  NOT NULL,
   room_name  VARCHAR(20) NULL,
   room_color VARCHAR(7)  NULL,
-  pair_key   VARCHAR(17) NULL,
-  created_by CHAR(8)     NOT NULL,          -- 作った人
+  pair_key   VARCHAR(33) NULL,
+  created_by VARCHAR(16)  NOT NULL,          -- 作った人
   created_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (room_id),
@@ -132,7 +133,7 @@ CREATE TABLE IF NOT EXISTS friends_chat_room (
 --   left_at が NULL でない 人は、グループから ぬけた 人
 CREATE TABLE IF NOT EXISTS friends_chat_member (
   room_id      CHAR(8)  NOT NULL,
-  user_id      CHAR(8)  NOT NULL,
+  user_id      VARCHAR(16) NOT NULL,
   joined_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,   -- 入った 日時
   left_at      DATETIME NULL,                                 -- ぬけた 日時
   last_read_at DATETIME NULL,                                 -- 最後に 読んだ 日時
@@ -145,7 +146,7 @@ CREATE TABLE IF NOT EXISTS friends_chat_member (
 -- チャットで 送った 問題（題名）。送った あとに 元の 問題を 直しても 変わらないように、送るときの 中身を 入れておく
 CREATE TABLE IF NOT EXISTS friends_quiz (
   quiz_id    CHAR(8)      NOT NULL,
-  user_id    CHAR(8)      NOT NULL,         -- 作った人（送った人）
+  user_id    VARCHAR(16)   NOT NULL,         -- 作った人（送った人）
   title      VARCHAR(100) NOT NULL,
   created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (quiz_id),
@@ -184,7 +185,7 @@ CREATE TABLE IF NOT EXISTS friends_quiz_choice (
 CREATE TABLE IF NOT EXISTS friends_chat_message (
   message_id     CHAR(8)       NOT NULL,
   room_id        CHAR(8)       NOT NULL,
-  sender_user_id CHAR(8)       NULL,
+  sender_user_id VARCHAR(16)    NULL,
   message_type   TINYINT(1)    NOT NULL,
   body           VARCHAR(2000) NULL,
   stamp_id       VARCHAR(20)   NULL,
@@ -206,7 +207,7 @@ CREATE TABLE IF NOT EXISTS friends_chat_message (
 -- ピン止めした メッセージ（人ごとに ちがう。自分が ピン止めしても、相手の 画面には 出ない）
 --   一覧は pinned_at の 新しい 順（あとから ピン止めした ものほど 上）
 CREATE TABLE IF NOT EXISTS friends_message_pin (
-  user_id    CHAR(8)  NOT NULL,
+  user_id    VARCHAR(16) NOT NULL,
   message_id CHAR(8)  NOT NULL,
   pinned_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id, message_id),
@@ -217,7 +218,7 @@ CREATE TABLE IF NOT EXISTS friends_message_pin (
 -- 自分で 作る トークの 分類（例：クラス・部活）。分類の タブに なる。分類名は 12 文字まで。同じ 名前は 作れない
 CREATE TABLE IF NOT EXISTS friends_talk_category (
   category_id   CHAR(8)     NOT NULL,
-  user_id       CHAR(8)     NOT NULL,
+  user_id       VARCHAR(16)  NOT NULL,
   category_name VARCHAR(12) NOT NULL,
   created_at    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -240,7 +241,7 @@ CREATE TABLE IF NOT EXISTS friends_talk_category_item (
 --   tab_key：solo 個人 ／ fav お気に入り ／ unread 未読 ／ online オンライン ／ rooms グループ ／ cat:<category_id> 自分で 作った 分類
 --   分類を 消したら、その cat: の 行も 消す
 CREATE TABLE IF NOT EXISTS friends_talk_tab_order (
-  user_id    CHAR(8)     NOT NULL,
+  user_id    VARCHAR(16)  NOT NULL,
   tab_key    VARCHAR(20) NOT NULL,
   sort_order INT         NOT NULL,
   PRIMARY KEY (user_id, tab_key),
@@ -255,7 +256,7 @@ CREATE TABLE IF NOT EXISTS friends_talk_tab_order (
 --   use_hour：0〜23（何時に 使ったか。ホームの 棒グラフ）
 --   ランキング（今日・今週・先週・これまでの 勉強時間）は seconds の 合計、連続日数は use_date が 続いている 日数
 CREATE TABLE IF NOT EXISTS records_usage_time (
-  user_id  CHAR(8)     NOT NULL,
+  user_id  VARCHAR(16)  NOT NULL,
   app_id   VARCHAR(20) NOT NULL,
   use_date DATE        NOT NULL,
   use_hour TINYINT     NOT NULL,
@@ -269,7 +270,7 @@ CREATE TABLE IF NOT EXISTS records_usage_time (
 
 -- 学習時間の 内訳（アプリの 中で 何を していたか）。time_key は home_setting/<アプリ>.js の time の id（例：quiz の make・answer）
 CREATE TABLE IF NOT EXISTS records_study_time (
-  user_id    CHAR(8)     NOT NULL,
+  user_id    VARCHAR(16)  NOT NULL,
   app_id     VARCHAR(20) NOT NULL,
   time_key   VARCHAR(30) NOT NULL,
   study_date DATE        NOT NULL,
@@ -281,7 +282,7 @@ CREATE TABLE IF NOT EXISTS records_study_time (
 
 -- アプリごとの 大事な 数。stat_key は home_setting/<アプリ>.js の stats の id（例：timer の pomodoro）
 CREATE TABLE IF NOT EXISTS records_user_stat (
-  user_id    CHAR(8)     NOT NULL,
+  user_id    VARCHAR(16)  NOT NULL,
   app_id     VARCHAR(20) NOT NULL,
   stat_key   VARCHAR(30) NOT NULL,
   stat_value INT         NOT NULL DEFAULT 0,
@@ -318,7 +319,7 @@ CREATE TABLE IF NOT EXISTS achieve_item (
 -- ユーザの アチーブ。unlocked_at が NULL なら まだ 手に入れていない（progress だけ たまっている）
 --   フレンドの「アチーブの 取得率」＝ unlocked_at が 入っている 数 ÷ achieve_item の 行の 数
 CREATE TABLE IF NOT EXISTS achieve_user (
-  user_id        CHAR(8)  NOT NULL,
+  user_id        VARCHAR(16) NOT NULL,
   achievement_id CHAR(8)  NOT NULL,
   progress       INT      NOT NULL DEFAULT 0,
   unlocked_at    DATETIME NULL,
