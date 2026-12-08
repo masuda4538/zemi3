@@ -309,9 +309,169 @@ pub fn delete_project_dir<R: Runtime>(
     Ok(())
 }
 
+// ===================================================================
+// 専用の問題フォルダ（problems/）での JSON ファイル形式管理
+// ===================================================================
+
+/// 専用の問題フォルダを取得する
+/// - 開発環境で `src/system/application/programming/problems` が存在する場合はそこを優先利用
+/// - それ以外（配布環境など）は `app_data_dir/problems` を自動作成して利用
+fn get_problems_root<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    if let Some(repo_root) = Path::new(env!("CARGO_MANIFEST_DIR")).parent() {
+        let dev_problems_dir = repo_root
+            .join("src")
+            .join("system")
+            .join("application")
+            .join("programming")
+            .join("problems");
+        if dev_problems_dir.exists() && dev_problems_dir.is_dir() {
+            return Ok(dev_problems_dir);
+        }
+    }
+
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("problems");
+    if !dir.exists() {
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    }
+    Ok(dir)
+}
+
+/// 問題 JSON ファイル名を検証・正規化する（拡張子 .json 必須・パストラバーサル禁止）
+pub fn normalize_problem_filename(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.contains("..")
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+    {
+        return Err("無効な問題ファイル名です".to_string());
+    }
+    let name = if trimmed.ends_with(".json") {
+        trimmed.to_string()
+    } else {
+        format!("{}.json", trimmed)
+    };
+    Ok(name)
+}
+
+/// 指定ディレクトリ内の全問題 JSON ファイルを読み込んで id 昇順で返す
+pub fn read_problem_files_in_dir(dir: &Path) -> Result<Vec<serde_json::Value>, String> {
+    if !dir.exists() {
+        return Ok(vec![]);
+    }
+    let mut items: Vec<serde_json::Value> = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(fname) = entry.file_name().to_str().map(|s| s.to_string()) else {
+            continue;
+        };
+        if !fname.ends_with(".json") {
+            continue;
+        }
+        if let Ok(raw) = fs::read_to_string(&path) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                if val.is_object() {
+                    items.push(val);
+                }
+            }
+        }
+    }
+
+    items.sort_by(|a, b| {
+        let id_a = a.get("id").and_then(|v| v.as_i64()).unwrap_or(i64::MAX);
+        let id_b = b.get("id").and_then(|v| v.as_i64()).unwrap_or(i64::MAX);
+        id_a.cmp(&id_b).then_with(|| {
+            let tid_a = a.get("taskId").and_then(|v| v.as_str()).unwrap_or("");
+            let tid_b = b.get("taskId").and_then(|v| v.as_str()).unwrap_or("");
+            tid_a.cmp(tid_b)
+        })
+    });
+
+    Ok(items)
+}
+
+/// 専用問題フォルダのフルパスを返す
+#[tauri::command]
+pub fn get_problems_dir<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
+    let dir = get_problems_root(&app)?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
+/// 専用問題フォルダ内の全問題 JSON を一覧取得する
+#[tauri::command]
+pub fn list_problem_files<R: Runtime>(app: AppHandle<R>) -> Result<Vec<serde_json::Value>, String> {
+    let dir = get_problems_root(&app)?;
+    read_problem_files_in_dir(&dir)
+}
+
+/// 指定した問題を専用問題フォルダへ JSON ファイルとして保存する
+#[tauri::command]
+pub fn save_problem_file<R: Runtime>(
+    app: AppHandle<R>,
+    file_name: String,
+    problem: serde_json::Value,
+) -> Result<String, String> {
+    if !problem.is_object() {
+        return Err("問題データは JSON オブジェクトである必要があります".to_string());
+    }
+    let dir = get_problems_root(&app)?;
+    let safe_name = normalize_problem_filename(&file_name)?;
+    let target = safe_join(&dir, &safe_name)?;
+    let pretty = serde_json::to_string_pretty(&problem).map_err(|e| e.to_string())?;
+    fs::write(&target, format!("{}\n", pretty))
+        .map_err(|e| format!("問題JSONの保存失敗: {}", e))?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+/// 専用問題フォルダから指定した問題 JSON ファイルを削除する
+#[tauri::command]
+pub fn delete_problem_file<R: Runtime>(
+    app: AppHandle<R>,
+    file_name: String,
+) -> Result<bool, String> {
+    let dir = get_problems_root(&app)?;
+    let safe_name = normalize_problem_filename(&file_name)?;
+    let target = safe_join(&dir, &safe_name)?;
+    if target.exists() && target.is_file() {
+        fs::remove_file(&target).map_err(|e| format!("問題JSONの削除失敗: {}", e))?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_problem_json_dir_roundtrip_and_sorting() {
+        let tmp = std::env::temp_dir().join(format!("codelab_prob_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let p2 = serde_json::json!({ "id": 2, "taskId": "task_python_002", "title": "2問目" });
+        let p1 = serde_json::json!({ "id": 1, "taskId": "task_python_001", "title": "1問目" });
+        fs::write(tmp.join("task_python_002.json"), serde_json::to_string_pretty(&p2).unwrap()).unwrap();
+        fs::write(tmp.join("task_python_001.json"), serde_json::to_string_pretty(&p1).unwrap()).unwrap();
+
+        let list = read_problem_files_in_dir(&tmp).unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].get("id").and_then(|v| v.as_i64()), Some(1));
+        assert_eq!(list[1].get("id").and_then(|v| v.as_i64()), Some(2));
+
+        assert!(normalize_problem_filename("../bad.json").is_err());
+        assert_eq!(normalize_problem_filename("custom_101").unwrap(), "custom_101.json");
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
 
     #[test]
     fn test_safe_join_blocks_traversal() {

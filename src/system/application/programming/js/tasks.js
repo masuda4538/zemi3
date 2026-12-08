@@ -4,9 +4,115 @@
 
 let taskSearchQuery = '';
 const CUSTOM_TASKS_STORAGE_KEY = 'codelab_custom_tasks';
+let problemsDirPathCache = '';
 
 /**
- * ローカル保存された自作シナリオ（カスタム課題）を tasks 配列へ復元する
+ * 課題オブジェクトに対応する専用フォルダ内の JSON ファイル名を返す
+ */
+function getProblemJsonFileName(task) {
+    const base = (task?.taskId && String(task.taskId).trim())
+        ? String(task.taskId).trim()
+        : `task_${task?.id ?? Date.now()}`;
+    return base.endsWith('.json') ? base : `${base}.json`;
+}
+
+/**
+ * サイドバーおよびヘッダーのカテゴリ件数表示を現在の tasks 配列に合わせて更新する
+ */
+function updateTaskCategoryCounts() {
+    const counts = {
+        all: tasks.length,
+        output: tasks.filter(t => t.category === 'output').length,
+        calc: tasks.filter(t => t.category === 'calc').length,
+        branch: tasks.filter(t => t.category === 'branch').length,
+        loop: tasks.filter(t => t.category === 'loop').length
+    };
+
+    Object.entries(counts).forEach(([key, cnt]) => {
+        const catBtn = document.getElementById(`cat-${key}`);
+        if (catBtn) {
+            const countSpan = catBtn.querySelector('span.font-mono');
+            if (countSpan) countSpan.innerText = String(cnt);
+        }
+    });
+
+    const dropdown = document.getElementById('headerCategoryDropdown');
+    if (dropdown) {
+        const labelMap = {
+            all: `すべて (${counts.all})`,
+            output: `基本出力・入力 (${counts.output})`,
+            calc: `変数・計算 (${counts.calc})`,
+            branch: `条件分岐 (${counts.branch})`,
+            loop: `リスト・ループ (${counts.loop})`
+        };
+        Array.from(dropdown.options).forEach(opt => {
+            if (labelMap[opt.value]) opt.textContent = labelMap[opt.value];
+        });
+    }
+}
+
+/**
+ * 専用問題フォルダ（problems/）から全 JSON 問題を読み込み、tasks 配列を同期する
+ * - フォルダが空の初回起動時は初期課題を JSON ファイルとして書き出す
+ * - 旧 localStorage の自作課題があれば専用フォルダへ自動移行保存する
+ */
+async function loadProblemsFromDisk() {
+    try {
+        const dirPath = await invokeRust('get_problems_dir').catch(() => '');
+        if (dirPath) problemsDirPathCache = dirPath;
+
+        const loaded = await invokeRust('list_problem_files');
+        if (Array.isArray(loaded) && loaded.length > 0) {
+            const valid = loaded.filter(item => item && item.id !== undefined && item.title);
+            if (valid.length > 0) {
+                tasks.splice(0, tasks.length, ...valid);
+            }
+        } else if (tasks.length > 0) {
+            // 初回起動でフォルダが空の場合は標準課題を JSON ファイルとして書き出す
+            for (const t of tasks) {
+                await invokeRust('save_problem_file', {
+                    fileName: getProblemJsonFileName(t),
+                    problem: t
+                }).catch(() => {});
+            }
+        }
+
+        // 旧 localStorage の自作課題が専用フォルダに未保存なら自動移行する
+        try {
+            const raw = localStorage.getItem(CUSTOM_TASKS_STORAGE_KEY);
+            const legacyList = raw ? JSON.parse(raw) : [];
+            if (Array.isArray(legacyList) && legacyList.length > 0) {
+                for (const ct of legacyList) {
+                    if (!ct || !ct.id) continue;
+                    const exists = tasks.some(t => t.id === ct.id || (ct.taskId && t.taskId === ct.taskId));
+                    if (!exists) {
+                        tasks.push(ct);
+                        await invokeRust('save_problem_file', {
+                            fileName: getProblemJsonFileName(ct),
+                            problem: ct
+                        }).catch(() => {});
+                    }
+                }
+            }
+        } catch (e) {}
+
+        tasks.sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+    } catch (e) {
+        console.warn('専用問題フォルダの読込スキップ（フォールバックデータで継続）:', e);
+        loadCustomTasksFromStorage();
+    }
+
+    if (typeof backfillPassedTaskScoresFromHistory === 'function') {
+        backfillPassedTaskScoresFromHistory();
+    }
+    updateTaskCategoryCounts();
+    renderTasks();
+    renderResumeTaskCard();
+    if (typeof renderStudyHistory === 'function') renderStudyHistory();
+}
+
+/**
+ * ローカル保存された自作シナリオ（カスタム課題）を tasks 配列へ復元する（Tauri外フォールバック用）
  */
 function loadCustomTasksFromStorage() {
     try {
@@ -40,7 +146,7 @@ function toggleCustomTaskCreator(forceState = null) {
     if (show && window.lucide) lucide.createIcons();
 }
 
-function saveCustomTaskFromForm() {
+async function saveCustomTaskFromForm() {
     const title = (document.getElementById('customTaskTitleInput')?.value || '').trim();
     const desc = (document.getElementById('customTaskDescInput')?.value || '').trim();
     const expectedRaw = (document.getElementById('customTaskExpectedInput')?.value || '').trim();
@@ -98,23 +204,46 @@ function saveCustomTaskFromForm() {
     tasks.push(newTask);
     saveCustomTasksToStorage();
 
+    // 専用問題フォルダへ JSON ファイルとして保存
+    try {
+        await invokeRust('save_problem_file', {
+            fileName: getProblemJsonFileName(newTask),
+            problem: newTask
+        });
+    } catch (e) {
+        console.warn('問題JSONファイル保存スキップ（ローカルメモリへ保存済み）:', e);
+    }
+
     // フォーム初期化して閉じる
     ['customTaskTitleInput', 'customTaskDescInput', 'customTaskExpectedInput', 'customTaskStdinInput', 'customTaskTokensInput'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
     });
     toggleCustomTaskCreator(false);
+    updateTaskCategoryCounts();
     renderTasks();
 }
 
-function deleteCustomTask(taskId, event) {
+async function deleteCustomTask(taskId, event) {
     if (event) event.stopPropagation();
     const idx = tasks.findIndex(t => t.id === taskId && t.isCustomScenario);
     if (idx === -1) return;
-    if (!confirm(`自作課題「${tasks[idx].title}」を削除してもよろしいですか？`)) return;
+    const target = tasks[idx];
+    if (!confirm(`自作課題「${target.title}」を削除してもよろしいですか？`)) return;
+
     tasks.splice(idx, 1);
     delete userTaskCodes[taskId];
     saveCustomTasksToStorage();
+
+    try {
+        await invokeRust('delete_problem_file', {
+            fileName: getProblemJsonFileName(target)
+        });
+    } catch (e) {
+        console.warn('問題JSONファイル削除スキップ:', e);
+    }
+
+    updateTaskCategoryCounts();
     renderTasks();
 }
 
@@ -269,9 +398,11 @@ function renderTasks() {
     grid.innerHTML = '';
 
     updateTaskFilterUi();
+    updateTaskCategoryCounts();
 
     const passedIds = typeof getPassedTaskIds === 'function' ? getPassedTaskIds() : [];
     const passedSet = new Set(passedIds);
+    const passedScores = typeof getPassedTaskScores === 'function' ? getPassedTaskScores() : {};
 
     const progressBadge = document.getElementById('taskProgressSummaryBadge');
     if (progressBadge) {
@@ -306,6 +437,11 @@ function renderTasks() {
 
     filtered.forEach(task => {
         const isCleared = passedSet.has(task.id);
+        const rawScore = passedScores[String(task.id)];
+        const bestScore = (typeof rawScore === 'number' && !Number.isNaN(rawScore)) ? rawScore : null;
+        const isPerfect = isCleared && bestScore === 100;
+        const aiUsed = typeof getTaskAiUsageCount === 'function' ? getTaskAiUsageCount(task.id) : 0;
+
         const diffBadgeClass = task.difficulty === 'easy'
             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
             : (task.difficulty === 'medium'
@@ -335,9 +471,46 @@ function renderTasks() {
 
         const hasStdin = Boolean((task.stdin || task.testCases?.[0]?.input || '').trim());
         const card = document.createElement('div');
-        card.className = isCleared
-            ? 'focus-ring card-hover-effect bg-emerald-50/40 dark:bg-emerald-950/15 p-4 rounded-xl border-2 border-emerald-400/70 dark:border-emerald-700/70 cursor-pointer flex flex-col justify-between min-h-[12.5rem] shadow-xs space-y-2.5 group'
-            : 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800/80 cursor-pointer flex flex-col justify-between min-h-[12.5rem] shadow-xs space-y-2.5 group';
+        if (isPerfect) {
+            // 100点満点合格カード（ゴールド特別スタイル）
+            card.className = 'focus-ring card-hover-effect bg-gradient-to-br from-amber-50 via-yellow-50/70 to-white dark:from-amber-950/35 dark:via-slate-900 dark:to-slate-900 p-4 rounded-xl border-2 border-amber-400 dark:border-amber-500/80 cursor-pointer flex flex-col justify-between min-h-[12.5rem] shadow-md shadow-amber-500/10 space-y-2.5 group';
+        } else if (isCleared) {
+            // 80〜99点通常合格カード（エメラルドスタイル）
+            card.className = 'focus-ring card-hover-effect bg-emerald-50/40 dark:bg-emerald-950/15 p-4 rounded-xl border-2 border-emerald-400/70 dark:border-emerald-700/70 cursor-pointer flex flex-col justify-between min-h-[12.5rem] shadow-xs space-y-2.5 group';
+        } else {
+            card.className = 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800/80 cursor-pointer flex flex-col justify-between min-h-[12.5rem] shadow-xs space-y-2.5 group';
+        }
+
+        const statusBadgeHtml = isPerfect
+            ? '<span class="px-2 py-0.5 rounded-md bg-gradient-to-r from-amber-500 via-yellow-500 to-amber-500 text-white text-[10px] font-black shadow-xs">👑 100点 満点!</span>'
+            : (isCleared
+                ? (bestScore !== null
+                    ? `<span class="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-extrabold shadow-xs">✓ 合格 ${bestScore}点</span>`
+                    : '<span class="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[9px] font-extrabold shadow-xs">✓ 合格済み</span>')
+                : `<span class="text-[10px] text-slate-400 font-mono">目安: ${task.time}</span>`);
+
+        const scoreStripHtml = isPerfect
+            ? `<div class="mt-2 px-2 py-1 rounded-lg bg-amber-100/80 dark:bg-amber-950/60 border border-amber-300/80 dark:border-amber-700/70 flex items-center justify-between text-[10px] font-extrabold text-amber-800 dark:text-amber-200">
+                <span>✨ PERFECT CLEAR</span>
+                <span class="font-mono text-[11px] text-amber-700 dark:text-amber-300">100 / 100点</span>
+               </div>`
+            : (isCleared && bestScore !== null
+                ? `<div class="mt-2 px-2 py-1 rounded-lg bg-emerald-100/70 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/70 flex items-center justify-between text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
+                    <span>合格スコア</span>
+                    <span class="font-mono">${bestScore} / 100点</span>
+                   </div>`
+                : '');
+
+        const actionBtnClass = isPerfect
+            ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 group-hover:bg-amber-500 group-hover:text-white'
+            : (isCleared
+                ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 group-hover:bg-emerald-600 group-hover:text-white'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-brand-500 group-hover:text-white dark:group-hover:bg-brand-600');
+
+        const actionBtnLabel = isPerfect
+            ? 'もう一度解く'
+            : (isCleared ? (bestScore !== null ? '100点を目指す' : 'もう一度解く') : '挑戦する');
+
         card.innerHTML = `
             <div>
                 <div class="flex items-center justify-between gap-1 mb-2">
@@ -345,33 +518,122 @@ function renderTasks() {
                         <span class="text-[10px] font-extrabold px-2 py-0.5 rounded ${diffBadgeClass}">${task.diffLabel}</span>
                         ${task.isCustomScenario ? '<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">自作</span>' : ''}
                         ${hasStdin ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 dark:bg-sky-950/70 dark:text-sky-300">⌨ input</span>' : ''}
+                        ${!isCleared && aiUsed >= 2 ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300" title="AIを2回以上使用中のため自力再挑戦が必要です">🚫 AI ${aiUsed}回</span>` : ''}
                     </div>
                     <div class="flex items-center gap-1 shrink-0">
-                        ${isCleared
-                            ? '<span class="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[9px] font-extrabold shadow-xs">✓ クリア済み</span>'
-                            : `<span class="text-[10px] text-slate-400 font-mono">目安: ${task.time}</span>`}
+                        ${statusBadgeHtml}
                         ${task.isCustomScenario ? `<button onclick="deleteCustomTask(${task.id}, event)" class="opacity-0 group-hover:opacity-100 p-0.5 rounded text-slate-400 hover:text-rose-500 transition-all" title="自作課題を削除"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>` : ''}
                     </div>
                 </div>
                 <h3 class="font-bold text-xs text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors leading-[1.4] mb-1.5">${escapeHtml(task.title)}</h3>
                 <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-[1.45] line-clamp-2">${escapeHtml(task.desc)}</p>
+                ${scoreStripHtml}
             </div>
 
             <div class="space-y-2">
                 ${dictTagsHtml}
                 <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex justify-between items-center text-xs">
                     <span class="text-[10px] text-slate-400 font-mono">task_${task.id}.py</span>
-                    <span class="px-2.5 py-1 ${isCleared ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 group-hover:bg-emerald-600 group-hover:text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 group-hover:bg-brand-500 group-hover:text-white dark:group-hover:bg-brand-600'} rounded text-[11px] font-bold transition-all flex items-center space-x-0.5">
-                        <span>${isCleared ? 'もう一度解く' : '挑戦する'}</span>
+                    <span class="px-2.5 py-1 ${actionBtnClass} rounded text-[11px] font-bold transition-all flex items-center space-x-0.5">
+                        <span>${actionBtnLabel}</span>
                         <i data-lucide="chevron-right" class="w-3 h-3"></i>
                     </span>
                 </div>
             </div>
         `;
-        card.onclick = () => selectTask(task.id, true);
+        card.onclick = () => handleTaskCardClick(task.id);
         grid.appendChild(card);
     });
     if (window.lucide) lucide.createIcons();
+}
+
+let pendingPassedTaskChoiceId = null;
+
+/**
+ * 課題カードクリック時の分岐：
+ * 合格済み（100点含む）課題なら「最初から」or「合格した状態から」を選択するモーダルを表示する
+ */
+function handleTaskCardClick(taskId) {
+    const passedIds = typeof getPassedTaskIds === 'function' ? getPassedTaskIds() : [];
+    if (passedIds.includes(taskId)) {
+        openPassedTaskChoiceModal(taskId);
+        return;
+    }
+    selectTask(taskId, true);
+}
+
+function openPassedTaskChoiceModal(taskId) {
+    const task = tasks.find(t => t.id === taskId);
+    const modal = document.getElementById('passedTaskChoiceModal');
+    if (!task || !modal) {
+        selectTask(taskId, true);
+        return;
+    }
+
+    pendingPassedTaskChoiceId = taskId;
+    const score = typeof getPassedTaskScore === 'function' ? getPassedTaskScore(taskId) : null;
+    const badge = document.getElementById('passedChoiceScoreBadge');
+    const titleEl = document.getElementById('passedChoiceTitle');
+    const descEl = document.getElementById('passedChoiceContinueDesc');
+
+    if (titleEl) titleEl.innerText = task.title;
+    if (badge) {
+        if (score === 100) {
+            badge.className = 'px-2 py-0.5 rounded-md bg-gradient-to-r from-amber-500 to-yellow-500 text-white text-[10px] font-black shrink-0';
+            badge.innerText = '👑 100点 満点!';
+        } else if (score !== null) {
+            badge.className = 'px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-extrabold shrink-0';
+            badge.innerText = `✓ 合格 ${score}点`;
+        } else {
+            badge.className = 'px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-extrabold shrink-0';
+            badge.innerText = '✓ 合格済み';
+        }
+    }
+
+    if (descEl) {
+        const savedCode = typeof getPassedTaskCode === 'function' ? getPassedTaskCode(taskId) : null;
+        if (savedCode !== null && savedCode.trim()) {
+            const lineCnt = savedCode.split('\n').length;
+            descEl.innerText = `合格時のコード（${lineCnt}行）を開いて、見直しや改良を行います。`;
+        } else {
+            descEl.innerText = '前回保存されているコードを開いて、見直しや改良を行います。';
+        }
+    }
+
+    modal.classList.remove('hidden');
+    if (window.lucide) lucide.createIcons();
+}
+
+function closePassedTaskChoiceModal() {
+    pendingPassedTaskChoiceId = null;
+    const modal = document.getElementById('passedTaskChoiceModal');
+    if (modal) modal.classList.add('hidden');
+}
+
+function confirmPassedTaskStartMode(mode) {
+    const targetId = pendingPassedTaskChoiceId;
+    closePassedTaskChoiceModal();
+    if (targetId === null || targetId === undefined) return;
+
+    if (mode === 'fresh') {
+        userTaskCodes[targetId] = '';
+        try {
+            localStorage.setItem('codelab_task_codes', JSON.stringify(userTaskCodes));
+        } catch (e) {}
+        if (typeof resetTaskAiUsageCount === 'function') {
+            resetTaskAiUsageCount(targetId);
+        }
+        selectTask(targetId, true);
+    } else {
+        const savedPassed = typeof getPassedTaskCode === 'function' ? getPassedTaskCode(targetId) : null;
+        if (savedPassed !== null) {
+            userTaskCodes[targetId] = savedPassed;
+            try {
+                localStorage.setItem('codelab_task_codes', JSON.stringify(userTaskCodes));
+            } catch (e) {}
+        }
+        selectTask(targetId, true);
+    }
 }
 
 function jumpToDictFromTaskCard(dictId, event) {
@@ -385,8 +647,13 @@ function jumpToDictFromTaskCard(dictId, event) {
 }
 
 function selectTask(taskId, isNewSelect = true) {
-    // 切替前の古い非同期AI応答・構文チェック結果を無効化
+    // 別の問題を開くときは PiP を自動で閉じる
+    if (typeof closeProblemPip === 'function') closeProblemPip();
+    // 切替前の古い非同期AI応答・構文チェック結果・対話セッションを無効化
     invalidateAsyncRequests();
+    if (typeof stopInteractiveSessionIfRunning === 'function') {
+        stopInteractiveSessionIfRunning();
+    }
 
     lastWorkedTaskId = taskId;
     try {
@@ -394,8 +661,8 @@ function selectTask(taskId, isNewSelect = true) {
     } catch (e) {}
 
     resetLastRunState();
+    resetTargetSessionCounters();
     resetAiHintLevel();
-    aiHintFetchedForCurrentRun = false;
 
     const task = tasks.find(t => t.id === taskId) || tasks[0];
 
@@ -435,8 +702,27 @@ function selectTask(taskId, isNewSelect = true) {
     }
 
     switchView('editor-task');
+    if (typeof renderTaskAiUsageBanner === 'function') renderTaskAiUsageBanner();
     updateLineNumbers();
     scheduleSyntaxCheck();
+}
+
+/**
+ * 現在の課題を白紙に戻し、AI利用回数を0にリセットして自力で再挑戦する
+ */
+function restartTaskWithoutAi(taskId = null) {
+    const targetId = taskId !== null && taskId !== undefined ? Number(taskId) : lastWorkedTaskId;
+    if (!confirm('現在のコードを白紙に戻して、この課題のAI利用回数を0回にリセットしますか？\n（自力で書き直すことで合格できるようになります）')) {
+        return;
+    }
+    userTaskCodes[targetId] = '';
+    try {
+        localStorage.setItem('codelab_task_codes', JSON.stringify(userTaskCodes));
+    } catch (e) {}
+    if (typeof resetTaskAiUsageCount === 'function') {
+        resetTaskAiUsageCount(targetId);
+    }
+    selectTask(targetId, true);
 }
 
 // ===================================================================
@@ -644,4 +930,198 @@ async function askAiScenarioReviewFromModal() {
     if (typeof openAiScenarioReview === 'function') {
         await openAiScenarioReview();
     }
+}
+
+// ===================================================================
+// 問題ピクチャーインピクチャー（PiP）フローティングウィンドウ制御
+// - 常に最前面表示・ドラッグで自由配置・右下ドラッグでサイズ変更
+// - 他の問題／他の画面／他のアプリへ切り替えた際に自動で閉じる
+// ===================================================================
+
+let isProblemPipOpen = false;
+let problemPipInitialized = false;
+
+function updateProblemPipButtonUi() {
+    const btn = document.getElementById('btnToggleProblemPip');
+    if (!btn) return;
+    if (isProblemPipOpen) {
+        btn.className = 'px-2 py-1 bg-amber-500 hover:bg-amber-600 text-white border border-amber-500 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors shrink-0';
+    } else {
+        btn.className = 'px-2 py-1 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/70 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors shrink-0';
+    }
+}
+
+function populateProblemPipContent() {
+    const titleEl = document.getElementById('problemPipTitle');
+    const descEl = document.getElementById('problemPipDesc');
+    const expWrap = document.getElementById('problemPipExpectedWrap');
+    const expEl = document.getElementById('problemPipExpected');
+    const reqWrap = document.getElementById('problemPipReqWrap');
+    const reqList = document.getElementById('problemPipReqList');
+
+    if (activeMode === 'task') {
+        const task = tasks.find(t => t.id === lastWorkedTaskId) || tasks[0];
+        if (!task) return;
+        if (titleEl) titleEl.innerText = task.title;
+        if (descEl) {
+            const stdinSample = (task.stdin || task.testCases?.[0]?.input || '').trim();
+            descEl.innerText = stdinSample
+                ? `${task.desc}\n\n【⌨️ 採点時の自動入力値 (input() 用)】\n${stdinSample}`
+                : task.desc;
+        }
+        if (expWrap) expWrap.classList.remove('hidden');
+        if (expEl) expEl.innerText = task.expected || '';
+        if (reqWrap && reqList) {
+            const reqs = task.requirements || [];
+            if (reqs.length > 0) {
+                reqWrap.classList.remove('hidden');
+                reqList.innerHTML = reqs.map((r, i) => `
+                    <div class="px-2 py-1 rounded bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[11px] flex items-center justify-between gap-2">
+                        <span>${i + 1}. ${escapeHtml(r.description)}</span>
+                        <span class="font-mono font-bold text-sky-600 dark:text-sky-400 shrink-0">${r.points}点</span>
+                    </div>
+                `).join('');
+            } else {
+                reqWrap.classList.add('hidden');
+            }
+        }
+    } else {
+        const proj = projectsData[currentProjectKey];
+        if (titleEl) titleEl.innerText = proj ? `シナリオ: ${proj.name}` : '制作シナリオ';
+        if (descEl) {
+            const scenario = (proj?.scenario || '').trim();
+            descEl.innerText = scenario || 'シナリオはまだ設定されていません。';
+        }
+        if (expWrap) expWrap.classList.add('hidden');
+        if (reqWrap) reqWrap.classList.add('hidden');
+    }
+}
+
+function clampProblemPipIntoViewport() {
+    const win = document.getElementById('problemPipWindow');
+    if (!win || win.classList.contains('hidden')) return;
+    const rect = win.getBoundingClientRect();
+    const maxW = Math.max(260, window.innerWidth - 16);
+    const maxH = Math.max(160, window.innerHeight - 16);
+    if (rect.width > maxW) win.style.width = `${maxW}px`;
+    if (!win.classList.contains('pip-collapsed') && rect.height > maxH) win.style.height = `${maxH}px`;
+
+    const updated = win.getBoundingClientRect();
+    if (updated.left < 8 || updated.right > window.innerWidth - 8 || updated.top < 8 || updated.bottom > window.innerHeight - 8) {
+        const clampedLeft = Math.max(8, Math.min(window.innerWidth - updated.width - 8, updated.left));
+        const clampedTop = Math.max(8, Math.min(window.innerHeight - updated.height - 8, updated.top));
+        win.style.left = `${Math.round(clampedLeft)}px`;
+        win.style.top = `${Math.round(clampedTop)}px`;
+        win.style.right = 'auto';
+    }
+}
+
+function openProblemPip() {
+    const win = document.getElementById('problemPipWindow');
+    if (!win) return;
+    initProblemPipInteractions();
+    populateProblemPipContent();
+    win.classList.remove('hidden', 'pip-collapsed');
+    isProblemPipOpen = true;
+    updateProblemPipButtonUi();
+    clampProblemPipIntoViewport();
+    if (window.lucide) lucide.createIcons();
+}
+
+function closeProblemPip() {
+    const win = document.getElementById('problemPipWindow');
+    if (!win && !isProblemPipOpen) return;
+    if (win) win.classList.add('hidden');
+    isProblemPipOpen = false;
+    updateProblemPipButtonUi();
+}
+
+function toggleProblemPip() {
+    if (isProblemPipOpen) {
+        closeProblemPip();
+    } else {
+        openProblemPip();
+    }
+}
+
+function openProblemPipFromModal() {
+    closePromptReaderModal();
+    openProblemPip();
+}
+
+function toggleProblemPipCollapse() {
+    const win = document.getElementById('problemPipWindow');
+    if (!win) return;
+    win.classList.toggle('pip-collapsed');
+}
+
+function initProblemPipInteractions() {
+    if (problemPipInitialized) return;
+    const win = document.getElementById('problemPipWindow');
+    const header = document.getElementById('problemPipHeader');
+    const resizer = document.getElementById('problemPipResizer');
+    if (!win || !header || !resizer) return;
+    problemPipInitialized = true;
+
+    // タイトルバードラッグによる自由配置
+    header.addEventListener('mousedown', (e) => {
+        if (e.button !== 0 || e.target.closest('button')) return;
+        e.preventDefault();
+        const rect = win.getBoundingClientRect();
+        const offsetX = e.clientX - rect.left;
+        const offsetY = e.clientY - rect.top;
+        win.style.left = `${Math.round(rect.left)}px`;
+        win.style.top = `${Math.round(rect.top)}px`;
+        win.style.right = 'auto';
+        document.body.classList.add('is-resizing');
+
+        const onMove = (ev) => {
+            const curRect = win.getBoundingClientRect();
+            const nextLeft = Math.max(4, Math.min(window.innerWidth - curRect.width - 4, ev.clientX - offsetX));
+            const nextTop = Math.max(4, Math.min(window.innerHeight - curRect.height - 4, ev.clientY - offsetY));
+            win.style.left = `${Math.round(nextLeft)}px`;
+            win.style.top = `${Math.round(nextTop)}px`;
+        };
+        const onUp = () => {
+            document.body.classList.remove('is-resizing');
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+    });
+
+    // 右下ハンドルドラッグによる自由リサイズ
+    resizer.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const rect = win.getBoundingClientRect();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const startW = rect.width;
+        const startH = rect.height;
+        win.style.left = `${Math.round(rect.left)}px`;
+        win.style.top = `${Math.round(rect.top)}px`;
+        win.style.right = 'auto';
+        document.body.classList.add('is-resizing');
+
+        const onMove = (ev) => {
+            const maxW = Math.max(260, window.innerWidth - rect.left - 8);
+            const maxH = Math.max(180, window.innerHeight - rect.top - 8);
+            const nextW = Math.max(260, Math.min(maxW, startW + (ev.clientX - startX)));
+            const nextH = Math.max(180, Math.min(maxH, startH + (ev.clientY - startY)));
+            win.style.width = `${Math.round(nextW)}px`;
+            win.style.height = `${Math.round(nextH)}px`;
+        };
+        const onUp = () => {
+            document.body.classList.remove('is-resizing');
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+    });
+
+    window.addEventListener('resize', clampProblemPipIntoViewport);
 }

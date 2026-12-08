@@ -20,9 +20,16 @@ let selectedCompletionFilter = 'all'; // 'all' | 'incomplete' | 'completed'
 let selectedHistoryStatusFilter = 'all'; // 'all' | 'passed' | 'runtime' | 'logic' | 'other'
 let resumeFloatingDismissed = false;
 
-// AI 段階的ヒント管理（1: 着眼点/エラー翻訳 -> 2: 原因・考え方 -> 3: 具体的な修正コード）
-let currentAiHintLevel = 1;
+// AI 段階的ヒント・実行回数連動の段階解放管理（0: 未取得 -> 1: 着眼点 -> 2: 原因・考え方 -> 3: 具体的な修正コード）
+let currentAiHintLevel = 0;
 let aiHintFetchedForCurrentRun = false;
+let runCountForCurrentTarget = 0;
+let adviceShownInCurrentRun = false;
+let aiChatHistory = [];
+
+// 対話型実行セッション管理
+let activeInteractiveSessionId = null;
+let interactivePollTimer = null;
 
 // 非同期レース防止トークン（問題・ファイル切替や再実行でインクリメントし古い応答を破棄）
 let aiRequestToken = 0;
@@ -38,7 +45,11 @@ let isCodeRunning = false;
 // 学習履歴のローカル永続化キー・状態（syncStatus: pending / synced / failed）
 const STUDY_HISTORY_STORAGE_KEY = 'codelab_study_history';
 const PASSED_TASKS_STORAGE_KEY = 'codelab_passed_tasks';
+const PASSED_TASK_SCORES_STORAGE_KEY = 'codelab_passed_task_scores';
+const PASSED_TASK_CODES_STORAGE_KEY = 'codelab_passed_task_codes';
+const TASK_AI_USAGE_STORAGE_KEY = 'codelab_task_ai_usage';
 const DICT_FAVORITES_STORAGE_KEY = 'codelab_dict_favorites';
+const TASK_AI_DISQUALIFY_THRESHOLD = 2;
 let studyHistoryRecords = [];
 
 // 直近の実行結果（差分タブ・単一/両コード参照AIエラー分析・2段階採点・行ジャンプ用）
@@ -62,7 +73,11 @@ let lastRunState = {
 
 let editorPreferences = {
     showLineNumbers: true,
-    fontSize: 'medium'
+    fontSize: 'medium',
+    fontFamily: 'default',
+    autocompleteMode: 'off', // 'off' | 'ghost' | 'popup'
+    padding: 'normal',
+    fullscreenExitKey: 'Escape'
 };
 
 let aiPreferences = {
@@ -71,10 +86,25 @@ let aiPreferences = {
 };
 
 let layoutConfig = {
+    editorStyle: 'standard',
+    activeLayoutKey: 'preset:standard',
     taskPos: 'right',
     aiPos: 'right',
     dictPos: 'right'
 };
+
+/**
+ * 課題・プロジェクト切替時に実行回数カウンタ・チャット履歴・固定フッターをリセットする
+ */
+function resetTargetSessionCounters() {
+    runCountForCurrentTarget = 0;
+    adviceShownInCurrentRun = false;
+    aiHintFetchedForCurrentRun = false;
+    if (typeof isAiHintLoading !== 'undefined') isAiHintLoading = false;
+    aiChatHistory = [];
+    if (typeof renderAiChatMessages === 'function') renderAiChatMessages();
+    if (typeof clearConsoleFixedFooter === 'function') clearConsoleFixedFooter();
+}
 
 /**
  * 問題・ファイル切替時に進行中の非同期応答（AIヒント・構文チェック）を無効化する
@@ -150,17 +180,162 @@ function getPassedTaskIds() {
 }
 
 /**
- * 合格済み課題IDをローカルに記録し、課題一覧・履歴サマリーへ反映する
+ * 課題ごとの合格最高点マップ { [taskId]: number } を取得する
  */
-function recordPassedTaskId(taskId) {
+function getPassedTaskScores() {
+    try {
+        const raw = localStorage.getItem(PASSED_TASK_SCORES_STORAGE_KEY);
+        const parsed = JSON.parse(raw || '{}');
+        return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+/**
+ * 指定課題の合格最高点（未記録なら null）を取得する
+ */
+function getPassedTaskScore(taskId) {
+    const scores = getPassedTaskScores();
+    const val = scores[String(taskId)];
+    return (typeof val === 'number' && !Number.isNaN(val)) ? val : null;
+}
+
+/**
+ * 課題ごとの合格時コードマップ { [taskId]: string } を取得する
+ */
+function getPassedTaskCodes() {
+    try {
+        const raw = localStorage.getItem(PASSED_TASK_CODES_STORAGE_KEY);
+        const parsed = JSON.parse(raw || '{}');
+        return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+/**
+ * 指定課題の合格時保存コード（未保存なら null）を取得する
+ */
+function getPassedTaskCode(taskId) {
+    const map = getPassedTaskCodes();
+    const key = String(taskId);
+    return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null;
+}
+
+/**
+ * 合格済み課題ID・最高点数・合格時のコードをローカルに記録し、課題一覧・履歴サマリーへ反映する
+ */
+function recordPassedTaskId(taskId, score = null, passedCode = null) {
     try {
         const list = getPassedTaskIds();
         if (!list.includes(taskId)) {
             list.push(taskId);
             localStorage.setItem(PASSED_TASKS_STORAGE_KEY, JSON.stringify(list));
         }
+        if (typeof score === 'number' && !Number.isNaN(score)) {
+            const clamped = Math.max(0, Math.min(100, Math.round(score)));
+            const scores = getPassedTaskScores();
+            const key = String(taskId);
+            const prev = typeof scores[key] === 'number' ? scores[key] : -1;
+            if (clamped > prev) {
+                scores[key] = clamped;
+                localStorage.setItem(PASSED_TASK_SCORES_STORAGE_KEY, JSON.stringify(scores));
+            }
+        }
+        if (typeof passedCode === 'string') {
+            const codeMap = getPassedTaskCodes();
+            codeMap[String(taskId)] = passedCode;
+            localStorage.setItem(PASSED_TASK_CODES_STORAGE_KEY, JSON.stringify(codeMap));
+        }
         if (typeof renderTasks === 'function') renderTasks();
     } catch (e) {}
+}
+
+/**
+ * 過去の学習履歴にある合格スコアを passedTaskScores へ自動補完する
+ */
+function backfillPassedTaskScoresFromHistory() {
+    try {
+        const scores = getPassedTaskScores();
+        let changed = false;
+        studyHistoryRecords.forEach(rec => {
+            if (!rec || !rec.isPassed || typeof rec.score !== 'number') return;
+            const target = typeof resolveHistoryJumpTarget === 'function' ? resolveHistoryJumpTarget(rec) : null;
+            if (target?.type !== 'task' || !target.task) return;
+            const key = String(target.task.id);
+            const clamped = Math.max(0, Math.min(100, Math.round(rec.score)));
+            if (typeof scores[key] !== 'number' || clamped > scores[key]) {
+                scores[key] = clamped;
+                changed = true;
+            }
+        });
+        if (changed) {
+            localStorage.setItem(PASSED_TASK_SCORES_STORAGE_KEY, JSON.stringify(scores));
+        }
+    } catch (e) {}
+}
+
+/**
+ * 課題ごとの AI 利用回数マップ { [taskId]: number } を取得する
+ */
+function getTaskAiUsageMap() {
+    try {
+        const raw = localStorage.getItem(TASK_AI_USAGE_STORAGE_KEY);
+        const parsed = JSON.parse(raw || '{}');
+        return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+/**
+ * 指定課題の現在の挑戦における AI 利用回数を取得する
+ */
+function getTaskAiUsageCount(taskId) {
+    if (taskId === null || taskId === undefined) return 0;
+    const map = getTaskAiUsageMap();
+    const val = Number(map[String(taskId)] || 0);
+    return Number.isFinite(val) && val > 0 ? Math.floor(val) : 0;
+}
+
+/**
+ * 指定課題の AI 利用回数を +1 し、UI 表示を更新する
+ */
+function incrementTaskAiUsageCount(taskId) {
+    if (taskId === null || taskId === undefined) return 0;
+    const map = getTaskAiUsageMap();
+    const key = String(taskId);
+    const next = (Number(map[key]) || 0) + 1;
+    map[key] = next;
+    try {
+        localStorage.setItem(TASK_AI_USAGE_STORAGE_KEY, JSON.stringify(map));
+    } catch (e) {}
+    if (typeof renderTaskAiUsageBanner === 'function') renderTaskAiUsageBanner();
+    return next;
+}
+
+/**
+ * 指定課題の AI 利用回数を 0 にリセットする（合格時・白紙から自力再挑戦時）
+ */
+function resetTaskAiUsageCount(taskId) {
+    if (taskId === null || taskId === undefined) return;
+    const map = getTaskAiUsageMap();
+    const key = String(taskId);
+    if (Object.prototype.hasOwnProperty.call(map, key)) {
+        delete map[key];
+        try {
+            localStorage.setItem(TASK_AI_USAGE_STORAGE_KEY, JSON.stringify(map));
+        } catch (e) {}
+    }
+    if (typeof renderTaskAiUsageBanner === 'function') renderTaskAiUsageBanner();
+}
+
+/**
+ * 指定課題が AI 利用超過（2回以上）により合格対象外になっているかを判定する
+ */
+function isTaskDisqualifiedByAi(taskId) {
+    return getTaskAiUsageCount(taskId) >= TASK_AI_DISQUALIFY_THRESHOLD;
 }
 
 function escapeHtml(str) {
@@ -252,6 +427,7 @@ function loadStudyHistory() {
     } catch (e) {
         studyHistoryRecords = [];
     }
+    backfillPassedTaskScoresFromHistory();
     renderStudyHistory();
 }
 
@@ -305,6 +481,8 @@ function recordStudyLog(entry) {
         language: 'python',
         mode: entry.mode || activeMode,
         taskId: entry.taskId || null,
+        taskNumId: entry.taskNumId ?? null,
+        projectName: entry.projectName || null,
         title: entry.title || '無題',
         statusText: entry.statusText || '実行完了',
         badgeClass: entry.badgeClass || 'bg-slate-100 text-slate-700',
@@ -657,6 +835,37 @@ function renderStudyHistory() {
             const sync = syncBadgeMap[rec.syncStatus] || syncBadgeMap.pending;
             const scoreLabel = typeof rec.score === 'number' ? ` ${rec.score}点` : '';
             const syncTitle = rec.syncError ? ` title="${escapeHtml(rec.syncError)}"` : '';
+            const jumpTarget = resolveHistoryJumpTarget(rec);
+
+            let jumpBtnHtml = '';
+            if (jumpTarget?.type === 'task') {
+                if (!rec.isPassed) {
+                    jumpBtnHtml = `
+                        <button type="button" onclick="jumpToHistoryRecord('${escapeHtml(rec.recordId)}')" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold flex items-center gap-1 shadow-xs transition-all active:scale-95">
+                            <i data-lucide="rotate-cw" class="w-3 h-3"></i>
+                            <span>この課題を開く（再挑戦）</span>
+                        </button>
+                    `;
+                } else {
+                    jumpBtnHtml = `
+                        <button type="button" onclick="jumpToHistoryRecord('${escapeHtml(rec.recordId)}')" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-colors">
+                            <i data-lucide="external-link" class="w-3 h-3"></i>
+                            <span>課題を開く</span>
+                        </button>
+                    `;
+                }
+            } else if (jumpTarget?.type === 'free') {
+                const freeBtnStyle = !rec.isPassed
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200';
+                const freeBtnText = !rec.isPassed ? 'この制作を開く（修正）' : '制作を開く';
+                jumpBtnHtml = `
+                    <button type="button" onclick="jumpToHistoryRecord('${escapeHtml(rec.recordId)}')" class="px-2.5 py-1 ${freeBtnStyle} rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95">
+                        <i data-lucide="folder-open" class="w-3 h-3"></i>
+                        <span>${freeBtnText}</span>
+                    </button>
+                `;
+            }
 
             return `
                 <div class="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
@@ -668,7 +877,8 @@ function renderStudyHistory() {
                         </div>
                         <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed pl-0 sm:pl-12">${escapeHtml(rec.memo || '記録あり')}</p>
                     </div>
-                    <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                    <div class="flex items-center gap-2 shrink-0 self-end sm:self-center flex-wrap justify-end">
+                        ${jumpBtnHtml}
                         ${rec.errorType ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">${escapeHtml(formatErrorTypeLabel(rec.errorType))}</span>` : ''}
                         <span class="px-1.5 py-0.5 rounded ${sync.cls} text-[10px] font-bold"${syncTitle}>${sync.text}</span>
                     </div>
@@ -691,6 +901,76 @@ function renderStudyHistory() {
 
     container.innerHTML = htmlBlocks.join('');
     if (window.lucide) lucide.createIcons();
+}
+
+/**
+ * 学習履歴レコードから遷移先の課題または自由制作プロジェクトを逆引きする
+ */
+function resolveHistoryJumpTarget(rec) {
+    if (!rec) return null;
+
+    if (rec.mode !== 'free' && typeof tasks !== 'undefined' && Array.isArray(tasks)) {
+        let task = null;
+        if (rec.taskNumId !== null && rec.taskNumId !== undefined) {
+            task = tasks.find(t => t.id === Number(rec.taskNumId));
+        }
+        if (!task && rec.taskId) {
+            task = tasks.find(t => t.taskId === rec.taskId);
+            if (!task) {
+                const m = String(rec.taskId).match(/(\d+)$/);
+                if (m) task = tasks.find(t => t.id === Number(m[1]));
+            }
+        }
+        if (!task && rec.title) {
+            task = tasks.find(t => t.title === rec.title);
+        }
+        if (task) return { type: 'task', task };
+    }
+
+    if (typeof projectsData !== 'undefined' && projectsData) {
+        let projKey = rec.projectName || null;
+        if (!projKey && rec.title && rec.title.startsWith('自由制作:')) {
+            const raw = rec.title.replace(/^自由制作:\s*/, '').trim();
+            projKey = raw.split(/\s|\(/)[0] || null;
+        }
+        if (projKey && projectsData[projKey]) {
+            return {
+                type: 'free',
+                projectKey: projKey,
+                fileName: rec.errorFile || rec.callerFile || null
+            };
+        }
+    }
+
+    return null;
+}
+
+/**
+ * 学習履歴の行ボタンから該当の課題エディタ（または自由制作ファイル）へ直接ジャンプする
+ */
+async function jumpToHistoryRecord(recordId) {
+    const rec = studyHistoryRecords.find(r => r.recordId === recordId);
+    const target = resolveHistoryJumpTarget(rec);
+    if (!target) {
+        alert('該当する課題またはプロジェクトが見つかりませんでした（削除済みの可能性があります）。');
+        return;
+    }
+
+    if (target.type === 'task' && typeof selectTask === 'function') {
+        selectTask(target.task.id, true);
+        return;
+    }
+
+    if (target.type === 'free' && typeof openProject === 'function') {
+        await openProject(target.projectKey);
+        if (
+            target.fileName &&
+            projectsData[target.projectKey]?.files?.[target.fileName] !== undefined &&
+            typeof selectFile === 'function'
+        ) {
+            await selectFile(target.fileName);
+        }
+    }
 }
 
 function clearStudyHistory() {

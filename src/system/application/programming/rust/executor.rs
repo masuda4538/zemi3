@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
-use std::process::{Command as StdCommand, Stdio};
+use std::process::{ChildStdin, Command as StdCommand, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -525,9 +525,11 @@ pub async fn exec_python_async(
     }
 }
 
-/// 実行中の Python プロセスを手動停止する（子プロセス含む）
+/// 実行中の Python プロセス（通常実行および対話型実行）を手動停止する（子プロセス含む）
 #[tauri::command]
 pub fn stop_python_execution() -> Result<bool, String> {
+    let mut stopped_any = false;
+
     let target = {
         let guard = active_process_slot()
             .lock()
@@ -540,10 +542,520 @@ pub fn stop_python_execution() -> Result<bool, String> {
     if let Some((pid, cancelled)) = target {
         cancelled.store(true, Ordering::SeqCst);
         kill_process_tree(pid);
-        Ok(true)
-    } else {
-        Ok(false)
+        stopped_any = true;
     }
+
+    if stop_active_interactive_session() {
+        stopped_any = true;
+    }
+
+    Ok(stopped_any)
+}
+
+// ===================================================================
+// 対話型 Python セッション管理（自由制作のリアルタイム input() 対応）
+// ===================================================================
+
+const INTERACTIVE_WAIT_MARKER: &str = "\x1eCODELAB_WAIT_INPUT\x1e";
+const INTERACTIVE_MAX_SESSION_SECS: u64 = 300;
+
+struct InteractiveSessionInner {
+    session_id: String,
+    pid: u32,
+    stdin: Option<ChildStdin>,
+    output: String,
+    error: String,
+    waiting_for_input: bool,
+    finished: bool,
+    success: bool,
+    execution_status: String,
+    error_type: Option<String>,
+    output_truncated: bool,
+    cancelled: bool,
+    last_resume_at: Instant,
+}
+
+static INTERACTIVE_SESSION: OnceLock<Mutex<Option<Arc<Mutex<InteractiveSessionInner>>>>> =
+    OnceLock::new();
+
+fn interactive_session_slot() -> &'static Mutex<Option<Arc<Mutex<InteractiveSessionInner>>>> {
+    INTERACTIVE_SESSION.get_or_init(|| Mutex::new(None))
+}
+
+/// 対話型セッションのポーリング返却状態
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct InteractiveSessionPoll {
+    pub session_id: String,
+    pub output: String,
+    pub error: String,
+    pub waiting_for_input: bool,
+    pub finished: bool,
+    pub success: bool,
+    pub execution_status: String,
+    pub error_type: Option<String>,
+    pub output_truncated: bool,
+}
+
+fn snapshot_interactive_poll(inner: &Arc<Mutex<InteractiveSessionInner>>) -> InteractiveSessionPoll {
+    if let Ok(st) = inner.lock() {
+        InteractiveSessionPoll {
+            session_id: st.session_id.clone(),
+            output: st.output.clone(),
+            error: st.error.clone(),
+            waiting_for_input: st.waiting_for_input,
+            finished: st.finished,
+            success: st.success,
+            execution_status: st.execution_status.clone(),
+            error_type: st.error_type.clone(),
+            output_truncated: st.output_truncated,
+        }
+    } else {
+        InteractiveSessionPoll {
+            session_id: String::new(),
+            output: String::new(),
+            error: "セッション状態の取得に失敗しました。".to_string(),
+            waiting_for_input: false,
+            finished: true,
+            success: false,
+            execution_status: "environment_error".to_string(),
+            error_type: Some("EnvironmentError".to_string()),
+            output_truncated: false,
+        }
+    }
+}
+
+fn stop_active_interactive_session() -> bool {
+    let existing = interactive_session_slot()
+        .lock()
+        .ok()
+        .and_then(|g| g.clone());
+    if let Some(sess) = existing {
+        if let Ok(mut st) = sess.lock() {
+            if !st.finished {
+                st.cancelled = true;
+                st.waiting_for_input = false;
+                st.stdin.take();
+                let pid = st.pid;
+                drop(st);
+                kill_process_tree(pid);
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// 自由制作プロジェクトをリアルタイム対話型（input()待ち対応）で開始する
+#[tauri::command]
+pub async fn start_interactive_project(
+    project_dir: String,
+    entry_file: String,
+    initial_stdin: Option<String>,
+) -> Result<InteractiveSessionPoll, String> {
+    let trimmed = entry_file.trim();
+    if trimmed.is_empty()
+        || trimmed.contains("..")
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+    {
+        return Err("無効なファイル名です".to_string());
+    }
+
+    // 既存の対話セッションがあれば終了
+    stop_active_interactive_session();
+
+    let wrapped =
+        super::sandbox::build_interactive_python_bootstrap(trimmed, &project_dir);
+    let candidates: Vec<&str> = match resolve_python_command() {
+        Some(cached) => vec![cached],
+        None => vec!["python", "py"],
+    };
+
+    let mut spawned: Option<std::process::Child> = None;
+    for cmd in candidates {
+        let mut command = StdCommand::new(cmd);
+        command
+            .args(["-B", "-u", "-c", &wrapped])
+            .current_dir(&project_dir)
+            .env("PYTHONIOENCODING", "utf-8")
+            .env("PYTHONUTF8", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(target_os = "windows")]
+        {
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        if let Ok(child) = command.spawn() {
+            spawned = Some(child);
+            break;
+        }
+    }
+
+    let mut child = match spawned {
+        Some(c) => c,
+        None => {
+            return Ok(InteractiveSessionPoll {
+                session_id: String::new(),
+                output: String::new(),
+                error: "Pythonが見つかりません（python / py コマンドがPATHに通っているか確認してください）。".to_string(),
+                waiting_for_input: false,
+                finished: true,
+                success: false,
+                execution_status: "environment_error".to_string(),
+                error_type: Some("EnvironmentError".to_string()),
+                output_truncated: false,
+            });
+        }
+    };
+
+    let job_guard = super::sandbox::ProcessSandboxGuard::attach(&child);
+    let pid = child.id();
+    let session_id = format!("sess_{}_{}", pid, chrono::Local::now().timestamp_millis());
+
+    let mut stdin_pipe = child.stdin.take();
+    if let (Some(init_str), Some(sp)) = (normalize_stdin_input(initial_stdin), &mut stdin_pipe) {
+        let _ = sp.write_all(init_str.as_bytes());
+        let _ = sp.flush();
+    }
+
+    let total_bytes = Arc::new(AtomicUsize::new(0));
+    let limit_hit = Arc::new(AtomicBool::new(false));
+    let stdout_done = Arc::new(AtomicBool::new(false));
+    let stderr_done = Arc::new(AtomicBool::new(false));
+
+    let inner = Arc::new(Mutex::new(InteractiveSessionInner {
+        session_id: session_id.clone(),
+        pid,
+        stdin: stdin_pipe,
+        output: String::new(),
+        error: String::new(),
+        waiting_for_input: false,
+        finished: false,
+        success: false,
+        execution_status: "running".to_string(),
+        error_type: None,
+        output_truncated: false,
+        cancelled: false,
+        last_resume_at: Instant::now(),
+    }));
+
+    if let Ok(mut slot) = interactive_session_slot().lock() {
+        *slot = Some(Arc::clone(&inner));
+    }
+
+    // stdout リーダースレッド（input() 待機マーカーをリアルタイム検出し出力へ反映）
+    if let Some(mut out) = child.stdout.take() {
+        let inner_ref = Arc::clone(&inner);
+        let bytes_ref = Arc::clone(&total_bytes);
+        let limit_ref = Arc::clone(&limit_hit);
+        let done_ref = Arc::clone(&stdout_done);
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            let mut pending_tail = String::new();
+            let marker_len = INTERACTIVE_WAIT_MARKER.len();
+
+            loop {
+                match out.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        let prev = bytes_ref.fetch_add(n, Ordering::SeqCst);
+                        if prev >= DEFAULT_MAX_OUTPUT_BYTES {
+                            limit_ref.store(true, Ordering::SeqCst);
+                            break;
+                        }
+                        let take = n.min(DEFAULT_MAX_OUTPUT_BYTES.saturating_sub(prev));
+                        pending_tail.push_str(&String::from_utf8_lossy(&buf[..take]));
+
+                        let mut saw_wait = false;
+                        while let Some(pos) = pending_tail.find(INTERACTIVE_WAIT_MARKER) {
+                            let before = pending_tail[..pos].to_string();
+                            pending_tail.drain(..pos + marker_len);
+                            saw_wait = true;
+                            if let Ok(mut st) = inner_ref.lock() {
+                                st.output.push_str(&before);
+                                st.waiting_for_input = true;
+                            }
+                        }
+
+                        // マーカー断片が残っていない安全範囲だけを即時フラッシュ
+                        if !pending_tail.is_empty() {
+                            if let Some(ctrl_pos) = pending_tail.rfind('\x1e') {
+                                let safe_prefix = pending_tail[..ctrl_pos].to_string();
+                                pending_tail.drain(..ctrl_pos);
+                                if !safe_prefix.is_empty() {
+                                    if let Ok(mut st) = inner_ref.lock() {
+                                        st.output.push_str(&safe_prefix);
+                                    }
+                                }
+                            } else {
+                                let chunk = std::mem::take(&mut pending_tail);
+                                if let Ok(mut st) = inner_ref.lock() {
+                                    st.output.push_str(&chunk);
+                                    if saw_wait {
+                                        st.waiting_for_input = true;
+                                    }
+                                }
+                            }
+                        }
+
+                        if prev + n >= DEFAULT_MAX_OUTPUT_BYTES {
+                            limit_ref.store(true, Ordering::SeqCst);
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+
+            if !pending_tail.is_empty() {
+                let cleaned = pending_tail.replace(INTERACTIVE_WAIT_MARKER, "");
+                if let Ok(mut st) = inner_ref.lock() {
+                    st.output.push_str(&cleaned);
+                }
+            }
+            done_ref.store(true, Ordering::SeqCst);
+        });
+    } else {
+        stdout_done.store(true, Ordering::SeqCst);
+    }
+
+    // stderr リーダースレッド
+    if let Some(mut err) = child.stderr.take() {
+        let inner_ref = Arc::clone(&inner);
+        let bytes_ref = Arc::clone(&total_bytes);
+        let limit_ref = Arc::clone(&limit_hit);
+        let done_ref = Arc::clone(&stderr_done);
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            loop {
+                match err.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        let prev = bytes_ref.fetch_add(n, Ordering::SeqCst);
+                        if prev >= DEFAULT_MAX_OUTPUT_BYTES {
+                            limit_ref.store(true, Ordering::SeqCst);
+                            break;
+                        }
+                        let take = n.min(DEFAULT_MAX_OUTPUT_BYTES.saturating_sub(prev));
+                        let text = String::from_utf8_lossy(&buf[..take]).to_string();
+                        if let Ok(mut st) = inner_ref.lock() {
+                            st.error.push_str(&text);
+                        }
+                        if prev + n >= DEFAULT_MAX_OUTPUT_BYTES {
+                            limit_ref.store(true, Ordering::SeqCst);
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            done_ref.store(true, Ordering::SeqCst);
+        });
+    } else {
+        stderr_done.store(true, Ordering::SeqCst);
+    }
+
+    // プロセス監視スレッド（入力待ち中は5秒計算タイムアウトを一時停止、最大5分寿命）
+    let monitor_inner = Arc::clone(&inner);
+    let monitor_limit = Arc::clone(&limit_hit);
+    let monitor_out_done = Arc::clone(&stdout_done);
+    let monitor_err_done = Arc::clone(&stderr_done);
+    std::thread::spawn(move || {
+        let session_start = Instant::now();
+        let mut timed_out = false;
+        let mut exit_success = false;
+        let mut forced_stop = false;
+
+        loop {
+            let (is_cancelled, is_waiting, last_resume) = monitor_inner
+                .lock()
+                .map(|st| (st.cancelled, st.waiting_for_input, st.last_resume_at))
+                .unwrap_or((true, false, Instant::now()));
+
+            if is_cancelled || monitor_limit.load(Ordering::SeqCst) {
+                forced_stop = true;
+                job_guard.terminate_all();
+                let _ = child.kill();
+                kill_process_tree(pid);
+                let _ = child.wait();
+                break;
+            }
+
+            if session_start.elapsed() >= Duration::from_secs(INTERACTIVE_MAX_SESSION_SECS)
+                || (!is_waiting && last_resume.elapsed() >= Duration::from_millis(DEFAULT_TIMEOUT_MS))
+            {
+                timed_out = true;
+                forced_stop = true;
+                job_guard.terminate_all();
+                let _ = child.kill();
+                kill_process_tree(pid);
+                let _ = child.wait();
+                break;
+            }
+
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    exit_success = status.success();
+                    break;
+                }
+                Ok(None) => {
+                    let wait_ms = if last_resume.elapsed() < Duration::from_millis(150) {
+                        5
+                    } else {
+                        20
+                    };
+                    std::thread::sleep(Duration::from_millis(wait_ms));
+                }
+                Err(_) => {
+                    forced_stop = true;
+                    job_guard.terminate_all();
+                    let _ = child.kill();
+                    kill_process_tree(pid);
+                    let _ = child.wait();
+                    break;
+                }
+            }
+        }
+        drop(job_guard);
+
+        let drain_limit = if forced_stop {
+            Duration::from_millis(80)
+        } else {
+            Duration::from_millis(300)
+        };
+        let drain_start = Instant::now();
+        while (!monitor_out_done.load(Ordering::SeqCst) || !monitor_err_done.load(Ordering::SeqCst))
+            && drain_start.elapsed() < drain_limit
+        {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        let was_limit_hit = monitor_limit.load(Ordering::SeqCst);
+        if let Ok(mut st) = monitor_inner.lock() {
+            st.stdin.take();
+            st.waiting_for_input = false;
+            st.finished = true;
+            st.output_truncated = was_limit_hit;
+
+            if st.cancelled {
+                st.execution_status = "stopped".to_string();
+                st.success = false;
+                if st.error.trim().is_empty() {
+                    st.error = "実行を手動で停止しました。".to_string();
+                }
+            } else if was_limit_hit {
+                st.execution_status = "output_limit".to_string();
+                st.success = false;
+                let msg = "出力サイズの上限（1 MiB）を超えたため実行を停止しました。";
+                if st.error.trim().is_empty() {
+                    st.error = msg.to_string();
+                } else {
+                    st.error = format!("{}\n{}", st.error.trim_end(), msg);
+                }
+            } else if timed_out {
+                st.execution_status = "timeout".to_string();
+                st.success = false;
+                st.error = "タイムアウト: 5秒以内に終了しなかったため停止しました。無限ループがないか確認しよう。".to_string();
+            } else {
+                st.execution_status = "completed".to_string();
+                st.success = exit_success;
+            }
+            st.error_type = classify_python_error(&st.execution_status, &st.error, st.success);
+        }
+    });
+
+    // input() なし短時間スクリプトの体感速度を保つため最大 120ms 先読み待機
+    let quick_wait = Instant::now();
+    while quick_wait.elapsed() < Duration::from_millis(120) {
+        let poll = snapshot_interactive_poll(&inner);
+        if poll.finished || poll.waiting_for_input {
+            return Ok(poll);
+        }
+        tokio::time::sleep(Duration::from_millis(8)).await;
+    }
+
+    Ok(snapshot_interactive_poll(&inner))
+}
+
+/// 対話型セッションの現在出力・入力待ち状態・終了状態を取得する
+#[tauri::command]
+pub fn poll_interactive_session(session_id: String) -> Result<InteractiveSessionPoll, String> {
+    let sess = interactive_session_slot()
+        .lock()
+        .map_err(|_| "セッションロック取得失敗".to_string())?
+        .clone();
+    match sess {
+        Some(inner) => {
+            let snap = snapshot_interactive_poll(&inner);
+            if !session_id.is_empty() && snap.session_id != session_id {
+                return Err("指定された実行セッションは終了しました。".to_string());
+            }
+            Ok(snap)
+        }
+        None => Err("実行中のセッションがありません。".to_string()),
+    }
+}
+
+/// 対話型セッション（input() 入力待ち中）へ1行のユーザー入力を送信して処理を再開する
+#[tauri::command]
+pub async fn send_interactive_input(
+    session_id: String,
+    line: String,
+) -> Result<InteractiveSessionPoll, String> {
+    let sess = interactive_session_slot()
+        .lock()
+        .map_err(|_| "セッションロック取得失敗".to_string())?
+        .clone()
+        .ok_or_else(|| "実行中のセッションがありません。".to_string())?;
+
+    {
+        let mut st = sess
+            .lock()
+            .map_err(|_| "セッション状態ロック失敗".to_string())?;
+        if !session_id.is_empty() && st.session_id != session_id {
+            return Err("指定された実行セッションは既に終了しています。".to_string());
+        }
+        if st.finished {
+            return Ok(InteractiveSessionPoll {
+                session_id: st.session_id.clone(),
+                output: st.output.clone(),
+                error: st.error.clone(),
+                waiting_for_input: false,
+                finished: true,
+                success: st.success,
+                execution_status: st.execution_status.clone(),
+                error_type: st.error_type.clone(),
+                output_truncated: st.output_truncated,
+            });
+        }
+        if let Some(ref mut stdin) = st.stdin {
+            let payload = format!("{}\n", line.replace(['\r', '\n'], ""));
+            stdin
+                .write_all(payload.as_bytes())
+                .map_err(|e| format!("入力送信エラー: {}", e))?;
+            let _ = stdin.flush();
+            // ターミナル風に入力した値もログへ改行付きで残す
+            st.output.push_str(&format!("{}\n", line.replace(['\r', '\n'], "")));
+            st.waiting_for_input = false;
+            st.last_resume_at = Instant::now();
+        } else {
+            return Err("標準入力ストリームが既に閉じられています。".to_string());
+        }
+    }
+
+    // 入力直後の出力や終了を最大 100ms 先読みして即時レスポンス
+    let quick_wait = Instant::now();
+    while quick_wait.elapsed() < Duration::from_millis(100) {
+        let poll = snapshot_interactive_poll(&sess);
+        if poll.finished || poll.waiting_for_input {
+            return Ok(poll);
+        }
+        tokio::time::sleep(Duration::from_millis(8)).await;
+    }
+
+    Ok(snapshot_interactive_poll(&sess))
 }
 
 /// stdin 入力を Python の input() が EOF で詰まらないよう末尾改行付きで正規化する
@@ -1197,6 +1709,7 @@ pub async fn grade_task_stage1(
 }
 
 /// 第2段階（AIコード妥当性評価：20点）を実行し、バックエンド側で最終スコアと合否を決定する
+/// AI利用回数（ai_usage_count）が 2 回以上の場合はスコアに関わらず不合格とする
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn finalize_task_grade_with_ai(
@@ -1209,10 +1722,13 @@ pub async fn finalize_task_grade_with_ai(
     execution_result_score: u32,
     failed_tests: usize,
     is_kid_mode: Option<bool>,
+    ai_usage_count: Option<u32>,
 ) -> Result<AiGradeFinalizeResult, String> {
     let req_clamped = requirement_score.min(50);
     let exec_clamped = execution_result_score.min(30);
     let stage1_score = req_clamped + exec_clamped;
+    let ai_usage = ai_usage_count.unwrap_or(0);
+    let disqualified_by_ai = ai_usage >= 2;
 
     match super::ai::evaluate_code_validity_with_ai(
         &code,
@@ -1224,16 +1740,23 @@ pub async fn finalize_task_grade_with_ai(
     .await
     {
         Ok(eval) => {
-            let total = stage1_score + eval.score;
-            let is_passed = total >= 80;
-            let error_type = if is_passed && failed_tests == 0 {
+            let total = (stage1_score + eval.score).min(100);
+            let is_passed = total >= 80 && !disqualified_by_ai;
+            let error_type = if disqualified_by_ai {
+                None
+            } else if is_passed && failed_tests == 0 {
                 None
             } else if !is_passed || failed_tests > 0 {
                 Some("LogicError".to_string())
             } else {
                 None
             };
-            let feedback = if is_passed {
+            let feedback = if disqualified_by_ai {
+                format!(
+                    "スコアは {} 点でしたが、AI を {} 回使用したため今回は合格になりません（AI利用は1回まで）。「白紙から自力で再挑戦」で合格を目指そう！",
+                    total, ai_usage
+                )
+            } else if is_passed {
                 format!("合格おめでとう！（{}点） {}", total, eval.reason)
             } else {
                 format!(
@@ -1311,6 +1834,7 @@ pub async fn grade_task_detailed(
             stage1.evaluation_breakdown.execution_result,
             stage1.tests.failed,
             is_kid_mode,
+            None,
         )
         .await?;
 

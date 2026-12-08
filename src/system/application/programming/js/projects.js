@@ -216,7 +216,11 @@ function renderFreeScenarioUi() {
 }
 
 async function openProject(key) {
+    if (typeof closeProblemPip === 'function') closeProblemPip();
     invalidateAsyncRequests();
+    if (typeof stopInteractiveSessionIfRunning === 'function') {
+        stopInteractiveSessionIfRunning();
+    }
     currentProjectKey = key;
     const proj = projectsData[key];
     if (!proj) return;
@@ -227,8 +231,8 @@ async function openProject(key) {
     currentFileKey = firstFile;
 
     resetLastRunState();
+    resetTargetSessionCounters();
     resetAiHintLevel();
-    aiHintFetchedForCurrentRun = false;
 
     setProjectSaveStatus('saving');
     try {
@@ -250,6 +254,7 @@ async function openProject(key) {
     document.getElementById('consoleBody').innerHTML = `<span class="text-slate-500">「うごかす！」ボタンを押すとプロジェクトフォルダ内で Python が実行されます（別ファイルの import も可能です）。</span>`;
 
     switchView('editor-free');
+    if (typeof renderTaskAiUsageBanner === 'function') renderTaskAiUsageBanner();
     renderFreeScenarioUi();
     updateLineNumbers();
     scheduleSyntaxCheck();
