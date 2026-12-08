@@ -43,4 +43,8 @@ crate::commands![
     read_project_file,
     list_project_files,
     delete_project_dir,
+    get_problems_dir,
+    list_problem_files,
+    save_problem_file,
+    delete_problem_file,
 ];

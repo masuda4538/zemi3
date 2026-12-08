@@ -5,6 +5,8 @@
 let currentSettingsCategory = 'display';
 let draggedLayoutPart = null;
 const PANEL_SIZES_STORAGE_KEY = 'codelab_panel_sizes';
+const CUSTOM_LAYOUTS_STORAGE_KEY = 'codelab_custom_layouts';
+let customLayouts = [];
 let panelSizes = {
     sidebarWidth: null,
     leftDockWidth: null,
@@ -14,37 +16,233 @@ let panelSizes = {
 };
 let isDesktopSidebarCollapsed = false;
 
+const BUILT_IN_LAYOUT_PRESETS = {
+    standard: { name: '標準 (CodeLab)', editorStyle: 'standard', taskPos: 'right', aiPos: 'right', dictPos: 'right' },
+    simple: { name: 'シンプル集中', editorStyle: 'simple', taskPos: 'top', aiPos: 'bottom', dictPos: 'hide' },
+    vscode: { name: 'VS Code 風', editorStyle: 'vscode', taskPos: 'top', aiPos: 'right', dictPos: 'hide' },
+    eclipse: { name: 'Eclipse 風', editorStyle: 'eclipse', taskPos: 'left', aiPos: 'right', dictPos: 'right' },
+    inline: { name: 'エディタ集中型', editorStyle: 'standard', taskPos: 'top', aiPos: 'bottom', dictPos: 'right' },
+    leftAi: { name: '左AI・右辞書 3カラム', editorStyle: 'standard', taskPos: 'top', aiPos: 'left', dictPos: 'right' }
+};
+
+const EDITOR_STYLE_LABELS = {
+    standard: '標準',
+    simple: 'シンプル',
+    vscode: 'VS Code風',
+    eclipse: 'Eclipse風'
+};
+
+// 各フォント：端末に本家フォントが入っていれば最優先し、未導入環境でも字形の違いがはっきり分かる同系譜 Web フォントへフォールバック
+const EDITOR_FONT_FAMILY_MAP = {
+    default: "Consolas, Monaco, 'Courier New', monospace",
+    hackgen: "'HackGen Console NF', 'HackGen Console', 'HackGen', 'M PLUS 1 Code', monospace",
+    udevgothic: "'UDEV Gothic NF', 'UDEV Gothic 35NF', 'UDEV Gothic', 'UDEV Gothic 35', 'JetBrains Mono', 'BIZ UDGothic', monospace",
+    plemoljp: "'PlemolJP Console NF', 'PlemolJP Console', 'PlemolJP', 'PlemolJP HS', 'IBM Plex Mono', 'IBM Plex Sans JP', monospace",
+    moralerspace: "'Moralerspace Neon', 'Moralerspace Argon', 'Moralerspace Xenon', 'Moralerspace Radon', 'Moralerspace Krypton', 'Fira Code', 'Zen Kaku Gothic New', monospace",
+    sourcehancodejp: "'Source Han Code JP', '源ノ角ゴシック Code JP', 'Noto Sans Mono', 'Noto Sans JP', monospace"
+};
+
+const EDITOR_FONT_LOCAL_CANDIDATES = {
+    hackgen: ['HackGen Console NF', 'HackGen Console', 'HackGen'],
+    udevgothic: ['UDEV Gothic NF', 'UDEV Gothic 35NF', 'UDEV Gothic', 'UDEV Gothic 35'],
+    plemoljp: ['PlemolJP Console NF', 'PlemolJP Console', 'PlemolJP', 'PlemolJP HS'],
+    moralerspace: ['Moralerspace Neon', 'Moralerspace Argon', 'Moralerspace Xenon', 'Moralerspace Radon', 'Moralerspace Krypton'],
+    sourcehancodejp: ['Source Han Code JP', '源ノ角ゴシック Code JP']
+};
+
+const EDITOR_FONT_WEB_FALLBACK_LABELS = {
+    hackgen: 'M PLUS 1 Code（白源風Webフォント）',
+    udevgothic: 'JetBrains Mono + BIZ UDGothic（UDEV系）',
+    plemoljp: 'IBM Plex Mono + Sans JP（PlemolJP系）',
+    moralerspace: 'Fira Code + Zen Kaku（Moralerspace風）',
+    sourcehancodejp: 'Noto Sans Mono + JP（Source Han同系）'
+};
+
+const EDITOR_FONT_PREVIEW_NAMES = {
+    default: '標準フォント',
+    hackgen: '白源（HackGen）',
+    udevgothic: 'UDEV Gothic',
+    plemoljp: 'PlemolJP',
+    moralerspace: 'Moralerspace',
+    sourcehancodejp: 'Source Han Code JP'
+};
+
 /**
- * 設定画面のカテゴリ（'display': 画面設定 / 'ai': AI設定）を切り替える
- * プレビューは「画面設定」を開いているときのみ表示する
+ * 指定したローカルフォントが端末にインストールされているかを Canvas 幅差で判定する
+ */
+function isLocalFontInstalled(fontName) {
+    try {
+        const canvas = isLocalFontInstalled._canvas || (isLocalFontInstalled._canvas = document.createElement('canvas'));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return false;
+        const sample = 'mmmmmmmmmmlli0O1あいう漢字';
+        ctx.font = '24px monospace';
+        const baseWidth = ctx.measureText(sample).width;
+        ctx.font = `24px "${fontName}", monospace`;
+        const testWidth = ctx.measureText(sample).width;
+        return Math.abs(testWidth - baseWidth) > 0.5;
+    } catch (e) {
+        return false;
+    }
+}
+
+// ===================================================================
+// Python シンタックスハイライト（予約語・関数・組み込み関数・変数・文字列・数値・コメント）
+// ===================================================================
+
+const PY_HIGHLIGHT_KEYWORDS = new Set([
+    'False', 'None', 'True', 'and', 'as', 'assert', 'async', 'await',
+    'break', 'class', 'continue', 'def', 'del', 'elif', 'else', 'except',
+    'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is',
+    'lambda', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return',
+    'try', 'while', 'with', 'yield', 'match', 'case'
+]);
+
+const PY_HIGHLIGHT_BUILTINS = new Set([
+    'print', 'input', 'len', 'range', 'int', 'str', 'float', 'bool',
+    'list', 'dict', 'set', 'tuple', 'sum', 'min', 'max', 'abs', 'round',
+    'type', 'isinstance', 'enumerate', 'zip', 'sorted', 'reversed', 'map',
+    'filter', 'any', 'all', 'open', 'chr', 'ord', 'hex', 'bin', 'pow', 'divmod', 'super'
+]);
+
+const PY_TOKEN_REGEX = /(#[^\n]*)|((?:[fFbBrRuU]{0,2})(?:"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'))|(@[A-Za-z_][A-Za-z0-9_.]*)|(\b(?:0[xXbBoO][0-9a-fA-F_]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\b)|([A-Za-z_][A-Za-z0-9_]*)|([+\-*/%=<>!&|^~]+|[()[\]{}:,.])/g;
+
+/**
+ * Python ソースコードをトークン単位で色分けされた HTML へ変換する
+ */
+function highlightPythonCode(code) {
+    const src = String(code ?? '');
+    if (!src) return ' ';
+
+    let out = '';
+    let lastIndex = 0;
+    let expectDefName = false;
+    PY_TOKEN_REGEX.lastIndex = 0;
+
+    let m;
+    while ((m = PY_TOKEN_REGEX.exec(src)) !== null) {
+        if (m.index > lastIndex) {
+            out += escapeHtml(src.slice(lastIndex, m.index));
+        }
+
+        const [full, comment, strLit, decorator, numLit, ident, op] = m;
+        if (comment !== undefined) {
+            out += `<span class="tok-comment">${escapeHtml(comment)}</span>`;
+            expectDefName = false;
+        } else if (strLit !== undefined) {
+            out += `<span class="tok-string">${escapeHtml(strLit)}</span>`;
+            expectDefName = false;
+        } else if (decorator !== undefined) {
+            out += `<span class="tok-decorator">${escapeHtml(decorator)}</span>`;
+            expectDefName = false;
+        } else if (numLit !== undefined) {
+            out += `<span class="tok-number">${escapeHtml(numLit)}</span>`;
+            expectDefName = false;
+        } else if (ident !== undefined) {
+            if (PY_HIGHLIGHT_KEYWORDS.has(ident)) {
+                out += `<span class="tok-keyword">${escapeHtml(ident)}</span>`;
+                expectDefName = (ident === 'def' || ident === 'class');
+            } else {
+                const after = src.slice(PY_TOKEN_REGEX.lastIndex);
+                const isCall = /^[ \t]*\(/.test(after);
+                if (expectDefName) {
+                    out += `<span class="tok-function">${escapeHtml(ident)}</span>`;
+                } else if (PY_HIGHLIGHT_BUILTINS.has(ident)) {
+                    out += `<span class="tok-builtin">${escapeHtml(ident)}</span>`;
+                } else if (isCall) {
+                    out += `<span class="tok-function">${escapeHtml(ident)}</span>`;
+                } else {
+                    out += `<span class="tok-variable">${escapeHtml(ident)}</span>`;
+                }
+                expectDefName = false;
+            }
+        } else if (op !== undefined) {
+            out += `<span class="tok-operator">${escapeHtml(op)}</span>`;
+            if (op !== '.') expectDefName = false;
+        } else {
+            out += escapeHtml(full);
+        }
+
+        lastIndex = PY_TOKEN_REGEX.lastIndex;
+    }
+
+    if (lastIndex < src.length) {
+        out += escapeHtml(src.slice(lastIndex));
+    }
+
+    // 末尾が改行の場合は最終行高さを textarea と完全一致させるため空白を1文字補う
+    if (src.endsWith('\n')) {
+        out += ' ';
+    }
+    return out;
+}
+
+/**
+ * コードエディタのシンタックスハイライト層とスクロール位置を同期更新する
+ */
+function updateCodeHighlight() {
+    const editor = document.getElementById('codeEditor');
+    const layer = document.getElementById('codeHighlightLayer');
+    if (!editor || !layer) return;
+    layer.innerHTML = highlightPythonCode(editor.value);
+    syncEditorScroll();
+}
+
+function syncEditorScroll() {
+    const editor = document.getElementById('codeEditor');
+    const layer = document.getElementById('codeHighlightLayer');
+    const ghost = document.getElementById('codeGhostLayer');
+    const lineNumbers = document.getElementById('editorLineNumbers');
+    if (!editor) return;
+    if (layer) {
+        layer.scrollTop = editor.scrollTop;
+        layer.scrollLeft = editor.scrollLeft;
+    }
+    if (ghost) {
+        ghost.scrollTop = editor.scrollTop;
+        ghost.scrollLeft = editor.scrollLeft;
+    }
+    if (lineNumbers) {
+        lineNumbers.scrollTop = editor.scrollTop;
+    }
+}
+
+/**
+ * 設定画面のカテゴリ（'display': 画面設定 / 'layout': レイアウト設定 / 'ai': AI設定）を切り替える
+ * ドラッグ配置プレビューは「レイアウト設定」を開いているときのみ表示する
  */
 function switchSettingsCategory(category) {
-    currentSettingsCategory = category === 'ai' ? 'ai' : 'display';
+    currentSettingsCategory = ['display', 'layout', 'ai'].includes(category) ? category : 'display';
     const isDisplay = currentSettingsCategory === 'display';
+    const isLayout = currentSettingsCategory === 'layout';
+    const isAi = currentSettingsCategory === 'ai';
 
     const displayPanel = document.getElementById('settingsPanel-display');
+    const layoutPanel = document.getElementById('settingsPanel-layout');
     const aiPanel = document.getElementById('settingsPanel-ai');
     const previewCol = document.getElementById('settingsPreviewColumn');
     const mainCol = document.getElementById('settingsMainColumn');
     const btnDisplay = document.getElementById('settingsTabBtn-display');
+    const btnLayout = document.getElementById('settingsTabBtn-layout');
     const btnAi = document.getElementById('settingsTabBtn-ai');
 
     if (displayPanel) displayPanel.classList.toggle('hidden', !isDisplay);
-    if (aiPanel) aiPanel.classList.toggle('hidden', isDisplay);
-    if (previewCol) previewCol.classList.toggle('hidden', !isDisplay);
+    if (layoutPanel) layoutPanel.classList.toggle('hidden', !isLayout);
+    if (aiPanel) aiPanel.classList.toggle('hidden', !isAi);
+    if (previewCol) previewCol.classList.toggle('hidden', !isLayout);
     if (mainCol) {
-        mainCol.className = isDisplay ? 'lg:col-span-7 space-y-4' : 'lg:col-span-12 space-y-4';
+        mainCol.className = isLayout ? 'lg:col-span-7 space-y-4' : 'lg:col-span-12 space-y-4';
     }
 
-    if (btnDisplay && btnAi) {
-        const activeCls = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-brand-600 dark:text-white shadow-xs flex items-center gap-1.5 transition-all';
-        const idleCls = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5 transition-all';
-        btnDisplay.className = isDisplay ? activeCls : idleCls;
-        btnAi.className = isDisplay ? idleCls : activeCls;
-    }
+    const activeCls = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-brand-600 dark:text-white shadow-xs flex items-center gap-1.5 transition-all whitespace-nowrap';
+    const idleCls = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5 transition-all whitespace-nowrap';
+    if (btnDisplay) btnDisplay.className = isDisplay ? activeCls : idleCls;
+    if (btnLayout) btnLayout.className = isLayout ? activeCls : idleCls;
+    if (btnAi) btnAi.className = isAi ? activeCls : idleCls;
 
-    if (isDisplay) {
+    if (isLayout) {
         updateMiniPreview();
+        renderCustomLayoutUi();
     }
     if (window.lucide) lucide.createIcons();
 }
@@ -70,6 +268,7 @@ function updateLineNumbers() {
         linesText += i + '\n';
     }
     lineNumbers.textContent = linesText;
+    updateCodeHighlight();
 }
 
 function updateLineNumberSetting() {
@@ -101,16 +300,211 @@ function updateEditorFontSize() {
 function applyEditorFontSize() {
     const editor = document.getElementById('codeEditor');
     const lineNumbers = document.getElementById('editorLineNumbers');
+    const highlightLayer = document.getElementById('codeHighlightLayer');
+    const ghostLayer = document.getElementById('codeGhostLayer');
     if (!editor || !lineNumbers) return;
 
     ['small', 'medium', 'large', 'xlarge'].forEach(s => {
         editor.classList.remove(`editor-font-${s}`);
         lineNumbers.classList.remove(`editor-font-${s}`);
+        if (highlightLayer) highlightLayer.classList.remove(`editor-font-${s}`);
+        if (ghostLayer) ghostLayer.classList.remove(`editor-font-${s}`);
     });
 
     editor.classList.add(`editor-font-${editorPreferences.fontSize}`);
     lineNumbers.classList.add(`editor-font-${editorPreferences.fontSize}`);
+    if (highlightLayer) highlightLayer.classList.add(`editor-font-${editorPreferences.fontSize}`);
+    if (ghostLayer) ghostLayer.classList.add(`editor-font-${editorPreferences.fontSize}`);
 }
+
+function updateEditorFontFamily() {
+    const select = document.getElementById('settingEditorFontFamily');
+    if (!select) return;
+    editorPreferences.fontFamily = EDITOR_FONT_FAMILY_MAP[select.value] ? select.value : 'default';
+    applyEditorFontFamily();
+    try {
+        localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
+    } catch (e) {}
+}
+
+function applyEditorFontFamily() {
+    const key = EDITOR_FONT_FAMILY_MAP[editorPreferences.fontFamily] ? editorPreferences.fontFamily : 'default';
+    const stack = EDITOR_FONT_FAMILY_MAP[key];
+    document.documentElement.style.setProperty('--editor-font-family', stack);
+
+    const preview = document.getElementById('settingFontPreviewCode');
+    const statusBadge = document.getElementById('settingFontStatusBadge');
+    if (preview) {
+        const fontLabel = EDITOR_FONT_PREVIEW_NAMES[key] || '標準フォント';
+        const sampleCode = `print("これは${fontLabel}の文字です")\n# 0O 1lI {} [] => != こんにちは 12345`;
+        preview.style.fontFamily = stack;
+        preview.innerHTML = typeof highlightPythonCode === 'function'
+            ? highlightPythonCode(sampleCode)
+            : escapeHtml(sampleCode);
+    }
+    if (statusBadge) {
+        if (key === 'default') {
+            statusBadge.className = 'px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold';
+            statusBadge.innerText = '標準フォント (Consolas) 適用中';
+        } else {
+            const candidates = EDITOR_FONT_LOCAL_CANDIDATES[key] || [];
+            const matchedLocal = candidates.find(name => isLocalFontInstalled(name));
+            if (matchedLocal) {
+                statusBadge.className = 'px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 font-bold';
+                statusBadge.innerText = `✓ 端末フォント「${matchedLocal}」を適用中`;
+            } else {
+                const webLabel = EDITOR_FONT_WEB_FALLBACK_LABELS[key] || 'Webフォント';
+                statusBadge.className = 'px-2 py-0.5 rounded bg-indigo-950/80 text-indigo-300 border border-indigo-700/60 font-bold';
+                statusBadge.innerText = `🌐 再現Webフォント適用中: ${webLabel}`;
+            }
+        }
+    }
+}
+
+function updateAutocompleteModeSetting() {
+    const select = document.getElementById('settingAutocompleteMode');
+    if (!select) return;
+    const val = ['off', 'ghost', 'popup'].includes(select.value) ? select.value : 'off';
+    editorPreferences.autocompleteMode = val;
+    if (typeof hideAutocomplete === 'function') hideAutocomplete();
+    try {
+        localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
+    } catch (e) {}
+}
+
+function updateEditorPaddingSetting() {
+    const select = document.getElementById('settingEditorPadding');
+    if (!select) return;
+    editorPreferences.padding = select.value === 'none' ? 'none' : 'normal';
+    applyEditorPaddingSetting();
+    try {
+        localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
+    } catch (e) {}
+}
+
+function applyEditorPaddingSetting() {
+    const container = document.getElementById('view-editor-container');
+    if (!container) return;
+    container.dataset.editorPadding = editorPreferences.padding === 'none' ? 'none' : 'normal';
+}
+
+// ===================================================================
+// 全画面集中モード（任意キー解除・デフォルト Esc）
+// ===================================================================
+
+let isEditorFullscreen = false;
+let isRecordingFullscreenExitKey = false;
+
+function formatFullscreenKeyLabel(key) {
+    if (!key || key === 'Escape') return 'Esc';
+    if (key === ' ') return 'Space';
+    if (key.length === 1) return key.toUpperCase();
+    return key;
+}
+
+function updateFullscreenExitKeyUi() {
+    const key = editorPreferences.fullscreenExitKey || 'Escape';
+    const label = formatFullscreenKeyLabel(key);
+    const settingBadge = document.getElementById('settingFullscreenKeyLabel');
+    const hintText = document.getElementById('fullscreenExitHintText');
+    const btn = document.getElementById('btnRecordFullscreenKey');
+
+    if (settingBadge) settingBadge.innerText = label;
+    if (hintText) hintText.innerText = `集中モード中 — [${label}] キーで終了`;
+    if (btn && !isRecordingFullscreenExitKey) {
+        btn.className = 'px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold transition-colors';
+        btn.innerText = 'キーを変更';
+    }
+}
+
+function startRecordingFullscreenExitKey() {
+    isRecordingFullscreenExitKey = true;
+    const btn = document.getElementById('btnRecordFullscreenKey');
+    if (btn) {
+        btn.className = 'px-2.5 py-1.5 bg-amber-500 text-white rounded-lg text-[11px] font-bold animate-pulse';
+        btn.innerText = '押したいキーを入力...';
+    }
+}
+
+function captureFullscreenExitKey(e) {
+    if (!isRecordingFullscreenExitKey) return false;
+    if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) {
+        return true;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+
+    editorPreferences.fullscreenExitKey = e.key || 'Escape';
+    isRecordingFullscreenExitKey = false;
+    try {
+        localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
+    } catch (err) {}
+    updateFullscreenExitKeyUi();
+    return true;
+}
+
+function resetFullscreenExitKey() {
+    isRecordingFullscreenExitKey = false;
+    editorPreferences.fullscreenExitKey = 'Escape';
+    try {
+        localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
+    } catch (e) {}
+    updateFullscreenExitKeyUi();
+}
+
+function matchesFullscreenExitKey(e) {
+    const targetKey = editorPreferences.fullscreenExitKey || 'Escape';
+    if (targetKey.length === 1 && e.key.length === 1) {
+        return e.key.toLowerCase() === targetKey.toLowerCase();
+    }
+    return e.key === targetKey;
+}
+
+function enterEditorFullscreen() {
+    isEditorFullscreen = true;
+    document.body.classList.add('editor-fullscreen-mode');
+    const overlay = document.getElementById('fullscreenExitOverlay');
+    const labelEl = document.getElementById('btnToggleEditorFullscreenLabel');
+    if (overlay) overlay.classList.remove('hidden');
+    if (labelEl) labelEl.innerText = '通常表示';
+    updateFullscreenExitKeyUi();
+    try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+            document.documentElement.requestFullscreen().catch(() => {});
+        }
+    } catch (e) {}
+}
+
+function exitEditorFullscreen(syncNative = true) {
+    if (!isEditorFullscreen && !document.body.classList.contains('editor-fullscreen-mode')) return;
+    isEditorFullscreen = false;
+    document.body.classList.remove('editor-fullscreen-mode');
+    const overlay = document.getElementById('fullscreenExitOverlay');
+    const labelEl = document.getElementById('btnToggleEditorFullscreenLabel');
+    if (overlay) overlay.classList.add('hidden');
+    if (labelEl) labelEl.innerText = '全画面';
+    if (syncNative) {
+        try {
+            if (document.fullscreenElement && document.exitFullscreen) {
+                document.exitFullscreen().catch(() => {});
+            }
+        } catch (e) {}
+    }
+}
+
+function toggleEditorFullscreen() {
+    if (isEditorFullscreen) {
+        exitEditorFullscreen(true);
+    } else {
+        enterEditorFullscreen();
+    }
+}
+
+document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && isEditorFullscreen) {
+        exitEditorFullscreen(false);
+    }
+});
 
 function resetAllSettingsToDefault() {
     if (!confirm('アプリの設定（テーマ、AI設定、レイアウト、文字サイズ、行番号表示）をすべて初期状態に戻しますか？')) {
@@ -131,8 +525,8 @@ function resetAllSettingsToDefault() {
 
     setThemeMode('light', false);
     setAudienceMode(true, false);
-    layoutConfig = { taskPos: 'right', aiPos: 'right', dictPos: 'right' };
-    editorPreferences = { showLineNumbers: true, fontSize: 'medium' };
+    layoutConfig = { editorStyle: 'standard', activeLayoutKey: 'preset:standard', taskPos: 'right', aiPos: 'right', dictPos: 'right' };
+    editorPreferences = { showLineNumbers: true, fontSize: 'medium', fontFamily: 'default', autocompleteMode: 'off', padding: 'normal', fullscreenExitKey: 'Escape' };
     aiPreferences = { autoHintOnError: true, defaultHintLevel: 1 };
     panelSizes = {
         sidebarWidth: null,
@@ -148,12 +542,19 @@ function resetAllSettingsToDefault() {
     if (document.getElementById('settingDictPos')) document.getElementById('settingDictPos').value = 'right';
     if (document.getElementById('settingShowLineNumbers')) document.getElementById('settingShowLineNumbers').value = 'true';
     if (document.getElementById('settingFontSize')) document.getElementById('settingFontSize').value = 'medium';
+    if (document.getElementById('settingEditorFontFamily')) document.getElementById('settingEditorFontFamily').value = 'default';
+    if (document.getElementById('settingAutocompleteMode')) document.getElementById('settingAutocompleteMode').value = 'off';
+    if (document.getElementById('settingEditorPadding')) document.getElementById('settingEditorPadding').value = 'normal';
     if (document.getElementById('settingAiAutoHint')) document.getElementById('settingAiAutoHint').value = 'true';
     if (document.getElementById('settingAiDefaultLevel')) document.getElementById('settingAiDefaultLevel').value = '1';
 
     applyLayoutPreset('standard');
     applyLineNumberSetting();
     applyEditorFontSize();
+    applyEditorFontFamily();
+    applyEditorPaddingSetting();
+    updateFullscreenExitKeyUi();
+    if (typeof hideAutocomplete === 'function') hideAutocomplete();
     renderDynamicLayout();
 
     alert('すべての設定を初期状態にリセットしました。');
@@ -169,16 +570,36 @@ function loadSavedPreferences() {
 
         const savedEditorPref = localStorage.getItem('codelab_editor_pref');
         if (savedEditorPref) {
-            editorPreferences = JSON.parse(savedEditorPref);
+            editorPreferences = {
+                showLineNumbers: true,
+                fontSize: 'medium',
+                fontFamily: 'default',
+                autocompleteMode: 'off',
+                padding: 'normal',
+                fullscreenExitKey: 'Escape',
+                ...JSON.parse(savedEditorPref)
+            };
             if (document.getElementById('settingShowLineNumbers')) {
                 document.getElementById('settingShowLineNumbers').value = editorPreferences.showLineNumbers.toString();
             }
             if (document.getElementById('settingFontSize')) {
                 document.getElementById('settingFontSize').value = editorPreferences.fontSize || 'medium';
             }
+            if (document.getElementById('settingEditorFontFamily')) {
+                document.getElementById('settingEditorFontFamily').value = editorPreferences.fontFamily || 'default';
+            }
+            if (document.getElementById('settingAutocompleteMode')) {
+                document.getElementById('settingAutocompleteMode').value = editorPreferences.autocompleteMode || 'off';
+            }
+            if (document.getElementById('settingEditorPadding')) {
+                document.getElementById('settingEditorPadding').value = editorPreferences.padding || 'normal';
+            }
         }
         applyLineNumberSetting();
         applyEditorFontSize();
+        applyEditorFontFamily();
+        applyEditorPaddingSetting();
+        updateFullscreenExitKeyUi();
 
         const savedAiPref = localStorage.getItem('codelab_ai_pref');
         if (savedAiPref) {
@@ -197,9 +618,24 @@ function loadSavedPreferences() {
 
         const savedLayout = localStorage.getItem('codelab_layout');
         if (savedLayout) {
-            layoutConfig = JSON.parse(savedLayout);
+            const parsedLayout = JSON.parse(savedLayout);
+            layoutConfig = {
+                editorStyle: 'standard',
+                activeLayoutKey: 'preset:standard',
+                taskPos: 'right',
+                aiPos: 'right',
+                dictPos: 'right',
+                ...parsedLayout
+            };
             syncLayoutSelectInputs();
         }
+
+        const savedCustomLayouts = localStorage.getItem(CUSTOM_LAYOUTS_STORAGE_KEY);
+        if (savedCustomLayouts) {
+            const parsedCustom = JSON.parse(savedCustomLayouts);
+            customLayouts = Array.isArray(parsedCustom) ? parsedCustom : [];
+        }
+        renderCustomLayoutUi();
 
         const savedTaskId = localStorage.getItem('codelab_last_task');
         if (savedTaskId) lastWorkedTaskId = parseInt(savedTaskId, 10);
@@ -341,6 +777,9 @@ function toggleDetailPanel() {
 }
 
 function syncLayoutSelectInputs() {
+    if (document.getElementById('settingEditorStyle')) {
+        document.getElementById('settingEditorStyle').value = layoutConfig.editorStyle || 'standard';
+    }
     if (document.getElementById('settingTaskPos')) {
         document.getElementById('settingTaskPos').value = layoutConfig.taskPos || 'right';
     }
@@ -350,39 +789,212 @@ function syncLayoutSelectInputs() {
     if (document.getElementById('settingDictPos')) {
         document.getElementById('settingDictPos').value = layoutConfig.dictPos || 'right';
     }
+    highlightActivePresetCard();
+    syncQuickLayoutDropdown();
+}
+
+function highlightActivePresetCard() {
+    const activeKey = layoutConfig.activeLayoutKey || '';
+    const activePreset = activeKey.startsWith('preset:') ? activeKey.slice(7) : '';
+
+    Object.keys(BUILT_IN_LAYOUT_PRESETS).forEach(p => {
+        const el = document.getElementById(`presetLabel-${p}`);
+        if (el) {
+            const isActive = p === activePreset;
+            el.className = isActive
+                ? 'border-2 border-brand-500 rounded-xl p-3 cursor-pointer bg-brand-50/50 dark:bg-brand-950/20 block relative transition-all'
+                : 'border border-slate-300 dark:border-slate-700 rounded-xl p-3 cursor-pointer hover:border-brand-400 block relative transition-all';
+            const radio = el.querySelector('input[type="radio"]');
+            if (radio) radio.checked = isActive;
+        }
+    });
 }
 
 function applyLayoutPreset(preset) {
-    ['standard', 'inline', 'leftAi', 'separated'].forEach(p => {
-        const el = document.getElementById(`presetLabel-${p}`);
-        if (el) {
-            el.className = (p === preset)
-                ? 'border-2 border-brand-500 rounded-xl p-3 cursor-pointer bg-brand-50/50 dark:bg-brand-950/20 block relative transition-all'
-                : 'border border-slate-300 dark:border-slate-700 rounded-xl p-3 cursor-pointer hover:border-brand-400 block relative transition-all';
-        }
-    });
+    const spec = BUILT_IN_LAYOUT_PRESETS[preset];
+    if (!spec) return;
 
-    if (preset === 'standard') {
-        layoutConfig = { taskPos: 'right', aiPos: 'right', dictPos: 'right' };
-    } else if (preset === 'inline') {
-        layoutConfig = { taskPos: 'top', aiPos: 'bottom', dictPos: 'right' };
-    } else if (preset === 'leftAi') {
-        layoutConfig = { taskPos: 'top', aiPos: 'left', dictPos: 'right' };
-    } else if (preset === 'separated') {
-        layoutConfig = { taskPos: 'top', aiPos: 'right', dictPos: 'view' };
-    }
+    layoutConfig = {
+        editorStyle: spec.editorStyle,
+        activeLayoutKey: `preset:${preset}`,
+        taskPos: spec.taskPos,
+        aiPos: spec.aiPos,
+        dictPos: spec.dictPos
+    };
     syncLayoutSelectInputs();
     saveLayoutToStorage();
+    renderCustomLayoutUi();
     renderDynamicLayout();
 }
 
 function updatePartPositions() {
+    const styleEl = document.getElementById('settingEditorStyle');
+    if (styleEl) layoutConfig.editorStyle = styleEl.value || 'standard';
     layoutConfig.taskPos = document.getElementById('settingTaskPos').value;
     layoutConfig.aiPos = document.getElementById('settingAiPos').value;
     layoutConfig.dictPos = document.getElementById('settingDictPos').value;
+    layoutConfig.activeLayoutKey = 'manual';
 
+    syncLayoutSelectInputs();
     saveLayoutToStorage();
+    renderCustomLayoutUi();
     renderDynamicLayout();
+}
+
+function saveCustomLayoutsToStorage() {
+    try {
+        localStorage.setItem(CUSTOM_LAYOUTS_STORAGE_KEY, JSON.stringify(customLayouts));
+    } catch (e) {}
+}
+
+/**
+ * 現在のスタイル・パーツ配置に名前を付けてカスタムレイアウトとして新規作成・保存する
+ */
+function saveCurrentAsCustomLayout() {
+    const input = document.getElementById('customLayoutNameInput');
+    const name = (input?.value || '').trim();
+    if (!name) {
+        alert('新しいレイアウトの名前を入力してください。');
+        input?.focus();
+        return;
+    }
+
+    const id = `custom_${Date.now()}`;
+    const entry = {
+        id,
+        name,
+        editorStyle: layoutConfig.editorStyle || 'standard',
+        taskPos: layoutConfig.taskPos || 'right',
+        aiPos: layoutConfig.aiPos || 'right',
+        dictPos: layoutConfig.dictPos || 'right'
+    };
+    customLayouts.push(entry);
+    layoutConfig.activeLayoutKey = `custom:${id}`;
+    saveCustomLayoutsToStorage();
+    saveLayoutToStorage();
+
+    if (input) input.value = '';
+    syncLayoutSelectInputs();
+    renderCustomLayoutUi();
+    renderDynamicLayout();
+}
+
+/**
+ * 保存済みカスタムレイアウトを適用する
+ */
+function applyCustomLayout(customId) {
+    const found = customLayouts.find(c => c.id === customId);
+    if (!found) return;
+    layoutConfig = {
+        editorStyle: found.editorStyle || 'standard',
+        activeLayoutKey: `custom:${found.id}`,
+        taskPos: found.taskPos || 'right',
+        aiPos: found.aiPos || 'right',
+        dictPos: found.dictPos || 'right'
+    };
+    syncLayoutSelectInputs();
+    saveLayoutToStorage();
+    renderCustomLayoutUi();
+    renderDynamicLayout();
+}
+
+/**
+ * 保存済みカスタムレイアウトを削除する
+ */
+function deleteCustomLayout(customId, event) {
+    if (event) event.stopPropagation();
+    const idx = customLayouts.findIndex(c => c.id === customId);
+    if (idx === -1) return;
+    if (!confirm(`カスタムレイアウト「${customLayouts[idx].name}」を削除しますか？`)) return;
+    customLayouts.splice(idx, 1);
+    if (layoutConfig.activeLayoutKey === `custom:${customId}`) {
+        layoutConfig.activeLayoutKey = 'manual';
+        saveLayoutToStorage();
+    }
+    saveCustomLayoutsToStorage();
+    renderCustomLayoutUi();
+    syncQuickLayoutDropdown();
+}
+
+/**
+ * エディタ画面ツールバーのクイックレイアウト切替ドロップダウンを処理する
+ */
+function handleQuickLayoutChange(val) {
+    if (val === 'open:settings') {
+        switchView('settings');
+        if (typeof switchSettingsCategory === 'function') switchSettingsCategory('display');
+        syncQuickLayoutDropdown();
+        return;
+    }
+    if (val.startsWith('preset:')) {
+        applyLayoutPreset(val.slice(7));
+    } else if (val.startsWith('custom:')) {
+        applyCustomLayout(val.slice(7));
+    }
+}
+
+function syncQuickLayoutDropdown() {
+    const sel = document.getElementById('editorQuickLayoutSelect');
+    if (!sel) return;
+
+    const opts = [];
+    Object.entries(BUILT_IN_LAYOUT_PRESETS).forEach(([key, spec]) => {
+        opts.push(`<option value="preset:${key}">レイアウト: ${escapeHtml(spec.name)}</option>`);
+    });
+    if (customLayouts.length > 0) {
+        opts.push('<option disabled>── カスタムレイアウト ──</option>');
+        customLayouts.forEach(c => {
+            opts.push(`<option value="custom:${escapeHtml(c.id)}">★ ${escapeHtml(c.name)}</option>`);
+        });
+    }
+    if (layoutConfig.activeLayoutKey === 'manual') {
+        opts.push(`<option value="manual">レイアウト: 個別設定 (${escapeHtml(EDITOR_STYLE_LABELS[layoutConfig.editorStyle] || '標準')})</option>`);
+    }
+    opts.push('<option disabled>────────────</option>');
+    opts.push('<option value="open:settings">＋ 設定画面で新しく作る...</option>');
+
+    sel.innerHTML = opts.join('');
+    const targetVal = layoutConfig.activeLayoutKey || 'preset:standard';
+    if (Array.from(sel.options).some(o => o.value === targetVal)) {
+        sel.value = targetVal;
+    }
+}
+
+function renderCustomLayoutUi() {
+    const container = document.getElementById('customLayoutListContainer');
+    syncQuickLayoutDropdown();
+    if (!container) return;
+
+    if (customLayouts.length === 0) {
+        container.innerHTML = '<div class="sm:col-span-2 text-[11px] text-slate-400 text-center py-2">まだカスタムレイアウトはありません。好みの配置や外観を選んで上から保存できます。</div>';
+        return;
+    }
+
+    const posLabel = { top: '上', left: '左', right: '右', bottom: '下', view: '別画面', hide: '非表示' };
+    container.innerHTML = customLayouts.map(c => {
+        const isActive = layoutConfig.activeLayoutKey === `custom:${c.id}`;
+        const styleName = EDITOR_STYLE_LABELS[c.editorStyle] || '標準';
+        const summary = `外観:${styleName} / 課題:${posLabel[c.taskPos] || c.taskPos} / AI:${posLabel[c.aiPos] || c.aiPos} / 辞書:${posLabel[c.dictPos] || c.dictPos}`;
+        return `
+            <div onclick="applyCustomLayout('${escapeHtml(c.id)}')" class="cursor-pointer p-2.5 rounded-lg border transition-all flex items-start justify-between gap-2 ${
+                isActive
+                    ? 'border-2 border-indigo-500 bg-white dark:bg-slate-900 shadow-xs'
+                    : 'border-indigo-200/80 dark:border-indigo-800/70 bg-white/80 dark:bg-slate-900/60 hover:border-indigo-400'
+            }">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5">
+                        <span class="font-bold text-xs text-slate-900 dark:text-white truncate">★ ${escapeHtml(c.name)}</span>
+                        ${isActive ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-indigo-600 text-white font-bold shrink-0">使用中</span>' : ''}
+                    </div>
+                    <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">${escapeHtml(summary)}</p>
+                </div>
+                <button type="button" onclick="deleteCustomLayout('${escapeHtml(c.id)}', event)" title="このレイアウトを削除" class="p-1 text-slate-400 hover:text-rose-500 rounded shrink-0">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+            </div>
+        `;
+    }).join('');
+    if (window.lucide) lucide.createIcons();
 }
 
 function saveLayoutToStorage() {
@@ -441,15 +1053,21 @@ function handleLayoutDrop(event, targetZone) {
         }
     }
 
+    layoutConfig.activeLayoutKey = 'manual';
     syncLayoutSelectInputs();
     saveLayoutToStorage();
+    renderCustomLayoutUi();
     renderDynamicLayout();
 }
 
 /**
- * 実際のエディタ画面にレイアウト配置（上・左・右・下・非表示）を反映する
+ * 実際のエディタ画面にレイアウト配置（上・左・右・下・非表示）と外観スタイルを反映する
  */
 function renderDynamicLayout() {
+    const editorContainer = document.getElementById('view-editor-container');
+    if (editorContainer) {
+        editorContainer.dataset.editorStyle = layoutConfig.editorStyle || 'standard';
+    }
     const topTaskBanner = document.getElementById('taskBanner');
     const freeScenarioBanner = document.getElementById('freeScenarioBanner');
     const freeStdinBar = document.getElementById('freeStdinBar');

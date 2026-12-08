@@ -164,7 +164,9 @@ async function jumpToErrorLine(fileName, lineNum) {
 
     const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || 22;
     editor.scrollTop = Math.max(0, targetIdx * lineHeight - editor.clientHeight / 3);
-    if (lineNumbers) {
+    if (typeof syncEditorScroll === 'function') {
+        syncEditorScroll();
+    } else if (lineNumbers) {
         lineNumbers.scrollTop = editor.scrollTop;
     }
 }
@@ -233,6 +235,14 @@ function renderTaskGradeConsole(task, entryName, res, elapsedMs = null) {
     const errType = res?.errorType || null;
     const trace = parsePythonTraceback(errMsg, entryName, null);
     const breakdownHtml = renderGradeBreakdownHtml(res);
+    const aiUsed = typeof getTaskAiUsageCount === 'function' ? getTaskAiUsageCount(task.id) : 0;
+    const disqualifiedByAi = evalStatus === 'completed' && !passed && score >= 80 && aiUsed >= 2;
+    const aiBtnSuffix = aiUsed >= 2
+        ? ` (AI ${aiUsed}回・合格対象外)`
+        : (aiUsed === 1 ? ' (次使うと合格不可)' : ' (あと1回まで合格OK)');
+    const retrySelfBtnHtml = aiUsed >= 2
+        ? `<button onclick="restartTaskWithoutAi(${task.id})" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i><span>🔄 白紙から自力で再挑戦</span></button>`
+        : '';
     const speedTag = typeof elapsedMs === 'number'
         ? `<span class="ml-2 text-[10px] text-slate-400 font-normal">(${elapsedMs}ms)</span>`
         : '';
@@ -249,9 +259,10 @@ function renderTaskGradeConsole(task, entryName, res, elapsedMs = null) {
             ${breakdownHtml}
         `;
         setConsoleFixedFooter(`
+            ${retrySelfBtnHtml}
             <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95">
                 <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                <span>💡 AIの解説・ヒントを見る</span>
+                <span>💡 AIの解説・ヒントを見る${aiBtnSuffix}</span>
             </button>
             <button onclick="openDictHelpFromConsole('${escapeHtml(relatedKey)}')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors">
                 <i data-lucide="book" class="w-3.5 h-3.5 text-brand-400"></i>
@@ -259,17 +270,41 @@ function renderTaskGradeConsole(task, entryName, res, elapsedMs = null) {
             </button>
         `);
     } else if (passed) {
+        const isPerfect = score === 100;
         consoleBody.innerHTML = `
-            <div class="text-emerald-400 font-bold mb-1">🎉 合格！（${escapeHtml(score)}点）要件・テスト・コード妥当性をクリアしました${speedTag}</div>
+            <div class="${isPerfect ? 'text-amber-300' : 'text-emerald-400'} font-bold mb-1">
+                ${isPerfect ? '👑 100点 満点合格！' : `🎉 合格！（${escapeHtml(score)}点）`} 要件・テスト・コード妥当性をクリアしました${speedTag}
+            </div>
             <pre class="text-slate-200 font-mono whitespace-pre-wrap">${escapeHtml(actualOut || '(出力なし)')}</pre>
             ${breakdownHtml}
         `;
         clearConsoleFixedFooter();
         if (aiText) {
-            aiText.innerHTML = `すばらしい！${escapeHtml(score)}点で合格だよ。<br>${escapeHtml(res.aiReason || '次の課題にも挑戦してみよう！')}`;
+            aiText.innerHTML = isPerfect
+                ? `すごい！<strong>100点満点</strong>で合格だよ！<br>${escapeHtml(res.aiReason || '完璧なコードだね！次の課題にも挑戦してみよう！')}`
+                : `すばらしい！${escapeHtml(score)}点で合格だよ。<br>${escapeHtml(res.aiReason || '次の課題にも挑戦してみよう！')}`;
         }
         const nextBtn = document.getElementById('btnNextHint');
         if (nextBtn) nextBtn.classList.add('hidden');
+    } else if (disqualifiedByAi) {
+        consoleBody.innerHTML = `
+            <div class="text-rose-400 font-bold mb-1">🚫 合格対象外（スコア ${escapeHtml(score)}点 ／ AIを ${aiUsed}回使用）${speedTag}</div>
+            <div class="mb-2 p-2 rounded bg-rose-950/60 border border-rose-500/40 text-rose-200 text-[11px] leading-relaxed">
+                AI を 2 回以上使用して解いたため、今回は合格になりません（合格には AI 利用を 1 回までにする必要があります）。<br>
+                下の「白紙から自力で再挑戦」ボタンを押して、自分の力で書き直してみよう！
+            </div>
+            <pre class="text-slate-200 font-mono whitespace-pre-wrap">${escapeHtml(actualOut || '(出力なし)')}</pre>
+            ${breakdownHtml}
+        `;
+        setConsoleFixedFooter(`
+            <button onclick="restartTaskWithoutAi(${task.id})" class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                <span>🔄 白紙から自力で再挑戦する（AI回数をリセット）</span>
+            </button>
+        `);
+        if (aiText) {
+            aiText.innerHTML = `スコアは <strong>${escapeHtml(score)}点</strong> だったけれど、AI を ${aiUsed} 回使ったため今回は合格対象外だよ。<br>解き方がわかったら「白紙から自力で再挑戦」で自分の力だけで書いて合格しよう！`;
+        }
     } else if (evalStatus === 'incomplete') {
         const mechScore = (res?.evaluationBreakdown?.requirement ?? 0) + (res?.evaluationBreakdown?.executionResult ?? 0);
         consoleBody.innerHTML = `
@@ -285,7 +320,7 @@ function renderTaskGradeConsole(task, entryName, res, elapsedMs = null) {
             </button>
             <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5">
                 <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                <span>💡 簡易ヒントを見る</span>
+                <span>💡 簡易ヒントを見る${aiBtnSuffix}</span>
             </button>
         `);
     } else {
@@ -315,9 +350,10 @@ function renderTaskGradeConsole(task, entryName, res, elapsedMs = null) {
         `;
         setConsoleFixedFooter(`
             ${jumpBtnHtml}
+            ${retrySelfBtnHtml}
             <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95">
                 <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                <span>${isRuntimeErr ? '🚨 AIでエラー原因を分析する' : '💡 AIの解説・ヒントを見る'}</span>
+                <span>${isRuntimeErr ? '🚨 AIでエラー原因を分析する' : '💡 AIの解説・ヒントを見る'}${aiBtnSuffix}</span>
             </button>
             <button onclick="openDictHelpFromConsole('${escapeHtml(relatedKey)}')" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors">
                 <i data-lucide="book" class="w-3.5 h-3.5 text-brand-400"></i>
@@ -334,6 +370,7 @@ function renderTaskGradeConsole(task, entryName, res, elapsedMs = null) {
  */
 async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token, stage1ElapsedMs) {
     try {
+        const aiUsageCount = typeof getTaskAiUsageCount === 'function' ? getTaskAiUsageCount(task.id) : 0;
         const fin = await invokeRust('finalize_task_grade_with_ai', {
             taskId: task.taskId || `task_python_00${task.id}`,
             taskTitle: task.title,
@@ -343,7 +380,8 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
             requirementScore: stage1Res?.evaluationBreakdown?.requirement ?? 0,
             executionResultScore: stage1Res?.evaluationBreakdown?.executionResult ?? 0,
             failedTests: stage1Res?.tests?.failed ?? 0,
-            isKidMode
+            isKidMode,
+            aiUsageCount
         });
 
         // 途中で再実行・課題切替が発生していれば古い AI 採点結果を破棄
@@ -373,8 +411,11 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
 
         renderTaskGradeConsole(task, entryName, merged, stage1ElapsedMs);
 
+        const disqualifiedByAi = merged.evaluationStatus === 'completed' && !merged.isPassed && merged.score >= 80 && aiUsageCount >= 2;
+
         if (merged.isPassed) {
-            recordPassedTaskId(task.id);
+            recordPassedTaskId(task.id, merged.score, code);
+            if (typeof resetTaskAiUsageCount === 'function') resetTaskAiUsageCount(task.id);
             runCountForCurrentTarget = 0;
             adviceShownInCurrentRun = false;
             recordStudyLog({
@@ -382,7 +423,7 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
                 taskId: task.taskId,
                 taskNumId: task.id,
                 title: task.title,
-                statusText: '合格',
+                statusText: merged.score === 100 ? '満点合格' : '合格',
                 badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300',
                 isPassed: true,
                 score: merged.score,
@@ -390,6 +431,21 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
                 errorType: null,
                 callerFile: entryName,
                 memo: merged.aiReason || '2段階採点をクリア'
+            });
+        } else if (disqualifiedByAi) {
+            recordStudyLog({
+                mode: 'task',
+                taskId: task.taskId,
+                taskNumId: task.id,
+                title: task.title,
+                statusText: 'AI利用超過（不合格）',
+                badgeClass: 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300',
+                isPassed: false,
+                score: merged.score,
+                evaluationStatus: 'completed',
+                errorType: null,
+                callerFile: entryName,
+                memo: `スコア ${merged.score}点（AIを ${aiUsageCount}回使用したため合格対象外）`
             });
         } else if (merged.evaluationStatus === 'incomplete') {
             const mechScore = (merged.evaluationBreakdown?.requirement ?? 0) + (merged.evaluationBreakdown?.executionResult ?? 0);
@@ -422,9 +478,7 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
                 callerFile: entryName,
                 memo: merged.feedback || `出力「${lastRunState.output || '(なし)'}」`
             });
-            if (aiPreferences?.autoHintOnError !== false) {
-                fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), currentAiHintLevel);
-            }
+            // 課題演習ではAI利用回数（2回以上で不合格）を自動消費しないよう、ボタン押下時のみヒントを取得する
         }
     } catch (e) {
         if (token !== gradeFinalizeToken) return;
@@ -444,16 +498,12 @@ async function runCode() {
     const myGradeToken = gradeFinalizeToken;
     resetLastRunState();
 
-    // 実行回数カウント連動の段階解放ルール（1〜2回目は再実行で次を解放、3回目以降は制限なし）
-    const hadShownAdviceBefore = adviceShownInCurrentRun;
+    // 実行回数カウント連動の段階解放ルール（再実行でロック解除、3回目以降は制限なし）
+    // ※ ヒント段階は未取得(0)のまま維持し、ユーザーがヒントを確認したときに初めて 1/3 から進む
     runCountForCurrentTarget++;
     adviceShownInCurrentRun = false;
     aiHintFetchedForCurrentRun = false;
-    if (runCountForCurrentTarget === 1) {
-        currentAiHintLevel = aiPreferences?.defaultHintLevel || 1;
-    } else if (hadShownAdviceBefore && currentAiHintLevel < 3) {
-        currentAiHintLevel++;
-    }
+    if (typeof isAiHintLoading !== 'undefined') isAiHintLoading = false;
     updateAiHintUiLevel(currentAiHintLevel);
     clearConsoleFixedFooter();
     setRunUiState(true);
@@ -538,9 +588,7 @@ async function runCode() {
                     errorLine: trace.errorLine,
                     memo: errMsg ? (errMsg.split('\n').pop() || 'エラー発生') : (res?.feedback || '')
                 });
-                if (!isStopped && aiPreferences?.autoHintOnError !== false) {
-                    fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), currentAiHintLevel);
-                }
+                // 課題演習ではAI利用回数（2回以上で不合格）を自動消費しないよう、ボタン押下時のみヒントを取得する
             }
         } else {
             // 自由制作モード（マルチファイル対応・差分ファイル保存＋ターミナル風リアルタイム対話型 input() 対応）
@@ -904,7 +952,9 @@ async function finalizeFreeInteractiveRun(poll) {
             memo: errText.split('\n').pop() || '実行エラー'
         });
         if (aiPreferences?.autoHintOnError !== false) {
-            fetchAiHintIntoPanel(ctx.code, buildCurrentAiPrompt(), currentAiHintLevel);
+            const targetLv = currentAiHintLevel > 0 ? currentAiHintLevel : Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
+            currentAiHintLevel = targetLv;
+            fetchAiHintIntoPanel(ctx.code, buildCurrentAiPrompt(), targetLv);
         }
     } else {
         const hasScenario = Boolean((ctx.proj?.scenario || '').trim());
@@ -923,7 +973,9 @@ async function finalizeFreeInteractiveRun(poll) {
                     📄 シナリオを確認・編集
                 </button>
             `);
-            fetchAiHintIntoPanel(ctx.code, buildCurrentAiPrompt(), currentAiHintLevel);
+            const targetLv = currentAiHintLevel > 0 ? currentAiHintLevel : Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
+            currentAiHintLevel = targetLv;
+            fetchAiHintIntoPanel(ctx.code, buildCurrentAiPrompt(), targetLv);
         } else {
             setConsoleFixedFooter(`
                 <button onclick="openPromptReaderModal('free')" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 rounded-lg text-xs font-bold">
@@ -1020,7 +1072,14 @@ async function switchConsoleTab(tab) {
         }
     } else if (tab === 'ai') {
         tabBtnAi.className = 'text-xs font-bold text-indigo-400 border-b-2 border-indigo-500 pb-0.5 flex items-center gap-1';
+        if (currentAiHintLevel <= 0) {
+            currentAiHintLevel = Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
+        }
         const reqToken = ++aiRequestToken;
+        if (typeof isAiHintLoading !== 'undefined') isAiHintLoading = true;
+        adviceShownInCurrentRun = true;
+        aiHintFetchedForCurrentRun = true;
+        updateAiHintUiLevel(currentAiHintLevel);
         const currentError = (lastRunState.error || '').trim();
         const isCross = isCrossFileErrorState();
         const isErrorAnalysis = currentError.length > 0;
@@ -1040,12 +1099,17 @@ async function switchConsoleTab(tab) {
             const payload = buildAiRequestPayload(code, buildCurrentAiPrompt(), currentAiHintLevel);
             const res = await invokeRust('ask_ai_hint', payload);
             if (reqToken !== aiRequestToken) return;
+            if (activeMode === 'task' && typeof incrementTaskAiUsageCount === 'function') {
+                incrementTaskAiUsageCount(lastWorkedTaskId);
+            }
+            if (typeof isAiHintLoading !== 'undefined') isAiHintLoading = false;
             markAdviceDisplayedInCurrentRun();
             const locked = isNextAdviceLocked();
             const unlimited = isAdviceUnlimited();
             let nextActionHtml = '';
             if (locked) {
-                nextActionHtml = `<span class="px-2 py-0.5 bg-slate-800 text-amber-300 border border-amber-600/40 rounded text-[10px] font-bold">🔒 再実行で次を解放</span>`;
+                // 3回目未満で1回表示したらボタン自体を消す
+                nextActionHtml = '';
             } else if (currentAiHintLevel < 3) {
                 nextActionHtml = `<button onclick="nextConsoleAiHintStep()" class="px-2 py-0.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10px] font-bold">次のヒント (${currentAiHintLevel + 1}/3) ▶</button>`;
             } else if (unlimited) {
@@ -1065,6 +1129,8 @@ async function switchConsoleTab(tab) {
             checkAiConnectionStatus(false);
         } catch (e) {
             if (reqToken !== aiRequestToken) return;
+            if (typeof isAiHintLoading !== 'undefined') isAiHintLoading = false;
+            updateAiHintUiLevel(currentAiHintLevel);
             consoleBody.innerHTML = `<div class="text-rose-400">AI分析の取得に失敗しました: ${escapeHtml(e?.message || e)}</div>`;
         }
     }

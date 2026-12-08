@@ -1,0 +1,48 @@
+{
+  "id": 1,
+  "taskId": "task_python_001",
+  "category": "output",
+  "difficulty": "easy",
+  "diffLabel": "初級",
+  "title": "課題01: helloを出力",
+  "desc": "print関数を使って画面に文字列を出力する最初の一歩です。",
+  "time": "3分",
+  "expected": "hello",
+  "code": "print(\"hello\")\n",
+  "relatedDictIds": [
+    "print"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "print() 関数で出力していること",
+      "points": 25,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "文字列 hello を出力する記述があること",
+      "points": 25,
+      "checkType": "contains_any",
+      "tokens": [
+        "hello"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "hello",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

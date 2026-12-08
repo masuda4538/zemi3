@@ -814,6 +814,21 @@ struct AiValidityJsonResp {
     reason: Option<String>,
 }
 
+/// AIコード妥当性スコア（0〜20点）を補正する
+/// - ハードコーディング判定時は上限 5 点
+/// - 非ハードコーディングで 15 点以上なら +5 点加算し、上限は 20 点満点とする
+pub fn adjust_ai_validity_score(raw_score: i64, is_hardcoded: bool) -> u32 {
+    let base = raw_score.clamp(0, 20) as u32;
+    if is_hardcoded {
+        return base.min(5);
+    }
+    if base >= 15 {
+        (base + 5).min(20)
+    } else {
+        base
+    }
+}
+
 /// 第2段階採点：ローカル Ollama を使ってコード妥当性（0〜20点）とハードコーディング有無を評価する
 pub async fn evaluate_code_validity_with_ai(
     code: &str,
@@ -902,10 +917,7 @@ pub async fn evaluate_code_validity_with_ai(
         .map_err(|_| "ローカルAIの評価JSONを解析できませんでした。".to_string())?;
 
     let is_hardcoded = parsed.is_hardcoded.unwrap_or(false);
-    let mut score = parsed.score.unwrap_or(0).clamp(0, 20) as u32;
-    if is_hardcoded && score > 5 {
-        score = 5;
-    }
+    let score = adjust_ai_validity_score(parsed.score.unwrap_or(0), is_hardcoded);
 
     let reason = parsed
         .reason
@@ -1087,5 +1099,21 @@ fn generate_logic_fallback(task: &str, code: &str, level: u8) -> String {
             2 => "💡 **【考え方】** 出力結果の文字（スペースや改行、余計な記号）が目標と少しずれている可能性があるよ。".to_string(),
             _ => "🛠️ **【具体的な直し方】** 目標の文字列と一文字ずつ一致するように `print(...)` の中の文字を整えてみよう！".to_string(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::adjust_ai_validity_score;
+
+    #[test]
+    fn test_adjust_ai_validity_score_bonus_and_cap() {
+        assert_eq!(adjust_ai_validity_score(14, false), 14);
+        assert_eq!(adjust_ai_validity_score(15, false), 20);
+        assert_eq!(adjust_ai_validity_score(18, false), 20);
+        assert_eq!(adjust_ai_validity_score(20, false), 20);
+        assert_eq!(adjust_ai_validity_score(18, true), 5);
+        assert_eq!(adjust_ai_validity_score(3, true), 3);
+        assert_eq!(adjust_ai_validity_score(-5, false), 0);
     }
 }

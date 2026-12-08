@@ -14,9 +14,24 @@ function getCurrentVisibleView() {
     return 'tasks';
 }
 
+/**
+ * 画面切替時にスライドインアニメーションを毎回滑らかに再生する
+ */
+function triggerViewSlideIn(containerId) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    el.classList.remove('view-slide-in');
+    void el.offsetWidth;
+    el.classList.add('view-slide-in');
+}
+
 function switchView(view, pushHistory = true) {
     if (typeof hideAutocomplete === 'function') hideAutocomplete();
     const currentVisible = getCurrentVisibleView();
+    if (view !== 'editor-task' && view !== 'editor-free') {
+        if (typeof exitEditorFullscreen === 'function') exitEditorFullscreen(true);
+        if (typeof closeProblemPip === 'function') closeProblemPip();
+    }
     if (currentVisible !== view && typeof stopInteractiveSessionIfRunning === 'function') {
         stopInteractiveSessionIfRunning();
     }
@@ -97,6 +112,7 @@ function switchView(view, pushHistory = true) {
     if (view === 'tasks') {
         activeMode = 'task';
         document.getElementById('view-tasks-container').classList.remove('hidden');
+        triggerViewSlideIn('view-tasks-container');
         headerControls.classList.add('hidden');
         if (headerSearchArea) headerSearchArea.classList.remove('hidden');
         headerLangSelector.classList.add('hidden');
@@ -112,6 +128,7 @@ function switchView(view, pushHistory = true) {
     } else if (view === 'projects') {
         activeMode = 'free';
         document.getElementById('view-projects-container').classList.remove('hidden');
+        triggerViewSlideIn('view-projects-container');
         headerControls.classList.add('hidden');
         if (headerSearchArea) headerSearchArea.classList.add('hidden');
         headerLangSelector.classList.add('hidden');
@@ -126,6 +143,7 @@ function switchView(view, pushHistory = true) {
     } else if (view === 'dict-view') {
         activeMode = 'dict';
         document.getElementById('view-dict-container').classList.remove('hidden');
+        triggerViewSlideIn('view-dict-container');
         headerControls.classList.add('hidden');
         if (headerSearchArea) headerSearchArea.classList.add('hidden');
         headerLangSelector.classList.remove('hidden');
@@ -140,6 +158,7 @@ function switchView(view, pushHistory = true) {
     } else if (view === 'editor-task') {
         activeMode = 'task';
         document.getElementById('view-editor-container').classList.remove('hidden');
+        triggerViewSlideIn('view-editor-container');
         headerControls.classList.remove('hidden');
         headerFileBtn.classList.add('hidden');
         if (headerSearchArea) headerSearchArea.classList.add('hidden');
@@ -155,6 +174,7 @@ function switchView(view, pushHistory = true) {
     } else if (view === 'editor-free') {
         activeMode = 'free';
         document.getElementById('view-editor-container').classList.remove('hidden');
+        triggerViewSlideIn('view-editor-container');
         headerControls.classList.remove('hidden');
         headerFileBtn.classList.remove('hidden');
         if (headerSearchArea) headerSearchArea.classList.add('hidden');
@@ -171,6 +191,7 @@ function switchView(view, pushHistory = true) {
         if (typeof renderFreeScenarioUi === 'function') renderFreeScenarioUi();
     } else if (view === 'history') {
         document.getElementById('view-history-container').classList.remove('hidden');
+        triggerViewSlideIn('view-history-container');
         headerControls.classList.add('hidden');
         if (headerSearchArea) headerSearchArea.classList.add('hidden');
         headerLangSelector.classList.add('hidden');
@@ -184,6 +205,7 @@ function switchView(view, pushHistory = true) {
         if (typeof renderStudyHistory === 'function') renderStudyHistory();
     } else if (view === 'settings') {
         document.getElementById('view-settings-container').classList.remove('hidden');
+        triggerViewSlideIn('view-settings-container');
         headerControls.classList.add('hidden');
         if (headerSearchArea) headerSearchArea.classList.add('hidden');
         headerLangSelector.classList.add('hidden');
@@ -229,6 +251,23 @@ function goBackFromDict() {
 }
 
 window.addEventListener('keydown', (e) => {
+    // 1. 設定画面で全画面終了キーを記録中なら最優先でキャプチャ
+    if (typeof captureFullscreenExitKey === 'function' && captureFullscreenExitKey(e)) {
+        return;
+    }
+
+    // 2. 全画面集中モード中なら設定された任意キー（デフォルト Esc）で終了
+    if (typeof isEditorFullscreen !== 'undefined' && isEditorFullscreen && typeof matchesFullscreenExitKey === 'function' && matchesFullscreenExitKey(e)) {
+        if (e.key === 'Escape' && typeof isAutocompleteOpen === 'function' && isAutocompleteOpen()) {
+            e.preventDefault();
+            hideAutocomplete();
+            return;
+        }
+        e.preventDefault();
+        exitEditorFullscreen(true);
+        return;
+    }
+
     const activeTag = document.activeElement?.tagName.toLowerCase();
     const isTyping = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select';
 
@@ -236,6 +275,12 @@ window.addEventListener('keydown', (e) => {
         if (typeof isAutocompleteOpen === 'function' && isAutocompleteOpen()) {
             e.preventDefault();
             hideAutocomplete();
+            return;
+        }
+        const passedModal = document.getElementById('passedTaskChoiceModal');
+        if (passedModal && !passedModal.classList.contains('hidden')) {
+            e.preventDefault();
+            closePassedTaskChoiceModal();
             return;
         }
         const promptModal = document.getElementById('promptReaderModal');
@@ -304,7 +349,11 @@ function setupEditorEvents() {
     });
 
     editor.addEventListener('scroll', () => {
-        lineNumbers.scrollTop = editor.scrollTop;
+        if (typeof syncEditorScroll === 'function') {
+            syncEditorScroll();
+        } else {
+            lineNumbers.scrollTop = editor.scrollTop;
+        }
         if (typeof hideAutocomplete === 'function') hideAutocomplete();
     });
 
@@ -347,7 +396,19 @@ window.onload = () => {
     if (typeof loadDictionaryFavorites === 'function') loadDictionaryFavorites();
     setupEditorEvents();
     if (typeof initPanelResizers === 'function') initPanelResizers();
+    if (typeof initProblemPipInteractions === 'function') initProblemPipInteractions();
     if (typeof renderAiChatMessages === 'function') renderAiChatMessages();
+
+    // 他のアプリや他ウィンドウへ切り替えた際に問題 PiP を自動で閉じる
+    window.addEventListener('blur', () => {
+        if (typeof closeProblemPip === 'function') closeProblemPip();
+    });
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden && typeof closeProblemPip === 'function') closeProblemPip();
+    });
+    window.addEventListener('pagehide', () => {
+        if (typeof closeProblemPip === 'function') closeProblemPip();
+    });
     ensureAiStatusUi();
     ensureAiHintControls();
     if (window.lucide) lucide.createIcons();
@@ -362,6 +423,9 @@ window.onload = () => {
                 renderProjectCards();
             }
         });
+    }
+    if (typeof loadProblemsFromDisk === 'function') {
+        loadProblemsFromDisk();
     }
 
     switchView('tasks');

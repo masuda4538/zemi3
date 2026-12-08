@@ -1,0 +1,60 @@
+{
+  "id": 6,
+  "taskId": "task_python_006",
+  "category": "branch",
+  "difficulty": "hard",
+  "diffLabel": "上級",
+  "title": "課題06: 成績ランク判定",
+  "desc": "変数 score(85) の得点に応じて if / elif / else で「評価: A」「評価: B」「評価: C」に3分岐させます。",
+  "time": "12分",
+  "expected": "評価: A",
+  "code": "score = 85\nif score >= 80:\n    print(\"評価: A\")\nelif score >= 60:\n    print(\"評価: B\")\nelse:\n    print(\"評価: C\")\n",
+  "relatedDictIds": [
+    "print",
+    "if"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "変数 score を定義・使用していること",
+      "points": 15,
+      "checkType": "contains_identifier",
+      "tokens": [
+        "score"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "if / elif / else の3分岐を使っていること",
+      "points": 20,
+      "checkType": "contains_keyword",
+      "tokens": [
+        "if",
+        "elif",
+        "else"
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "print() 関数で評価を出力していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "評価: A",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

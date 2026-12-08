@@ -1709,6 +1709,7 @@ pub async fn grade_task_stage1(
 }
 
 /// 第2段階（AIコード妥当性評価：20点）を実行し、バックエンド側で最終スコアと合否を決定する
+/// AI利用回数（ai_usage_count）が 2 回以上の場合はスコアに関わらず不合格とする
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn finalize_task_grade_with_ai(
@@ -1721,10 +1722,13 @@ pub async fn finalize_task_grade_with_ai(
     execution_result_score: u32,
     failed_tests: usize,
     is_kid_mode: Option<bool>,
+    ai_usage_count: Option<u32>,
 ) -> Result<AiGradeFinalizeResult, String> {
     let req_clamped = requirement_score.min(50);
     let exec_clamped = execution_result_score.min(30);
     let stage1_score = req_clamped + exec_clamped;
+    let ai_usage = ai_usage_count.unwrap_or(0);
+    let disqualified_by_ai = ai_usage >= 2;
 
     match super::ai::evaluate_code_validity_with_ai(
         &code,
@@ -1736,16 +1740,23 @@ pub async fn finalize_task_grade_with_ai(
     .await
     {
         Ok(eval) => {
-            let total = stage1_score + eval.score;
-            let is_passed = total >= 80;
-            let error_type = if is_passed && failed_tests == 0 {
+            let total = (stage1_score + eval.score).min(100);
+            let is_passed = total >= 80 && !disqualified_by_ai;
+            let error_type = if disqualified_by_ai {
+                None
+            } else if is_passed && failed_tests == 0 {
                 None
             } else if !is_passed || failed_tests > 0 {
                 Some("LogicError".to_string())
             } else {
                 None
             };
-            let feedback = if is_passed {
+            let feedback = if disqualified_by_ai {
+                format!(
+                    "スコアは {} 点でしたが、AI を {} 回使用したため今回は合格になりません（AI利用は1回まで）。「白紙から自力で再挑戦」で合格を目指そう！",
+                    total, ai_usage
+                )
+            } else if is_passed {
                 format!("合格おめでとう！（{}点） {}", total, eval.reason)
             } else {
                 format!(
@@ -1823,6 +1834,7 @@ pub async fn grade_task_detailed(
             stage1.evaluation_breakdown.execution_result,
             stage1.tests.failed,
             is_kid_mode,
+            None,
         )
         .await?;
 

@@ -1,0 +1,60 @@
+{
+  "id": 4,
+  "taskId": "task_python_004",
+  "category": "calc",
+  "difficulty": "medium",
+  "diffLabel": "中級",
+  "title": "課題04: 割り勘計算ツール",
+  "desc": "変数 total(1500) と people(3) を使い、1人あたりの金額「1人あたり: 500円」を計算して出力します。",
+  "time": "8分",
+  "expected": "1人あたり: 500円",
+  "code": "total = 1500\npeople = 3\nprint(\"1人あたり: \" + str(total // people) + \"円\")\n",
+  "relatedDictIds": [
+    "print",
+    "int"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "変数 total と people を使っていること",
+      "points": 20,
+      "checkType": "contains_identifier",
+      "tokens": [
+        "total",
+        "people"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "割り算（// または /）で計算していること",
+      "points": 15,
+      "checkType": "contains_any",
+      "tokens": [
+        "//",
+        "/"
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "print() 関数で出力していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "1人あたり: 500円",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

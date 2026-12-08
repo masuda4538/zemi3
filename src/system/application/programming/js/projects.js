@@ -216,6 +216,7 @@ function renderFreeScenarioUi() {
 }
 
 async function openProject(key) {
+    if (typeof closeProblemPip === 'function') closeProblemPip();
     invalidateAsyncRequests();
     if (typeof stopInteractiveSessionIfRunning === 'function') {
         stopInteractiveSessionIfRunning();
@@ -253,6 +254,7 @@ async function openProject(key) {
     document.getElementById('consoleBody').innerHTML = `<span class="text-slate-500">「うごかす！」ボタンを押すとプロジェクトフォルダ内で Python が実行されます（別ファイルの import も可能です）。</span>`;
 
     switchView('editor-free');
+    if (typeof renderTaskAiUsageBanner === 'function') renderTaskAiUsageBanner();
     renderFreeScenarioUi();
     updateLineNumbers();
     scheduleSyntaxCheck();
