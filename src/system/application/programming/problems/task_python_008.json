@@ -1,0 +1,60 @@
+{
+  "id": 8,
+  "taskId": "task_python_008",
+  "category": "loop",
+  "difficulty": "hard",
+  "diffLabel": "上級",
+  "title": "課題08: リストの合計値計算",
+  "desc": "リスト numbers([10, 20, 30]) 内の数値をループで変数 total に足し合わせ、「合計: 60」を出力します。",
+  "time": "15分",
+  "expected": "合計: 60",
+  "code": "numbers = [10, 20, 30]\ntotal = 0\nfor n in numbers:\n    total += n\nprint(\"合計: \" + str(total))\n",
+  "relatedDictIds": [
+    "print",
+    "for"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "変数 numbers と total を使っていること",
+      "points": 15,
+      "checkType": "contains_identifier",
+      "tokens": [
+        "numbers",
+        "total"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "for ... in のループで繰り返し計算していること",
+      "points": 20,
+      "checkType": "contains_keyword",
+      "tokens": [
+        "for",
+        "in"
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "print() 関数で合計値を出力していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "合計: 60",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

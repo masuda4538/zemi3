@@ -1,0 +1,59 @@
+{
+  "id": 5,
+  "taskId": "task_python_005",
+  "category": "branch",
+  "difficulty": "medium",
+  "diffLabel": "中級",
+  "title": "課題05: 偶数・奇数の判定",
+  "desc": "変数 num(10) について if文と余り演算子(%) を使い、「偶数です」または「奇数です」と判定して出力します。",
+  "time": "8分",
+  "expected": "偶数です",
+  "code": "num = 10\nif num % 2 == 0:\n    print(\"偶数です\")\nelse:\n    print(\"奇数です\")\n",
+  "relatedDictIds": [
+    "print",
+    "if"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "if と else で条件分岐していること",
+      "points": 20,
+      "checkType": "contains_keyword",
+      "tokens": [
+        "if",
+        "else"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "余り演算子（%）を使っていること",
+      "points": 15,
+      "checkType": "contains_any",
+      "tokens": [
+        "%"
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "print() 関数で結果を表示していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "偶数です",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

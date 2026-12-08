@@ -248,8 +248,82 @@ function ensureAiHintControls() {
 }
 
 function resetAiHintLevel() {
-    currentAiHintLevel = aiPreferences?.defaultHintLevel || 1;
+    currentAiHintLevel = 0;
+    updateAiHintUiLevel(0);
+}
+
+let isAiHintLoading = false;
+
+/**
+ * 3回目以降の実行からはアドバイス制限なしになるかを判定する
+ */
+function isAdviceUnlimited() {
+    return runCountForCurrentTarget >= 3;
+}
+
+/**
+ * 3回目未満の実行で既にアドバイスを1回要求（分析中含む）した場合、次のアドバイスボタンを隠してロックする
+ */
+function isNextAdviceLocked() {
+    return !isAdviceUnlimited() && adviceShownInCurrentRun;
+}
+
+/**
+ * ロック中のユーザー向け案内文を生成する
+ */
+function getAdviceLockMessage() {
+    const remaining = Math.max(1, 3 - runCountForCurrentTarget);
+    return `🔒 次のアドバイスを見るには、コードを修正してもう一度「うごかす！」を実行してください（あと ${remaining} 回実行すると制限なしで見られます）。`;
+}
+
+/**
+ * 課題演習モード時の AI 利用回数インジケータを描画する（2回以上利用で合格対象外）
+ */
+function renderTaskAiUsageBanner() {
+    const banner = document.getElementById('taskAiUsageBanner');
+    if (!banner) return;
+
+    if (activeMode !== 'task') {
+        banner.classList.add('hidden');
+        return;
+    }
+
+    const used = typeof getTaskAiUsageCount === 'function' ? getTaskAiUsageCount(lastWorkedTaskId) : 0;
+    banner.classList.remove('hidden');
+
+    if (used >= 2) {
+        banner.className = 'px-2.5 py-2 rounded-lg border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-[10px] font-bold flex items-center justify-between gap-2 flex-wrap';
+        banner.innerHTML = `
+            <span>🚫 AI利用 ${used}回（2回以上のため今回は合格対象外）</span>
+            <button type="button" onclick="restartTaskWithoutAi(${lastWorkedTaskId})" class="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white rounded text-[10px] font-bold shadow-xs transition-colors">
+                🔄 白紙から自力で再挑戦
+            </button>
+        `;
+    } else if (used === 1) {
+        banner.className = 'px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-[10px] font-bold flex items-center justify-between gap-2 flex-wrap';
+        banner.innerHTML = `
+            <span>⚠️ AI利用 1/1回（次AIを使うとこの挑戦は合格になりません）</span>
+            <button type="button" onclick="restartTaskWithoutAi(${lastWorkedTaskId})" class="underline text-amber-700 dark:text-amber-200 hover:opacity-80 text-[10px]">
+                白紙でリセット
+            </button>
+        `;
+    } else {
+        banner.className = 'px-2.5 py-1.5 rounded-lg border border-indigo-200/80 dark:border-indigo-800/60 bg-white/80 dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 text-[10px] font-bold flex items-center justify-between gap-2';
+        banner.innerHTML = `
+            <span>🤖 この課題のAI利用: 0回（2回以上使うと合格不可）</span>
+            <span class="text-emerald-600 dark:text-emerald-400">合格OK</span>
+        `;
+    }
+}
+
+/**
+ * 今回の実行でアドバイスを表示済みとして記録し、UIを更新する
+ */
+function markAdviceDisplayedInCurrentRun() {
+    adviceShownInCurrentRun = true;
+    aiHintFetchedForCurrentRun = true;
     updateAiHintUiLevel(currentAiHintLevel);
+    renderTaskAiUsageBanner();
 }
 
 /**
@@ -263,31 +337,89 @@ function getCurrentFreeScenario() {
 function updateAiHintUiLevel(level) {
     ensureAiHintControls();
     const badge = document.getElementById('aiHintLevelBadge');
+    const limitBadge = document.getElementById('aiAdviceLimitBadge');
     const stepDesc = document.getElementById('aiHintStepDesc');
     const nextBtn = document.getElementById('btnNextHint');
+    const lockNotice = document.getElementById('aiHintLockNotice');
     const isCross = isCrossFileErrorState();
     const isErrMode = Boolean((lastRunState.error || '').trim());
     const hasScenario = Boolean(getCurrentFreeScenario());
+    const unlimited = isAdviceUnlimited();
+    const locked = isNextAdviceLocked();
+    const startLv = Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
 
     if (badge) badge.innerText = `ヒント ${level}/3`;
-    if (stepDesc) {
-        const descs = isCross
-            ? ['第1段階: 関係ファイルと場所', '第2段階: 両コードの原因解説', '第3段階: 双方の修正提案']
-            : isErrMode
-                ? ['第1段階: エラーの意味と場所', '第2段階: エラーの原因解説', '第3段階: 具体的な修正コード']
-                : hasScenario
-                    ? ['第1段階: シナリオ予測と着眼点', '第2段階: 予測とのズレ・改善点', '第3段階: シナリオ実現の修正コード']
-                    : ['第1段階: 着眼点', '第2段階: 考え方・原因', '第3段階: 具体的な修正コード'];
-        stepDesc.innerText = descs[level - 1] || '';
+
+    if (limitBadge) {
+        if (unlimited) {
+            limitBadge.classList.remove('hidden');
+            limitBadge.className = 'text-[9px] px-1.5 py-0.5 rounded font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300 border border-emerald-300/60 dark:border-emerald-700/60';
+            limitBadge.innerText = `🔓 制限なし (${runCountForCurrentTarget}回目)`;
+        } else if (runCountForCurrentTarget > 0) {
+            limitBadge.classList.remove('hidden');
+            limitBadge.className = 'text-[9px] px-1.5 py-0.5 rounded font-bold bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border border-amber-300/60 dark:border-amber-700/60';
+            limitBadge.innerText = `実行 ${runCountForCurrentTarget}/3回`;
+        } else {
+            limitBadge.classList.add('hidden');
+        }
     }
+
+    if (stepDesc) {
+        if (level <= 0) {
+            stepDesc.innerText = `未取得（第${startLv}段階から確認できます）`;
+        } else {
+            const descs = isCross
+                ? ['第1段階: 関係ファイルと場所', '第2段階: 両コードの原因解説', '第3段階: 双方の修正提案']
+                : isErrMode
+                    ? ['第1段階: エラーの意味と場所', '第2段階: エラーの原因解説', '第3段階: 具体的な修正コード']
+                    : hasScenario
+                        ? ['第1段階: シナリオ予測と着眼点', '第2段階: 予測とのズレ・改善点', '第3段階: シナリオ実現の修正コード']
+                        : ['第1段階: 着眼点', '第2段階: 考え方・原因', '第3段階: 具体的な修正コード'];
+            stepDesc.innerText = descs[level - 1] || '';
+        }
+    }
+
     if (nextBtn) {
-        if (level < 3) {
+        if (locked) {
+            // 3回目未満の実行で1回押したらボタン自体を非表示にする（分析中の誤押下も防止）
+            nextBtn.classList.add('hidden');
+            nextBtn.disabled = true;
+        } else if (isAiHintLoading) {
+            // 3回目以降はボタンを表示したまま分析中の二重連打のみ防ぐ
             nextBtn.classList.remove('hidden');
+            nextBtn.disabled = true;
+            nextBtn.className = 'px-2.5 py-1 bg-indigo-400 text-white rounded text-[11px] font-bold flex items-center gap-1 opacity-80 cursor-wait';
+            nextBtn.innerHTML = `<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i><span>分析中...</span>`;
+        } else if (level <= 0) {
+            nextBtn.classList.remove('hidden');
+            nextBtn.disabled = false;
+            nextBtn.className = 'px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[11px] font-bold flex items-center gap-1 shadow-xs transition-all active:scale-95';
+            nextBtn.innerHTML = `<span>ヒント ${startLv}/3 を見る</span><i data-lucide="chevron-right" class="w-3 h-3"></i>`;
+        } else if (level < 3) {
+            nextBtn.classList.remove('hidden');
+            nextBtn.disabled = false;
+            nextBtn.className = 'px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[11px] font-bold flex items-center gap-1 shadow-xs transition-all active:scale-95';
             nextBtn.innerHTML = `<span>次のヒント (${level + 1}/3)</span><i data-lucide="chevron-right" class="w-3 h-3"></i>`;
+        } else if (unlimited) {
+            nextBtn.classList.remove('hidden');
+            nextBtn.disabled = false;
+            nextBtn.className = 'px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-bold flex items-center gap-1 shadow-xs transition-all active:scale-95';
+            nextBtn.innerHTML = `<i data-lucide="refresh-cw" class="w-3 h-3"></i><span>もう一度アドバイスをもらう</span>`;
         } else {
             nextBtn.classList.add('hidden');
+            nextBtn.disabled = false;
         }
         if (window.lucide) lucide.createIcons();
+    }
+
+    if (lockNotice) {
+        if (locked) {
+            lockNotice.classList.remove('hidden');
+            lockNotice.innerText = getAdviceLockMessage();
+        } else {
+            lockNotice.classList.add('hidden');
+            lockNotice.innerText = '';
+        }
     }
 }
 
@@ -398,30 +530,53 @@ function renderAiResultHtml(res, currentError) {
 }
 
 async function nextAiHintStep() {
-    if (currentAiHintLevel < 3) {
-        currentAiHintLevel++;
+    if (isAiHintLoading || isNextAdviceLocked()) {
         updateAiHintUiLevel(currentAiHintLevel);
-        const code = document.getElementById('codeEditor').value;
+        return;
+    }
+    const code = document.getElementById('codeEditor').value;
+    if (currentAiHintLevel <= 0) {
+        currentAiHintLevel = Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
+        await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), currentAiHintLevel);
+    } else if (currentAiHintLevel < 3) {
+        currentAiHintLevel++;
+        await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), currentAiHintLevel);
+    } else if (isAdviceUnlimited()) {
         await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), currentAiHintLevel);
     }
 }
 
 async function nextConsoleAiHintStep() {
-    if (currentAiHintLevel < 3) {
-        currentAiHintLevel++;
+    if (isAiHintLoading || isNextAdviceLocked()) {
         updateAiHintUiLevel(currentAiHintLevel);
+        return;
+    }
+    if (currentAiHintLevel <= 0) {
+        currentAiHintLevel = Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
+        await switchConsoleTab('ai');
+    } else if (currentAiHintLevel < 3) {
+        currentAiHintLevel++;
+        await switchConsoleTab('ai');
+    } else if (isAdviceUnlimited()) {
         await switchConsoleTab('ai');
     }
 }
 
-async function fetchAiHintIntoPanel(userCode, taskPrompt, level = 1) {
+async function fetchAiHintIntoPanel(userCode, taskPrompt, level = 1, countAsUsage = true) {
     const reqToken = ++aiRequestToken;
+    isAiHintLoading = true;
+    // 分析開始時点で1回利用扱いとし、3回目未満ではボタン自体を即座に消して分析中の連打・第2ステップ押下を防ぐ
+    adviceShownInCurrentRun = true;
+    aiHintFetchedForCurrentRun = true;
     ensureAiStatusUi();
     ensureAiHintControls();
     updateAiHintUiLevel(level);
 
     const aiText = document.getElementById('aiAdviceText');
-    if (!aiText) return;
+    if (!aiText) {
+        isAiHintLoading = false;
+        return;
+    }
 
     const currentError = (lastRunState.error || '').trim();
     const isCross = isCrossFileErrorState();
@@ -446,8 +601,12 @@ async function fetchAiHintIntoPanel(userCode, taskPrompt, level = 1) {
         if (reqToken !== aiRequestToken) return;
 
         if (res?.hint || typeof res === 'string') {
+            if (activeMode === 'task' && countAsUsage && typeof incrementTaskAiUsageCount === 'function') {
+                incrementTaskAiUsageCount(lastWorkedTaskId);
+            }
             aiText.innerHTML = renderAiResultHtml(res, currentError);
-            aiHintFetchedForCurrentRun = true;
+            isAiHintLoading = false;
+            markAdviceDisplayedInCurrentRun();
             checkAiConnectionStatus(false);
             return;
         }
@@ -457,7 +616,9 @@ async function fetchAiHintIntoPanel(userCode, taskPrompt, level = 1) {
     }
 
     if (reqToken !== aiRequestToken) return;
+    isAiHintLoading = false;
     aiText.innerHTML = 'エラーメッセージや計算式、文字列のつなぎ方を見直してみよう！';
+    markAdviceDisplayedInCurrentRun();
 }
 
 /**
@@ -474,6 +635,7 @@ function revealAiPanelInCurrentLayout() {
 
     if (layoutConfig?.aiPos === 'left' && leftDock) {
         leftDock.classList.remove('hidden');
+        document.getElementById('resizerLeftDock')?.classList.remove('hidden');
         if (rightAiBox) {
             rightAiBox.classList.remove('hidden');
             rightAiBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -482,6 +644,7 @@ function revealAiPanelInCurrentLayout() {
     }
     if (layoutConfig?.aiPos === 'right' && rightDock && window.innerWidth >= 1024) {
         rightDock.classList.remove('hidden');
+        document.getElementById('resizerRightDock')?.classList.remove('hidden');
         if (rightAiBox) {
             rightAiBox.classList.remove('hidden');
             rightAiBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -509,7 +672,8 @@ async function openAiScenarioReview() {
     const loc = revealAiPanelInCurrentLayout();
     ensureAiStatusUi();
     ensureAiHintControls();
-    resetAiHintLevel();
+    currentAiHintLevel = Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
+    updateAiHintUiLevel(currentAiHintLevel);
     if (loc !== 'bottom') {
         await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), currentAiHintLevel);
     }
@@ -521,8 +685,113 @@ async function openAiHelpFromConsole() {
     ensureAiStatusUi();
     ensureAiHintControls();
 
-    if (loc !== 'bottom' && !aiHintFetchedForCurrentRun) {
-        resetAiHintLevel();
+    if (loc !== 'bottom' && (!aiHintFetchedForCurrentRun || isAdviceUnlimited())) {
+        if (currentAiHintLevel <= 0) {
+            currentAiHintLevel = Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
+        } else if (!isNextAdviceLocked() && currentAiHintLevel < 3) {
+            currentAiHintLevel++;
+        }
+        updateAiHintUiLevel(currentAiHintLevel);
         await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), currentAiHintLevel);
+    } else {
+        updateAiHintUiLevel(currentAiHintLevel);
+    }
+}
+
+// ===================================================================
+// AI 対話チャット機能（質問送信・会話履歴描画）
+// ===================================================================
+
+let isAiChatSending = false;
+
+function renderAiChatMessages() {
+    const box = document.getElementById('aiChatMessages');
+    if (!box) return;
+
+    if (!Array.isArray(aiChatHistory) || aiChatHistory.length === 0) {
+        box.innerHTML = '<div class="text-slate-400 text-[10px] text-center py-1">コードやエラーについて気軽に質問できます</div>';
+        return;
+    }
+
+    box.innerHTML = aiChatHistory.map(msg => {
+        if (msg.role === 'user') {
+            return `
+                <div class="flex justify-end">
+                    <div class="max-w-[88%] px-2.5 py-1.5 rounded-xl rounded-tr-xs bg-indigo-600 text-white text-[11px] leading-relaxed whitespace-pre-wrap break-words shadow-xs">${escapeHtml(msg.content)}</div>
+                </div>
+            `;
+        }
+        const srcTag = msg.source === 'ollama'
+            ? '<span class="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold">⚡ Ollama</span>'
+            : msg.source === 'pending'
+                ? '<span class="text-[9px] text-indigo-500 font-bold animate-pulse">考え中...</span>'
+                : '<span class="text-[9px] text-amber-600 dark:text-amber-400 font-bold">📝 簡易応答</span>';
+        return `
+            <div class="flex justify-start">
+                <div class="max-w-[92%] px-2.5 py-1.5 rounded-xl rounded-tl-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-[11px] leading-relaxed break-words">
+                    <div class="mb-0.5 flex items-center gap-1">${srcTag}</div>
+                    <div>${msg.source === 'pending' ? escapeHtml(msg.content) : formatHintMarkdown(msg.content)}</div>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    box.scrollTop = box.scrollHeight;
+}
+
+function clearAiChatHistory() {
+    aiChatHistory = [];
+    renderAiChatMessages();
+}
+
+async function sendAiChatMessage(presetText = null) {
+    if (isAiChatSending) return;
+    const input = document.getElementById('aiChatInput');
+    const sendBtn = document.getElementById('btnSendAiChat');
+    const text = (presetText !== null ? String(presetText) : (input?.value || '')).trim();
+    if (!text) return;
+
+    if (input && presetText === null) input.value = '';
+    isAiChatSending = true;
+    if (sendBtn) sendBtn.disabled = true;
+
+    const historySnapshot = aiChatHistory
+        .filter(m => m.source !== 'pending')
+        .slice(-8)
+        .map(m => ({ role: m.role, content: m.content }));
+
+    aiChatHistory.push({ role: 'user', content: text });
+    const pendingItem = { role: 'assistant', content: 'AIが回答を作成しています...', source: 'pending' };
+    aiChatHistory.push(pendingItem);
+    renderAiChatMessages();
+
+    const chatToken = aiRequestToken;
+    try {
+        const userCode = document.getElementById('codeEditor')?.value || '';
+        const res = await invokeRust('chat_with_ai', {
+            userMessage: text,
+            history: historySnapshot,
+            userCode,
+            taskPrompt: buildCurrentAiPrompt(),
+            errorMessage: (lastRunState.error || '').trim() || null,
+            actualOutput: (lastRunState.output || '').trim() || null,
+            scenario: getCurrentFreeScenario() || null,
+            isKidMode
+        });
+
+        if (chatToken !== aiRequestToken) return;
+        pendingItem.content = res?.reply || 'うまく回答を作れなかったよ。もう一度きいてみてね。';
+        pendingItem.source = res?.source || 'fallback';
+        if (activeMode === 'task' && typeof incrementTaskAiUsageCount === 'function') {
+            incrementTaskAiUsageCount(lastWorkedTaskId);
+        }
+    } catch (e) {
+        if (chatToken !== aiRequestToken) return;
+        pendingItem.content = `通信エラーが起きました（${e?.message || e}）。もう一度送信してみてください。`;
+        pendingItem.source = 'fallback';
+    } finally {
+        isAiChatSending = false;
+        if (sendBtn) sendBtn.disabled = false;
+        renderAiChatMessages();
     }
 }

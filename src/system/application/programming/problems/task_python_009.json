@@ -1,0 +1,57 @@
+{
+  "id": 9,
+  "taskId": "task_python_009",
+  "category": "output",
+  "difficulty": "easy",
+  "diffLabel": "初級",
+  "title": "課題09: 名前を入力してあいさつ",
+  "desc": "input() 関数で名前を受け取り、「こんにちは、〇〇さん」と画面に表示しましょう（採点時は自動で「たろう」が入力されます）。",
+  "time": "5分",
+  "stdin": "たろう",
+  "expected": "こんにちは、たろうさん",
+  "code": "name = input()\nprint(\"こんにちは、\" + name + \"さん\")\n",
+  "relatedDictIds": [
+    "input",
+    "print"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "input() 関数で文字を受け取っていること",
+      "points": 25,
+      "checkType": "contains_call",
+      "tokens": [
+        "input"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "print() 関数であいさつを出力していること",
+      "points": 25,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "たろう",
+      "expectedOutput": "こんにちは、たろうさん",
+      "points": 15,
+      "isHidden": false
+    },
+    {
+      "caseId": "tc_2",
+      "input": "はなこ",
+      "expectedOutput": "こんにちは、はなこさん",
+      "points": 15,
+      "isHidden": true
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

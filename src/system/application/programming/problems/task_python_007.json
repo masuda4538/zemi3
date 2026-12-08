@@ -1,0 +1,59 @@
+{
+  "id": 7,
+  "taskId": "task_python_007",
+  "category": "loop",
+  "difficulty": "medium",
+  "diffLabel": "中級",
+  "title": "課題07: 1〜5のループ出力",
+  "desc": "for文とrange関数を使って1から5までの数値を順に出力します。",
+  "time": "10分",
+  "expected": "1\n2\n3\n4\n5",
+  "code": "for i in range(1, 6):\n    print(i)\n",
+  "relatedDictIds": [
+    "print",
+    "for"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "for ... in の繰り返し構文を使っていること",
+      "points": 20,
+      "checkType": "contains_keyword",
+      "tokens": [
+        "for",
+        "in"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "range() 関数を使っていること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "range"
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "print() 関数で数値を出力していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "1\n2\n3\n4\n5",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

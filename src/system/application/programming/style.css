@@ -58,6 +58,127 @@
     box-shadow: 0 10px 20px -8px rgba(0, 0, 0, 0.6);
 }
 
+/* ===================================================================
+   エディタ画面専用（#view-editor-container 配下のみ）：
+   丸まったカード装飾を廃し、角張ったシャープ＆フラットな開発エディタ仕様に統一
+   =================================================================== */
+
+#view-editor-container {
+    padding: 6px 8px !important;
+    gap: 6px !important;
+}
+
+/* エディタ画面内の角丸・影を一括シャープ化（ステータス小丸ドットのみ維持） */
+#view-editor-container .rounded-3xl,
+#view-editor-container .rounded-2xl,
+#view-editor-container .rounded-xl {
+    border-radius: 2px !important;
+}
+#view-editor-container .rounded-lg,
+#view-editor-container .rounded-md,
+#view-editor-container .rounded,
+#view-editor-container .rounded-xs,
+#view-editor-container .rounded-tr-xs,
+#view-editor-container .rounded-tl-xs {
+    border-radius: 2px !important;
+}
+#view-editor-container .rounded-full:not(.w-2):not(.h-2):not(.w-1\.5):not(.h-1\.5) {
+    border-radius: 2px !important;
+}
+#view-editor-container .shadow-2xl,
+#view-editor-container .shadow-xl,
+#view-editor-container .shadow-lg,
+#view-editor-container .shadow-md,
+#view-editor-container .shadow-sm,
+#view-editor-container .shadow-xs {
+    box-shadow: none !important;
+}
+#view-editor-container button:active,
+#view-editor-container .active\:scale-95:active {
+    transform: none !important;
+}
+
+/* エディタ画面内のスクロールバーもシャープに */
+#view-editor-container ::-webkit-scrollbar-thumb {
+    border-radius: 0 !important;
+}
+
+/* エディタ上部バナー（お題・シナリオ・プロジェクト）：角張ったフラットバー＋左アクセント線 */
+#view-editor-container #taskBanner {
+    background: #0f172a !important;
+    background-image: none !important;
+    border: 1px solid #334155 !important;
+    border-left: 4px solid #3b82f6 !important;
+    padding: 6px 12px !important;
+}
+#view-editor-container #freeScenarioBanner {
+    background: #0f1f1c !important;
+    background-image: none !important;
+    border: 1px solid #1e4d42 !important;
+    border-left: 4px solid #10b981 !important;
+    padding: 6px 12px !important;
+}
+#view-editor-container #projectNavBanner {
+    border-color: #cbd5e1 !important;
+    padding: 5px 12px !important;
+}
+.dark #view-editor-container #projectNavBanner {
+    border-color: #334155 !important;
+}
+
+/* 中央コードエディタ＆コンソールペイン：角張った1px枠のワークベンチ構成 */
+#view-editor-container #editorMainCard {
+    border-radius: 2px !important;
+    border: 1px solid #cbd5e1 !important;
+}
+.dark #view-editor-container #editorMainCard {
+    border-color: #334155 !important;
+}
+#view-editor-container #editorMainToolbar {
+    padding: 5px 10px !important;
+    border-bottom-color: #cbd5e1 !important;
+}
+.dark #view-editor-container #editorMainToolbar {
+    border-bottom-color: #334155 !important;
+}
+
+/* 左右ドック内のAI・お題・辞書ペイン：丸い紫グラデカードを廃しシャープなIDEペインへ */
+#view-editor-container #rightAiBox {
+    background: #ffffff !important;
+    background-image: none !important;
+    border: 1px solid #cbd5e1 !important;
+    border-top: 3px solid #4f46e5 !important;
+    padding: 10px 12px !important;
+}
+.dark #view-editor-container #rightAiBox {
+    background: #111827 !important;
+    background-image: none !important;
+    border: 1px solid #334155 !important;
+    border-top: 3px solid #6366f1 !important;
+}
+#view-editor-container #rightTaskBox {
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-top: 3px solid #2563eb !important;
+    padding: 10px 12px !important;
+}
+.dark #view-editor-container #rightTaskBox {
+    background: #111827 !important;
+    border: 1px solid #334155 !important;
+    border-top: 3px solid #3b82f6 !important;
+}
+#view-editor-container #rightDictBox {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-top: 3px solid #0ea5e9;
+    padding: 10px 12px;
+}
+.dark #view-editor-container #rightDictBox {
+    background: #111827;
+    border: 1px solid #334155;
+    border-top: 3px solid #38bdf8;
+}
+
 .user-select-text {
     user-select: text !important;
 }
@@ -71,9 +192,13 @@ kbd {
     box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.2);
 }
 
-/* Code Editor Font */
+/* Code Editor Font（設定画面から選択したフォント変数を全レイヤーで共有） */
+:root {
+    --editor-font-family: Consolas, Monaco, 'Courier New', monospace;
+}
+
 .code-font {
-    font-family: Consolas, Monaco, 'Courier New', monospace;
+    font-family: var(--editor-font-family);
 }
 
 /* お題バナー内の期待値整形（複数行出力時も高さを崩さずコンパクトに表示） */
@@ -87,12 +212,20 @@ kbd {
     padding: 2px 8px;
 }
 
-/* 行番号とエディタのレイアウト同期 */
+/* 行番号とエディタ・シンタックスハイライト層の完全同期 */
 .editor-container-inner {
     display: flex;
     background: #0f172a;
     overflow: hidden;
     position: relative;
+}
+
+.editor-code-stage {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
 }
 
 .line-numbers {
@@ -118,40 +251,110 @@ kbd {
     display: none !important;
 }
 
+#codeHighlightLayer,
+#codeGhostLayer,
 #codeEditor {
+    position: absolute;
+    inset: 0;
+    margin: 0 !important;
+    border: 0 !important;
     padding: 12px !important;
     line-height: 1.625 !important;
     font-size: 13px !important;
+    font-family: var(--editor-font-family) !important;
+    letter-spacing: 0 !important;
+    tab-size: 4;
+    -moz-tab-size: 4;
+    white-space: pre !important;
+    word-wrap: normal !important;
+    overflow-wrap: normal !important;
+    box-sizing: border-box !important;
+}
+
+#codeHighlightLayer {
+    pointer-events: none;
+    overflow: hidden;
+    color: #e2e8f0;
     background: transparent;
-    color: #f8fafc;
+    z-index: 1;
+}
+
+/* インライン予測表示（ゴーストテキスト）層 */
+#codeGhostLayer {
+    pointer-events: none;
+    overflow: hidden;
+    color: transparent;
+    background: transparent;
+    z-index: 2;
+}
+.code-ghost-text {
+    color: rgba(148, 163, 184, 0.52);
+    font-style: normal;
+}
+#view-editor-container[data-editor-style="eclipse"] .code-ghost-text {
+    color: rgba(100, 116, 139, 0.56);
+}
+
+#codeEditor {
+    background: transparent !important;
+    color: transparent !important;
+    -webkit-text-fill-color: transparent;
+    caret-color: #f8fafc;
     resize: none;
     outline: none;
     width: 100%;
+    height: 100%;
+    overflow: auto;
     user-select: text !important;
+    z-index: 3;
+}
+#codeEditor::selection {
+    background: rgba(59, 130, 246, 0.38);
+    color: transparent;
+    -webkit-text-fill-color: transparent;
 }
 
-/* エディタ文字サイズ調整クラス（行番号のline-heightと同期） */
+/* Python シンタックスハイライト配色（ダーク系：VS Code Dark+ 風） */
+.tok-keyword   { color: #c586c0; font-weight: 700; }
+.tok-builtin   { color: #4ec9b0; font-weight: 600; }
+.tok-function  { color: #dcdcaa; font-weight: 600; }
+.tok-variable  { color: #9cdcfe; }
+.tok-string    { color: #ce9178; }
+.tok-number    { color: #b5cea8; }
+.tok-comment   { color: #6a9955; font-style: italic; }
+.tok-decorator { color: #d7ba7d; }
+.tok-operator  { color: #d4d4d4; }
+
+/* エディタ文字サイズ調整クラス（行番号・ハイライト層・ゴースト層・テキストエリアの完全同期） */
 .editor-font-small,
-.editor-font-small ~ #codeEditor,
-.editor-font-small.line-numbers {
+#codeEditor.editor-font-small,
+#codeHighlightLayer.editor-font-small,
+#codeGhostLayer.editor-font-small,
+#editorLineNumbers.editor-font-small {
     font-size: 12px !important;
     line-height: 1.5 !important;
 }
 .editor-font-medium,
-.editor-font-medium ~ #codeEditor,
-.editor-font-medium.line-numbers {
+#codeEditor.editor-font-medium,
+#codeHighlightLayer.editor-font-medium,
+#codeGhostLayer.editor-font-medium,
+#editorLineNumbers.editor-font-medium {
     font-size: 14px !important;
     line-height: 1.625 !important;
 }
 .editor-font-large,
-.editor-font-large ~ #codeEditor,
-.editor-font-large.line-numbers {
+#codeEditor.editor-font-large,
+#codeHighlightLayer.editor-font-large,
+#codeGhostLayer.editor-font-large,
+#editorLineNumbers.editor-font-large {
     font-size: 16px !important;
     line-height: 1.65 !important;
 }
 .editor-font-xlarge,
-.editor-font-xlarge ~ #codeEditor,
-.editor-font-xlarge.line-numbers {
+#codeEditor.editor-font-xlarge,
+#codeHighlightLayer.editor-font-xlarge,
+#codeGhostLayer.editor-font-xlarge,
+#editorLineNumbers.editor-font-xlarge {
     font-size: 18px !important;
     line-height: 1.7 !important;
 }
@@ -187,4 +390,840 @@ header:has(.tour-highlight) {
 }
 .layout-draggable-chip:active {
     cursor: grabbing;
+}
+
+/* パネル境界ドラッグリサイズハンドル */
+.resizer-v {
+    width: 6px;
+    cursor: col-resize;
+    position: relative;
+    background: transparent;
+    transition: background-color 0.15s ease;
+    z-index: 15;
+}
+.resizer-v::after {
+    content: '';
+    position: absolute;
+    top: 25%;
+    bottom: 25%;
+    left: 2px;
+    width: 2px;
+    border-radius: 9999px;
+    background: rgba(148, 163, 184, 0.35);
+    transition: background-color 0.15s ease, top 0.15s ease, bottom 0.15s ease;
+}
+.resizer-v:hover,
+.resizer-v.resizer-active {
+    background: rgba(59, 130, 246, 0.18);
+}
+.resizer-v:hover::after,
+.resizer-v.resizer-active::after {
+    top: 4px;
+    bottom: 4px;
+    background: #3b82f6;
+}
+
+.resizer-h {
+    height: 6px;
+    cursor: row-resize;
+    position: relative;
+    background: #0f172a;
+    transition: background-color 0.15s ease;
+    z-index: 15;
+}
+.resizer-h::after {
+    content: '';
+    position: absolute;
+    left: 40%;
+    right: 40%;
+    top: 2px;
+    height: 2px;
+    border-radius: 9999px;
+    background: rgba(148, 163, 184, 0.4);
+    transition: background-color 0.15s ease, left 0.15s ease, right 0.15s ease;
+}
+.resizer-h:hover,
+.resizer-h.resizer-active {
+    background: rgba(59, 130, 246, 0.28);
+}
+.resizer-h:hover::after,
+.resizer-h.resizer-active::after {
+    left: 16px;
+    right: 16px;
+    background: #3b82f6;
+}
+
+body.is-resizing,
+body.is-resizing * {
+    user-select: none !important;
+}
+body.is-resizing-col,
+body.is-resizing-col * {
+    cursor: col-resize !important;
+}
+body.is-resizing-row,
+body.is-resizing-row * {
+    cursor: row-resize !important;
+}
+
+/* 対話型ターミナル入力行 */
+.terminal-input-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    padding: 4px 8px;
+    border-radius: 2px;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+}
+.terminal-input-line input {
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #ecfdf5;
+    font-family: Consolas, Monaco, 'Courier New', monospace;
+    font-size: 12px;
+    flex: 1;
+    min-width: 0;
+}
+
+/* ===================================================================
+   エディタ外観スタイル（simple / vscode / eclipse）
+   =================================================================== */
+
+/* 1. シンプル集中スタイル（余計な装飾を抑えたミニマル表示） */
+#view-editor-container[data-editor-style="simple"] {
+    padding: 6px 8px !important;
+    gap: 6px !important;
+}
+#view-editor-container[data-editor-style="simple"] #taskBanner,
+#view-editor-container[data-editor-style="simple"] #freeScenarioBanner {
+    border-radius: 2px !important;
+    padding: 6px 12px !important;
+    background: #1e293b !important;
+    border-color: #334155 !important;
+    box-shadow: none !important;
+}
+#view-editor-container[data-editor-style="simple"] #editorMainCard {
+    border-radius: 2px !important;
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+}
+.dark #view-editor-container[data-editor-style="simple"] #editorMainCard {
+    border-color: #334155 !important;
+}
+#view-editor-container[data-editor-style="simple"] .editor-container-inner {
+    background: #111827;
+}
+#view-editor-container[data-editor-style="simple"] #editorConsolePanel {
+    background: #0b1120;
+}
+
+/* 2. VS Code 風スタイル（フラット1px枠・ダークモダンIDE配色） */
+#view-editor-container[data-editor-style="vscode"] {
+    padding: 0 !important;
+    gap: 0 !important;
+    background: #1e1e1e !important;
+    color: #cccccc;
+}
+#view-editor-container[data-editor-style="vscode"] #taskBanner,
+#view-editor-container[data-editor-style="vscode"] #freeScenarioBanner,
+#view-editor-container[data-editor-style="vscode"] #projectNavBanner {
+    border-radius: 0 !important;
+    border-left: 0 !important;
+    border-right: 0 !important;
+    border-top: 0 !important;
+    border-bottom: 1px solid #2b2b2b !important;
+    background: #252526 !important;
+    color: #cccccc !important;
+    box-shadow: none !important;
+    padding: 6px 14px !important;
+}
+#view-editor-container[data-editor-style="vscode"] #editorWorkspaceRow {
+    gap: 0 !important;
+}
+#view-editor-container[data-editor-style="vscode"] #editorMainCard {
+    border-radius: 0 !important;
+    border: 0 !important;
+    background: #1e1e1e !important;
+    box-shadow: none !important;
+}
+#view-editor-container[data-editor-style="vscode"] #editorMainToolbar {
+    background: #252526 !important;
+    border-bottom: 1px solid #2d2d2d !important;
+    padding: 0 10px !important;
+    min-height: 35px;
+}
+#view-editor-container[data-editor-style="vscode"] #currentEditorFileName {
+    background: #1e1e1e;
+    color: #ffffff !important;
+    padding: 7px 12px;
+    border-top: 2px solid #007acc;
+    border-right: 1px solid #2d2d2d;
+    border-left: 1px solid #2d2d2d;
+}
+#view-editor-container[data-editor-style="vscode"] .editor-container-inner {
+    background: #1e1e1e !important;
+}
+#view-editor-container[data-editor-style="vscode"] .line-numbers {
+    background: #1e1e1e !important;
+    color: #858585 !important;
+    border-right: 1px solid #2d2d2d !important;
+}
+#view-editor-container[data-editor-style="vscode"] #resizerConsole {
+    background: #2d2d2d !important;
+}
+#view-editor-container[data-editor-style="vscode"] #editorConsolePanel {
+    background: #1e1e1e !important;
+    border-top: 1px solid #3c3c3c !important;
+}
+#view-editor-container[data-editor-style="vscode"] #editorConsoleHeader {
+    background: #252526 !important;
+    border-bottom: 1px solid #2d2d2d !important;
+}
+#view-editor-container[data-editor-style="vscode"] #consoleFixedFooter {
+    background: #007acc !important;
+    border-top: 1px solid #005f9e !important;
+}
+#view-editor-container[data-editor-style="vscode"] #editorLeftDock,
+#view-editor-container[data-editor-style="vscode"] #editorRightDock {
+    background: #252526 !important;
+    padding: 8px !important;
+    border-color: #2d2d2d !important;
+}
+#view-editor-container[data-editor-style="vscode"] #editorLeftDock > div,
+#view-editor-container[data-editor-style="vscode"] #editorRightDock > div {
+    border-radius: 4px !important;
+    background: #1e1e1e !important;
+    border-color: #3c3c3c !important;
+    color: #d4d4d4 !important;
+}
+#view-editor-container[data-editor-style="vscode"] #rightAiBox {
+    background: #1e1e1e !important;
+    border-color: #3c3c3c !important;
+}
+#view-editor-container[data-editor-style="vscode"] #aiAdviceText,
+#view-editor-container[data-editor-style="vscode"] #aiChatMessages {
+    background: #252526 !important;
+    border-color: #3c3c3c !important;
+    color: #d4d4d4 !important;
+}
+#view-editor-container[data-editor-style="vscode"] #rightTaskTitle,
+#view-editor-container[data-editor-style="vscode"] #rightTaskDesc {
+    color: #d4d4d4 !important;
+}
+
+/* 3. Eclipse 風スタイル（明るい白背景エディタ・はっきりした区切り線・高視認性クラシックIDE） */
+#view-editor-container[data-editor-style="eclipse"] {
+    padding: 6px !important;
+    gap: 6px !important;
+    background: #e9edf2 !important;
+}
+.dark #view-editor-container[data-editor-style="eclipse"] {
+    background: #dbe2ea !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #taskBanner,
+#view-editor-container[data-editor-style="eclipse"] #freeScenarioBanner {
+    border-radius: 4px !important;
+    background: linear-gradient(to bottom, #ffffff, #e8eff7) !important;
+    color: #1e293b !important;
+    border: 1px solid #a8b7ca !important;
+    box-shadow: none !important;
+    padding: 6px 12px !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #taskBannerTitle,
+#view-editor-container[data-editor-style="eclipse"] #freeScenarioBannerText {
+    color: #0f172a !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #taskBanner button {
+    background: #ffffff !important;
+    color: #1e293b !important;
+    border: 1px solid #94a3b8 !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #editorMainCard {
+    border-radius: 4px !important;
+    border: 1px solid #a8b7ca !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #editorMainToolbar {
+    background: linear-gradient(to bottom, #f8fafc, #e2e8f0) !important;
+    border-bottom: 1px solid #a8b7ca !important;
+    color: #1e293b !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #currentEditorFileName {
+    background: #ffffff;
+    color: #0f172a !important;
+    padding: 3px 10px;
+    border: 1px solid #a8b7ca;
+    border-radius: 3px;
+}
+#view-editor-container[data-editor-style="eclipse"] .editor-container-inner {
+    background: #ffffff !important;
+}
+#view-editor-container[data-editor-style="eclipse"] .line-numbers {
+    background: #f4f6f9 !important;
+    color: #64748b !important;
+    border-right: 1px solid #cbd5e1 !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #codeHighlightLayer {
+    color: #1e293b !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #codeEditor {
+    caret-color: #0f172a !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #codeEditor::selection {
+    background: rgba(59, 130, 246, 0.24);
+}
+/* Eclipse クラシック白背景用シンタックスハイライト配色 */
+#view-editor-container[data-editor-style="eclipse"] .tok-keyword   { color: #7f0055; font-weight: 700; }
+#view-editor-container[data-editor-style="eclipse"] .tok-builtin   { color: #005cc5; font-weight: 700; }
+#view-editor-container[data-editor-style="eclipse"] .tok-function  { color: #795e26; font-weight: 700; }
+#view-editor-container[data-editor-style="eclipse"] .tok-variable  { color: #1f3a60; }
+#view-editor-container[data-editor-style="eclipse"] .tok-string    { color: #2a00ff; }
+#view-editor-container[data-editor-style="eclipse"] .tok-number    { color: #098658; font-weight: 600; }
+#view-editor-container[data-editor-style="eclipse"] .tok-comment   { color: #3f7f5f; font-style: italic; }
+#view-editor-container[data-editor-style="eclipse"] .tok-decorator { color: #646464; font-weight: 600; }
+#view-editor-container[data-editor-style="eclipse"] .tok-operator  { color: #334155; }
+
+#view-editor-container[data-editor-style="eclipse"] #resizerConsole {
+    background: #cbd5e1 !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #editorConsolePanel {
+    background: #ffffff !important;
+    border-top: 1px solid #a8b7ca !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #editorConsoleHeader {
+    background: linear-gradient(to bottom, #f8fafc, #e2e8f0) !important;
+    border-bottom: 1px solid #cbd5e1 !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #editorConsoleHeader button {
+    color: #334155 !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #consoleBody {
+    color: #1e293b !important;
+    background: #ffffff !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #consoleBody pre {
+    color: #0f172a !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #consoleFixedFooter {
+    background: #f1f5f9 !important;
+    border-top: 1px solid #cbd5e1 !important;
+}
+#view-editor-container[data-editor-style="eclipse"] #editorLeftDock > div,
+#view-editor-container[data-editor-style="eclipse"] #editorRightDock > div {
+    border-radius: 4px !important;
+    border: 1px solid #a8b7ca !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+}
+
+/* ===================================================================
+   エディタ余白なしモード（設定画面から切り替え可能）
+   =================================================================== */
+#view-editor-container[data-editor-padding="none"] {
+    padding: 0 !important;
+    gap: 0 !important;
+}
+#view-editor-container[data-editor-padding="none"] #editorWorkspaceRow {
+    gap: 0 !important;
+}
+#view-editor-container[data-editor-padding="none"] #taskBanner,
+#view-editor-container[data-editor-padding="none"] #freeScenarioBanner,
+#view-editor-container[data-editor-padding="none"] #projectNavBanner {
+    border-left-width: 3px !important;
+    border-right: 0 !important;
+    border-top: 0 !important;
+    border-radius: 0 !important;
+}
+#view-editor-container[data-editor-padding="none"] #editorMainCard {
+    border-radius: 0 !important;
+    border-top: 0 !important;
+    border-bottom: 0 !important;
+}
+#view-editor-container[data-editor-padding="none"] #editorLeftDock,
+#view-editor-container[data-editor-padding="none"] #editorRightDock {
+    padding: 0 !important;
+}
+
+/* ===================================================================
+   各画面のスライドイン遷移アニメーション
+   =================================================================== */
+@keyframes codelabViewSlideIn {
+    from {
+        opacity: 0;
+        transform: translateX(22px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+.view-slide-in {
+    animation: codelabViewSlideIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes codelabModalSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+.modal-slide-in {
+    animation: codelabModalSlideIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ===================================================================
+   全画面集中モード（ヘッダー・サイドバーを隠してエディタを画面100%へ拡張）
+   =================================================================== */
+body.editor-fullscreen-mode header,
+body.editor-fullscreen-mode #desktopSidebar,
+body.editor-fullscreen-mode #resizerSidebar,
+body.editor-fullscreen-mode #sidebarBackdrop {
+    display: none !important;
+}
+body.editor-fullscreen-mode #view-editor-container {
+    width: 100vw !important;
+    height: 100vh !important;
+}
+
+/* ===================================================================
+   ライトモード（白画面：html:not(.dark)）完全白統一テーマ
+   白画面のときに黒く浮いていたエディタ・コンソール・バナー・コード枠等をすべて白基調へ統一
+   =================================================================== */
+
+/* 1. エディタ本体・行番号・ハイライト・ゴースト文字 */
+html:not(.dark) .editor-container-inner,
+html:not(.dark) #view-editor-container[data-editor-style="simple"] .editor-container-inner,
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] .editor-container-inner {
+    background: #ffffff !important;
+}
+html:not(.dark) .line-numbers,
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] .line-numbers {
+    background: #f8fafc !important;
+    color: #94a3b8 !important;
+    border-right: 1px solid #e2e8f0 !important;
+}
+html:not(.dark) #codeHighlightLayer {
+    color: #0f172a !important;
+}
+html:not(.dark) #codeEditor {
+    caret-color: #0f172a !important;
+}
+html:not(.dark) #codeEditor::selection {
+    background: rgba(59, 130, 246, 0.24) !important;
+}
+html:not(.dark) .code-ghost-text {
+    color: rgba(100, 116, 139, 0.56) !important;
+}
+
+/* 白背景用 Python シンタックスハイライト（VS Code Light+ / 高視認性ライト配色） */
+html:not(.dark) .tok-keyword   { color: #af00db; font-weight: 700; }
+html:not(.dark) .tok-builtin   { color: #005cc5; font-weight: 700; }
+html:not(.dark) .tok-function  { color: #795e26; font-weight: 700; }
+html:not(.dark) .tok-variable  { color: #001080; }
+html:not(.dark) .tok-string    { color: #a31515; }
+html:not(.dark) .tok-number    { color: #098658; font-weight: 600; }
+html:not(.dark) .tok-comment   { color: #008000; font-style: italic; }
+html:not(.dark) .tok-decorator { color: #795e26; font-weight: 600; }
+html:not(.dark) .tok-operator  { color: #334155; }
+
+/* 2. お題バナー・シナリオバナー（白基調＋左アクセント線） */
+html:not(.dark) #view-editor-container #taskBanner,
+html:not(.dark) #view-editor-container[data-editor-style="simple"] #taskBanner,
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #taskBanner {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+    border-left: 4px solid #2563eb !important;
+}
+html:not(.dark) #view-editor-container #taskBannerTitle,
+html:not(.dark) #view-editor-container #taskBanner span.text-slate-300 {
+    color: #0f172a !important;
+}
+html:not(.dark) #view-editor-container #taskBanner span.text-indigo-200 {
+    background: #eff6ff !important;
+    color: #1d4ed8 !important;
+}
+html:not(.dark) #view-editor-container #taskBannerExpected {
+    background: #f1f5f9 !important;
+    color: #047857 !important;
+    border-color: #cbd5e1 !important;
+}
+html:not(.dark) #view-editor-container #taskBanner button {
+    background: #f1f5f9 !important;
+    color: #1e293b !important;
+    border-color: #cbd5e1 !important;
+}
+html:not(.dark) #view-editor-container #taskBanner button:hover {
+    background: #e2e8f0 !important;
+}
+
+html:not(.dark) #view-editor-container #freeScenarioBanner,
+html:not(.dark) #view-editor-container[data-editor-style="simple"] #freeScenarioBanner,
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #freeScenarioBanner {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+    border-left: 4px solid #10b981 !important;
+}
+html:not(.dark) #view-editor-container #freeScenarioBannerText {
+    color: #1e293b !important;
+}
+html:not(.dark) #view-editor-container #freeScenarioBanner span.text-emerald-200 {
+    background: #ecfdf5 !important;
+    color: #047857 !important;
+}
+
+/* 3. VS Code 風スタイルのライトモード（VS Code Light+ 風の白統一） */
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] {
+    background: #f3f3f3 !important;
+    color: #1e293b !important;
+}
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorMainCard {
+    background: #ffffff !important;
+    border: 1px solid #d4d4d4 !important;
+}
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorMainToolbar {
+    background: #f3f3f3 !important;
+    border-bottom: 1px solid #e0e0e0 !important;
+}
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #currentEditorFileName {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-top: 2px solid #007acc !important;
+    border-left: 1px solid #e0e0e0 !important;
+    border-right: 1px solid #e0e0e0 !important;
+}
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorLeftDock,
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorRightDock {
+    background: #f3f3f3 !important;
+}
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorLeftDock > div,
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorRightDock > div,
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #rightAiBox,
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #aiAdviceText,
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #aiChatMessages {
+    background: #ffffff !important;
+    border-color: #d4d4d4 !important;
+    color: #1e293b !important;
+}
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #rightTaskTitle,
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #rightTaskDesc {
+    color: #1e293b !important;
+}
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #consoleFixedFooter {
+    background: #f3f3f3 !important;
+    border-top: 1px solid #d4d4d4 !important;
+}
+
+/* 4. 事前入力バー・リサイズハンドル・下部コンソール（白背景＋高コントラスト文字） */
+html:not(.dark) #freeStdinBar {
+    background: #f8fafc !important;
+    border-top-color: #e2e8f0 !important;
+}
+html:not(.dark) #freeStdinBar span {
+    color: #047857 !important;
+}
+html:not(.dark) #freeStdinInput {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+}
+html:not(.dark) #freeStdinBar button {
+    background: #e2e8f0 !important;
+    color: #334155 !important;
+}
+
+html:not(.dark) #resizerConsole,
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #resizerConsole {
+    background: #e2e8f0 !important;
+}
+
+html:not(.dark) #editorConsolePanel,
+html:not(.dark) #view-editor-container[data-editor-style="simple"] #editorConsolePanel,
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorConsolePanel {
+    background: #ffffff !important;
+    border-top-color: #cbd5e1 !important;
+}
+html:not(.dark) #editorConsoleHeader,
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorConsoleHeader {
+    background: #f8fafc !important;
+    border-bottom-color: #e2e8f0 !important;
+}
+html:not(.dark) #editorConsoleHeader button {
+    color: #475569 !important;
+}
+html:not(.dark) #editorConsoleHeader button.border-b-2 {
+    color: #0f172a !important;
+}
+html:not(.dark) #engineVersionLabel.text-emerald-400 {
+    color: #047857 !important;
+}
+html:not(.dark) #engineVersionLabel.text-rose-400 {
+    color: #be123c !important;
+}
+
+html:not(.dark) #consoleBody {
+    background: #ffffff !important;
+    color: #1e293b !important;
+}
+html:not(.dark) #consoleBody pre {
+    color: #0f172a !important;
+}
+html:not(.dark) #consoleBody .bg-slate-900\/90,
+html:not(.dark) #consoleBody .bg-slate-900,
+html:not(.dark) #consoleBody .bg-slate-800 {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #1e293b !important;
+}
+html:not(.dark) #consoleBody .bg-emerald-950\/70 {
+    background: #ecfdf5 !important;
+    border-color: #a7f3d0 !important;
+    color: #047857 !important;
+}
+html:not(.dark) #consoleBody .bg-rose-950\/70,
+html:not(.dark) #consoleBody .bg-rose-950\/60 {
+    background: #fff1f2 !important;
+    border-color: #fecdd3 !important;
+    color: #be123c !important;
+}
+html:not(.dark) #consoleBody .bg-indigo-950\/50 {
+    background: #eef2ff !important;
+    border-color: #c7d2fe !important;
+    color: #3730a3 !important;
+}
+html:not(.dark) #consoleBody .bg-amber-950\/60 {
+    background: #fffbeb !important;
+    border-color: #fde68a !important;
+    color: #92400e !important;
+}
+html:not(.dark) #consoleBody .text-slate-100,
+html:not(.dark) #consoleBody .text-slate-200,
+html:not(.dark) #consoleBody .text-slate-300 {
+    color: #1e293b !important;
+}
+html:not(.dark) #consoleBody .text-slate-400 {
+    color: #475569 !important;
+}
+html:not(.dark) #consoleBody .text-emerald-300,
+html:not(.dark) #consoleBody .text-emerald-400 {
+    color: #047857 !important;
+}
+html:not(.dark) #consoleBody .text-amber-300,
+html:not(.dark) #consoleBody .text-amber-400 {
+    color: #b45309 !important;
+}
+html:not(.dark) #consoleBody .text-rose-200,
+html:not(.dark) #consoleBody .text-rose-300,
+html:not(.dark) #consoleBody .text-rose-400 {
+    color: #be123c !important;
+}
+html:not(.dark) #consoleBody .text-sky-300,
+html:not(.dark) #consoleBody .text-sky-400 {
+    color: #0369a1 !important;
+}
+html:not(.dark) #consoleBody .text-indigo-200,
+html:not(.dark) #consoleBody .text-indigo-300,
+html:not(.dark) #consoleBody .text-indigo-400 {
+    color: #4338ca !important;
+}
+html:not(.dark) #consoleBody .text-purple-300 {
+    color: #6d28d9 !important;
+}
+html:not(.dark) .terminal-input-line {
+    background: #ecfdf5 !important;
+    border-color: #10b981 !important;
+}
+html:not(.dark) .terminal-input-line input {
+    color: #0f172a !important;
+}
+
+html:not(.dark) #consoleFixedFooter {
+    background: #f8fafc !important;
+    border-top-color: #e2e8f0 !important;
+}
+html:not(.dark) #consoleFixedFooter button.bg-slate-800 {
+    background: #ffffff !important;
+    color: #1e293b !important;
+    border-color: #cbd5e1 !important;
+}
+html:not(.dark) #consoleFixedFooter button.bg-slate-800:hover {
+    background: #f1f5f9 !important;
+}
+html:not(.dark) #consoleFixedFooter button.bg-rose-900\/80 {
+    background: #fff1f2 !important;
+    color: #be123c !important;
+    border-color: #fda4af !important;
+}
+
+/* 5. オートコンプリートポップアップ（白基調） */
+html:not(.dark) #editorAutocompletePopup {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+}
+html:not(.dark) #editorAutocompletePopup > div:last-child {
+    background: #f8fafc !important;
+    border-top-color: #e2e8f0 !important;
+    color: #64748b !important;
+}
+html:not(.dark) #editorAutocompleteList {
+    border-color: #e2e8f0 !important;
+}
+html:not(.dark) #editorAutocompleteList button:not(.bg-brand-600) {
+    color: #1e293b !important;
+}
+html:not(.dark) #editorAutocompleteList button:not(.bg-brand-600):hover {
+    background: #f1f5f9 !important;
+}
+
+/* 6. 右下「続きから再開」カード・全画面終了オーバーレイ（白基調） */
+html:not(.dark) #resumeTaskSection {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+}
+html:not(.dark) #resumeTaskTitle {
+    color: #0f172a !important;
+}
+html:not(.dark) #resumeTaskSection .text-amber-400 {
+    color: #d97706 !important;
+}
+html:not(.dark) #resumeTaskSection button[aria-label="閉じる"] {
+    color: #64748b !important;
+}
+html:not(.dark) #fullscreenExitOverlay {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+}
+
+/* 7. 辞書カード・サイド辞書・AI内コードブロック・期待出力枠・フォントプレビュー・モーダル（白基調） */
+html:not(.dark) #rightTaskExpectedBadge,
+html:not(.dark) #promptReaderExpectedPre,
+html:not(.dark) #dictCardGrid pre,
+html:not(.dark) #sideDictCardsContainer pre,
+html:not(.dark) #aiAdviceText pre,
+html:not(.dark) #aiChatMessages pre {
+    background: #f8fafc !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+}
+html:not(.dark) #aiAdviceText .bg-rose-950\/80 {
+    background: #fff1f2 !important;
+    color: #be123c !important;
+    border-color: #fecdd3 !important;
+}
+html:not(.dark) #settingFontPreviewCode {
+    color: #0f172a !important;
+}
+html:not(.dark) #settingsPanel-display .bg-slate-950 {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+}
+html:not(.dark) #settingFontStatusBadge {
+    background: #e2e8f0 !important;
+    color: #334155 !important;
+    border-color: #cbd5e1 !important;
+}
+html:not(.dark) #promptReaderModal > div > div:first-child {
+    background: #f8fafc !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    border-bottom: 1px solid #cbd5e1 !important;
+}
+html:not(.dark) #promptReaderModal > div > div:first-child button {
+    background: #e2e8f0 !important;
+    color: #334155 !important;
+}
+html:not(.dark) #promptReaderMetaBadge {
+    color: #475569 !important;
+}
+
+/* 8. 設定画面のドラッグ配置プレビュー（白基調） */
+html:not(.dark) #settingsPreviewColumn .bg-slate-900 {
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+}
+html:not(.dark) #settingsPreviewColumn .bg-slate-800 {
+    background: #e2e8f0 !important;
+    color: #334155 !important;
+}
+html:not(.dark) #settingsPreviewColumn .bg-slate-950,
+html:not(.dark) #settingsPreviewColumn .bg-slate-950\/50,
+html:not(.dark) #settingsPreviewColumn .bg-slate-950\/70,
+html:not(.dark) #settingsPreviewColumn .bg-slate-950\/40 {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #334155 !important;
+}
+html:not(.dark) #settingsPreviewColumn .layout-draggable-chip {
+    color: #1e293b !important;
+}
+
+/* ===================================================================
+   左右ドックの縦方向配置：
+   上：AI分析（上から詰める）／中：AIチャット（残り隙間を埋める）／下：辞書（下から詰める）
+   =================================================================== */
+#editorLeftDock:not(.hidden),
+#editorRightDock:not(.hidden) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
+}
+#editorLeftDock > #rightAiBox.hidden,
+#editorRightDock > #rightAiBox.hidden,
+#rightPanelContent > #rightAiBox.hidden,
+#editorLeftDock > #rightDictBox.hidden,
+#editorRightDock > #rightDictBox.hidden,
+#rightPanelContent > #rightDictBox.hidden {
+    display: none !important;
+}
+/* 辞書が単独でドックに配置された場合は高さを柔軟に広げつつ下から詰める */
+#editorLeftDock > #rightDictBox:only-child,
+#editorRightDock > #rightDictBox:only-child {
+    max-height: 100%;
+}
+/* AI分析ステータス行も上から詰めて縮小されないようにする */
+#aiPanelStatusLine {
+    flex-shrink: 0;
+}
+
+/* ===================================================================
+   問題ピクチャーインピクチャー（PiP）フローティングウィンドウ
+   =================================================================== */
+#problemPipWindow:not(.hidden) {
+    display: flex;
+    animation: codelabModalSlideIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+#problemPipWindow.pip-collapsed {
+    height: auto !important;
+}
+#problemPipWindow.pip-collapsed #problemPipBody,
+#problemPipWindow.pip-collapsed #problemPipFooter,
+#problemPipWindow.pip-collapsed #problemPipResizer {
+    display: none !important;
+}
+.pip-resize-handle {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 14px;
+    height: 14px;
+    cursor: nwse-resize;
+    background: linear-gradient(135deg, transparent 50%, rgba(100, 116, 139, 0.55) 50%);
+    z-index: 5;
+}
+.pip-resize-handle:hover {
+    background: linear-gradient(135deg, transparent 50%, #2563eb 50%);
 }

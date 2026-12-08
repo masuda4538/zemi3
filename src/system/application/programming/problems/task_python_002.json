@@ -1,0 +1,50 @@
+{
+  "id": 2,
+  "taskId": "task_python_002",
+  "category": "output",
+  "difficulty": "easy",
+  "diffLabel": "初級",
+  "title": "課題02: 複数行のメッセージ",
+  "desc": "複数のprint文を使って複数行の文章を画面に表示させましょう。",
+  "time": "3分",
+  "expected": "1行目\n2行目",
+  "code": "print(\"1行目\")\nprint(\"2行目\")\n",
+  "relatedDictIds": [
+    "print"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "print() 関数を2回以上呼び出していること",
+      "points": 30,
+      "checkType": "min_call_count",
+      "tokens": [
+        "print",
+        "2"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "「1行目」と「2行目」の文言を含んでいること",
+      "points": 20,
+      "checkType": "contains_all",
+      "tokens": [
+        "1行目",
+        "2行目"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "1行目\n2行目",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}
