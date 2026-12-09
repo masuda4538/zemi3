@@ -541,31 +541,31 @@ input[type=text] {
     margin-top: 6px;
 }
 
-@media (max-width: 720px) {
-    nav {
-        position: fixed;
-        top: 56px;
-        bottom: 0;
-        z-index: 15;
-    }
+    @media (max-width: 767px) {
+        nav {
+            position: fixed;
+            top: 56px;
+            bottom: 0;
+            z-index: 15;
+        }
 
-    nav.closed {
-        margin-left: -240px;
-    }
+        nav.closed {
+            margin-left: -240px;
+        }
 
-    main {
-        padding: 16px;
-    }
+        main {
+            padding: 16px;
+        }
 
-    .modal {
-        width: 100%;
-    }
+        .modal {
+            width: 100%;
+        }
 
-    .bar {
-        flex-wrap: wrap;
-    }
+        .bar {
+            flex-wrap: wrap;
+        }
 
-    .bar .field {
-        flex-basis: 100%;
+        .bar .field {
+            flex-basis: 100%;
+        }
     }
-}

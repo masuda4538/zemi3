@@ -193,9 +193,9 @@
    レスポンシブ
    ============================================================ */
 
-@media (max-width: 720px) {
-    .search-bar .field {
-        flex-basis: 100%;
-        max-width: none;
+    @media (max-width: 767px) {
+        .search-bar .field {
+            flex-basis: 100%;
+            max-width: none;
+        }
     }
-}
