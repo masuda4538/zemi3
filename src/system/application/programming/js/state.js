@@ -74,6 +74,7 @@ let lastRunState = {
 let editorPreferences = {
     showLineNumbers: true,
     fontSize: 'medium',
+    fontSizePx: 15,
     fontFamily: 'default',
     autocompleteMode: 'off', // 'off' | 'ghost' | 'popup'
     padding: 'normal',

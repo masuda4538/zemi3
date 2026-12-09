@@ -143,7 +143,7 @@
 
             <!-- LEFT DESKTOP SIDEBAR (Responsive Drawer on Mobile, Collapsible on Desktop) -->
             <aside id="desktopSidebar" class="fixed md:static inset-y-0 left-0 z-30 w-60 bg-slate-50 dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 shrink-0 flex flex-col transition-all duration-200 -translate-x-full md:translate-x-0">
-                <div class="p-3 space-y-5 overflow-y-auto flex-1">
+                <div class="p-3 flex flex-col gap-5 overflow-y-auto flex-1 min-h-0">
 
                     <!-- Mobile Close Header -->
                     <div class="flex md:hidden items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
@@ -231,7 +231,7 @@
                     </div>
 
                     <!-- Safe Keyboard Shortcuts Quick Hint Box (aligned with research) -->
-                    <div class="p-2.5 bg-slate-200/50 dark:bg-slate-800/40 rounded-xl border border-slate-300/40 dark:border-slate-800 text-[11px] space-y-1.5">
+                    <div class="mt-auto shrink-0 p-2.5 bg-slate-200/50 dark:bg-slate-800/40 rounded-xl border border-slate-300/40 dark:border-slate-800 text-[11px] space-y-1.5">
                         <div class="font-bold text-slate-700 dark:text-slate-300 flex items-center space-x-1">
                             <i data-lucide="keyboard" class="w-3.5 h-3.5 text-brand-500"></i>
                             <span>ショートカット (安全設計)</span>
@@ -240,6 +240,7 @@
                             <div class="flex justify-between items-center"><span>アプリ内検索</span> <kbd class="bg-white dark:bg-slate-800">/ または Ctrl+K</kbd></div>
                             <div class="flex justify-between items-center"><span>コード補完</span> <kbd class="bg-white dark:bg-slate-800">Ctrl+Space / Tab</kbd></div>
                             <div class="flex justify-between items-center"><span>コード実行</span> <kbd class="bg-white dark:bg-slate-800">Ctrl+Enter</kbd></div>
+                            <div class="flex justify-between items-center"><span>文字サイズ</span> <kbd class="bg-white dark:bg-slate-800">Ctrl + / -</kbd></div>
                             <div class="flex justify-between items-center"><span>サイドバー</span> <kbd class="bg-white dark:bg-slate-800">Ctrl+B</kbd></div>
                             <div class="flex justify-between items-center"><span>パネルを閉じる</span> <kbd class="bg-white dark:bg-slate-800">Esc</kbd></div>
                         </div>
@@ -491,7 +492,22 @@
                         <!-- 中央：コードエディタ＆標準入力＆下部コンソール -->
                         <div id="editorMainCard" class="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 overflow-hidden shadow-xs">
                             <div id="editorMainToolbar" class="px-3.5 py-2 bg-slate-50/80 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
-                                <div class="flex items-center gap-2 min-w-0">
+                                <div class="flex items-center gap-2 min-w-0 flex-wrap">
+                                    <!-- 実行・停止・保存コントロール（ツールバー左側に配置） -->
+                                    <div id="editorHeaderControls" class="hidden flex items-center gap-1.5 pr-2 mr-0.5 border-r border-slate-300 dark:border-slate-700 shrink-0">
+                                        <button id="tour-run-btn" onclick="runCode()" class="focus-ring px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-extrabold transition-colors shadow-xs flex items-center gap-1.5" title="実行 (Ctrl+Enter)">
+                                            <i data-lucide="play" class="w-3.5 h-3.5 fill-white"></i>
+                                            <span>うごかす！</span>
+                                        </button>
+                                        <button id="btnStopRun" onclick="stopCodeExecution()" class="hidden focus-ring px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-extrabold transition-colors shadow-xs flex items-center gap-1.5" title="実行中のプログラムを強制停止">
+                                            <i data-lucide="square" class="w-3.5 h-3.5 fill-white"></i>
+                                            <span>とめる</span>
+                                        </button>
+                                        <button id="headerFileBtn" onclick="openFileAction()" class="focus-ring px-2.5 py-1 bg-slate-200/70 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 rounded-lg text-[11px] font-bold transition-colors text-slate-700 dark:text-slate-200 border border-slate-300/60 dark:border-slate-700/60 flex items-center gap-1">
+                                            <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                                            <span>ファイル</span>
+                                        </button>
+                                    </div>
                                     <span id="currentEditorFileName" class="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 font-mono">
                                         <i data-lucide="terminal" class="w-3.5 h-3.5 text-brand-500"></i> main.py
                                     </span>
@@ -504,33 +520,11 @@
                                         <span>PiP</span>
                                     </button>
                                 </div>
-                                <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                                <div class="flex items-center gap-1.5 shrink-0 justify-end">
                                     <button id="btnToggleEditorFullscreen" onclick="toggleEditorFullscreen()" title="全画面で集中してコードを書く" class="px-2.5 py-1 bg-slate-200/70 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300/50 dark:border-slate-700/60 text-[11px] font-bold rounded-lg text-slate-700 dark:text-slate-200 transition-colors flex items-center gap-1">
                                         <i data-lucide="maximize" class="w-3.5 h-3.5"></i>
-                                        <span id="btnToggleEditorFullscreenLabel">全画面</span>
+                                        <span id="btnToggleEditorFullscreenLabel">拡大</span>
                                     </button>
-                                    <button onclick="formatCode()" class="px-2.5 py-1 bg-slate-200/70 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300/50 dark:border-slate-700/60 text-[11px] font-bold rounded-lg text-slate-700 dark:text-slate-200 transition-colors">
-                                        ✨ 整形
-                                    </button>
-                                    <button onclick="insertSnippet('print')" class="px-2.5 py-1 bg-slate-200/70 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 border border-slate-300/50 dark:border-slate-700/60 text-[11px] font-bold rounded-lg text-slate-700 dark:text-slate-200 transition-colors">
-                                        ＋ print
-                                    </button>
-
-                                    <!-- 実行・停止・保存コントロール（エディタ手元の右上に配置） -->
-                                    <div id="editorHeaderControls" class="hidden flex items-center gap-1.5 pl-1.5 ml-0.5 border-l border-slate-300 dark:border-slate-700">
-                                        <button id="headerFileBtn" onclick="openFileAction()" class="focus-ring px-2.5 py-1 bg-slate-200/70 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 rounded-lg text-[11px] font-bold transition-colors text-slate-700 dark:text-slate-200 border border-slate-300/60 dark:border-slate-700/60 flex items-center gap-1">
-                                            <i data-lucide="save" class="w-3.5 h-3.5"></i>
-                                            <span>ファイル</span>
-                                        </button>
-                                        <button id="tour-run-btn" onclick="runCode()" class="focus-ring px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-extrabold transition-colors shadow-xs flex items-center gap-1.5" title="実行 (Ctrl+Enter)">
-                                            <i data-lucide="play" class="w-3.5 h-3.5 fill-white"></i>
-                                            <span>うごかす！</span>
-                                        </button>
-                                        <button id="btnStopRun" onclick="stopCodeExecution()" class="hidden focus-ring px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-extrabold transition-colors shadow-xs flex items-center gap-1.5" title="実行中のプログラムを強制停止">
-                                            <i data-lucide="square" class="w-3.5 h-3.5 fill-white"></i>
-                                            <span>とめる</span>
-                                        </button>
-                                    </div>
                                 </div>
                             </div>
 
@@ -603,6 +597,11 @@
                         <button type="button" onclick="exitEditorFullscreen()" class="px-2 py-0.5 bg-brand-600 hover:bg-brand-500 text-white text-[10px] font-bold">
                             終了する
                         </button>
+                    </div>
+
+                    <!-- 文字サイズ変更時の軽量トースト通知 -->
+                    <div id="editorFontSizeToast" class="hidden fixed bottom-4 right-4 z-50 px-3 py-1.5 bg-slate-900/92 text-slate-100 border border-slate-600 text-xs font-mono font-bold shadow-lg pointer-events-none">
+                        文字サイズ: 15px
                     </div>
                 </div>
 
@@ -767,13 +766,13 @@
                                     <div class="flex items-center justify-between gap-3">
                                         <div>
                                             <h4 class="font-bold text-xs">エディタの文字の大きさ</h4>
-                                            <p class="text-[11px] text-slate-500 dark:text-slate-400">コード入力エリアのフォントサイズを変更します</p>
+                                            <p class="text-[11px] text-slate-500 dark:text-slate-400">エディタ画面では Ctrl+ / Ctrl-（Ctrl+0 で標準）でも自由に変更できます</p>
                                         </div>
                                         <select id="settingFontSize" onchange="updateEditorFontSize()" class="px-2.5 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg outline-none font-bold">
-                                            <option value="small">小 (12px)</option>
-                                            <option value="medium" selected>中 (標準 14px)</option>
-                                            <option value="large">大 (16px)</option>
-                                            <option value="xlarge">特大 (18px)</option>
+                                            <option value="small">小 (13px)</option>
+                                            <option value="medium" selected>中 (標準 15px)</option>
+                                            <option value="large">大 (18px)</option>
+                                            <option value="xlarge">特大 (21px)</option>
                                         </select>
                                     </div>
 
@@ -1132,7 +1131,7 @@
             </main>
 
             <!-- RIGHT DETAIL PANEL: AIアシスタント & 構文辞書 & 問題文 (styled like research AI panel) -->
-            <aside id="detailPanel" class="fixed top-0 right-0 bottom-0 w-full sm:w-[420px] bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 z-40 translate-x-full transition-transform duration-200 ease-in-out flex flex-col shadow-2xl">
+            <aside id="detailPanel" class="fixed top-0 right-0 bottom-0 w-full sm:w-[420px] bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 z-40 translate-x-full transition-all duration-300 ease-out flex flex-col shadow-2xl">
                 <div id="resizerDetailPanel" class="resizer-v absolute left-0 top-0 bottom-0 z-50" data-resize="detail" title="ドラッグでパネル幅を調整"></div>
                 <div class="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 bg-slate-50/80 dark:bg-slate-900/80">
                     <div class="flex items-center space-x-2">
@@ -1327,6 +1326,10 @@
             <div class="px-5 py-3 bg-slate-50 dark:bg-slate-900/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
                 <div id="promptReaderFooterLinks" class="flex items-center gap-1.5 flex-wrap"></div>
                 <div class="flex items-center gap-2 shrink-0">
+                    <button id="btnModalStartTask" type="button" class="hidden px-3.5 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-xs font-extrabold flex items-center gap-1 shadow-xs transition-colors">
+                        <span>挑戦する</span>
+                        <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                    </button>
                     <button id="btnModalOpenPip" type="button" onclick="openProblemPipFromModal()" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-xs transition-colors">
                         <i data-lucide="picture-in-picture-2" class="w-3.5 h-3.5"></i>
                         <span>PiPで手前に浮かべる</span>
@@ -1418,14 +1421,19 @@
         </div>
     </div>
 
-    <!-- 問題ピクチャーインピクチャー（PiP）フローティングウィンドウ（常に最前面・自由配置・リサイズ・他問題/他アプリで自動終了） -->
-    <div id="problemPipWindow" class="hidden fixed z-[60] flex flex-col bg-white dark:bg-slate-900 border-2 border-brand-500/80 dark:border-brand-500/70 rounded-lg shadow-2xl overflow-hidden user-select-text" style="top: 84px; right: 24px; width: 370px; height: 320px;">
+    <!-- 問題ピクチャーインピクチャー（PiP）フローティングウィンドウ（常に最前面・自由配置・8方向リサイズ・他問題/他アプリで自動終了） -->
+    <div id="problemPipWindow" class="hidden fixed z-[60] flex flex-col bg-white dark:bg-slate-900 border-2 border-brand-500/80 dark:border-brand-500/70 rounded-lg shadow-2xl overflow-hidden user-select-text" style="top: 84px; right: 24px; width: 390px; height: 330px;">
         <div id="problemPipHeader" class="px-3 py-2 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 cursor-move select-none shrink-0" title="ドラッグして好きな位置へ移動できます">
             <div class="flex items-center gap-1.5 min-w-0">
                 <span class="px-1.5 py-0.5 rounded bg-brand-600 text-white text-[9px] font-extrabold shrink-0">📌 PiP</span>
                 <span id="problemPipTitle" class="text-xs font-extrabold text-slate-900 dark:text-white truncate">問題タイトル</span>
             </div>
             <div class="flex items-center gap-1 shrink-0">
+                <div class="flex items-center bg-slate-200/80 dark:bg-slate-900/80 rounded p-0.5 mr-0.5 border border-slate-300/60 dark:border-slate-700" title="ウィンドウの大きさを切替">
+                    <button type="button" onclick="setProblemPipPresetSize('sm')" class="px-1.5 py-0.5 text-[9px] font-extrabold text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 rounded transition-colors">小</button>
+                    <button type="button" onclick="setProblemPipPresetSize('md')" class="px-1.5 py-0.5 text-[9px] font-extrabold text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 rounded transition-colors">中</button>
+                    <button type="button" onclick="setProblemPipPresetSize('lg')" class="px-1.5 py-0.5 text-[9px] font-extrabold text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 rounded transition-colors">大</button>
+                </div>
                 <button type="button" onclick="toggleProblemPipCollapse()" id="btnPipCollapse" title="折りたたむ / 展開" class="p-1 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white rounded transition-colors">
                     <i data-lucide="minus" class="w-3.5 h-3.5"></i>
                 </button>
@@ -1445,12 +1453,19 @@
                 <div id="problemPipReqList" class="space-y-1"></div>
             </div>
         </div>
-        <div id="problemPipFooter" class="px-3 py-1 bg-slate-50 dark:bg-slate-950/70 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[9px] text-slate-400 shrink-0 select-none">
+        <div id="problemPipFooter" class="px-3 py-1 bg-slate-50 dark:bg-slate-950/70 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[9px] text-slate-400 shrink-0 select-none pr-6">
             <span>常に最前面表示（別問題・他アプリ切替で自動終了）</span>
-            <span class="font-mono">右下ドラッグでサイズ調整</span>
+            <span class="font-mono">端・角ドラッグでサイズ変更</span>
         </div>
-        <!-- 右下コーナーリサイズハンドル -->
-        <div id="problemPipResizer" class="pip-resize-handle" title="ドラッグでサイズを変更"></div>
+        <!-- 8方向リサイズハンドル（上下左右の辺＋四隅） -->
+        <div class="pip-resize-edge pip-edge-n" data-pip-resize="n" title="上端をドラッグして高さ変更"></div>
+        <div class="pip-resize-edge pip-edge-s" data-pip-resize="s" title="下端をドラッグして高さ変更"></div>
+        <div class="pip-resize-edge pip-edge-w" data-pip-resize="w" title="左端をドラッグして幅変更"></div>
+        <div class="pip-resize-edge pip-edge-e" data-pip-resize="e" title="右端をドラッグして幅変更"></div>
+        <div class="pip-resize-corner pip-corner-nw" data-pip-resize="nw" title="左上をドラッグしてサイズ変更"></div>
+        <div class="pip-resize-corner pip-corner-ne" data-pip-resize="ne" title="右上をドラッグしてサイズ変更"></div>
+        <div class="pip-resize-corner pip-corner-sw" data-pip-resize="sw" title="左下をドラッグしてサイズ変更"></div>
+        <div id="problemPipResizer" class="pip-resize-handle pip-corner-se" data-pip-resize="se" title="右下をドラッグしてサイズ変更"></div>
     </div>
 
     <!-- ツアーオーバーレイ & ツールチップ -->

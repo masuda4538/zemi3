@@ -287,14 +287,105 @@ function applyLineNumberSetting() {
     lineNumbers.classList.toggle('hidden-lines', !editorPreferences.showLineNumbers);
 }
 
+const EDITOR_FONT_PRESET_PX = {
+    small: 13,
+    medium: 15,
+    large: 18,
+    xlarge: 21
+};
+const EDITOR_FONT_MIN_PX = 10;
+const EDITOR_FONT_MAX_PX = 32;
+let editorFontSizeToastTimer = null;
+
+function getEffectiveEditorFontSizePx() {
+    if (typeof editorPreferences.fontSizePx === 'number' && !Number.isNaN(editorPreferences.fontSizePx)) {
+        return Math.max(EDITOR_FONT_MIN_PX, Math.min(EDITOR_FONT_MAX_PX, Math.round(editorPreferences.fontSizePx)));
+    }
+    return EDITOR_FONT_PRESET_PX[editorPreferences.fontSize] || EDITOR_FONT_PRESET_PX.medium;
+}
+
+function syncFontSizeSelectUi() {
+    const select = document.getElementById('settingFontSize');
+    if (!select) return;
+    const px = getEffectiveEditorFontSizePx();
+    const matchedEntry = Object.entries(EDITOR_FONT_PRESET_PX).find(([, val]) => val === px);
+
+    let customOpt = select.querySelector('option[data-custom-px="true"]');
+    if (matchedEntry) {
+        if (customOpt) customOpt.remove();
+        select.value = matchedEntry[0];
+    } else {
+        if (!customOpt) {
+            customOpt = document.createElement('option');
+            customOpt.setAttribute('data-custom-px', 'true');
+            select.appendChild(customOpt);
+        }
+        customOpt.value = `custom:${px}`;
+        customOpt.textContent = `カスタム (${px}px)`;
+        select.value = customOpt.value;
+    }
+}
+
+function showEditorFontSizeToast(px) {
+    const toast = document.getElementById('editorFontSizeToast');
+    if (!toast) return;
+    toast.innerText = `文字サイズ: ${px}px（Ctrl+0 で標準）`;
+    toast.classList.remove('hidden');
+    if (editorFontSizeToastTimer) clearTimeout(editorFontSizeToastTimer);
+    editorFontSizeToastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        editorFontSizeToastTimer = null;
+    }, 1200);
+}
+
 function updateEditorFontSize() {
     const select = document.getElementById('settingFontSize');
     if (!select) return;
-    editorPreferences.fontSize = select.value;
+    const val = select.value;
+    if (EDITOR_FONT_PRESET_PX[val]) {
+        editorPreferences.fontSize = val;
+        editorPreferences.fontSizePx = EDITOR_FONT_PRESET_PX[val];
+    } else if (val.startsWith('custom:')) {
+        const parsed = parseInt(val.slice(7), 10);
+        if (!Number.isNaN(parsed)) {
+            editorPreferences.fontSizePx = Math.max(EDITOR_FONT_MIN_PX, Math.min(EDITOR_FONT_MAX_PX, parsed));
+        }
+    }
     applyEditorFontSize();
     try {
         localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
     } catch (e) {}
+}
+
+/**
+ * エディタの文字サイズを 1px 刻みで増減する（Ctrl+ / Ctrl- ショートカット用）
+ */
+function adjustEditorFontSizeByStep(delta, showToast = true) {
+    const currentPx = getEffectiveEditorFontSizePx();
+    const nextPx = Math.max(EDITOR_FONT_MIN_PX, Math.min(EDITOR_FONT_MAX_PX, currentPx + delta));
+    editorPreferences.fontSizePx = nextPx;
+    const matchedPreset = Object.entries(EDITOR_FONT_PRESET_PX).find(([, val]) => val === nextPx);
+    if (matchedPreset) {
+        editorPreferences.fontSize = matchedPreset[0];
+    }
+    applyEditorFontSize();
+    try {
+        localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
+    } catch (e) {}
+    if (showToast) showEditorFontSizeToast(nextPx);
+}
+
+/**
+ * エディタの文字サイズを標準（15px）へ戻す（Ctrl+0 ショートカット用）
+ */
+function resetEditorFontSizeToDefault(showToast = true) {
+    editorPreferences.fontSize = 'medium';
+    editorPreferences.fontSizePx = EDITOR_FONT_PRESET_PX.medium;
+    applyEditorFontSize();
+    try {
+        localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
+    } catch (e) {}
+    if (showToast) showEditorFontSizeToast(editorPreferences.fontSizePx);
 }
 
 function applyEditorFontSize() {
@@ -302,19 +393,29 @@ function applyEditorFontSize() {
     const lineNumbers = document.getElementById('editorLineNumbers');
     const highlightLayer = document.getElementById('codeHighlightLayer');
     const ghostLayer = document.getElementById('codeGhostLayer');
-    if (!editor || !lineNumbers) return;
+    const px = getEffectiveEditorFontSizePx();
+    const lineHeight = px <= 13 ? 1.55 : (px <= 16 ? 1.625 : 1.66);
 
-    ['small', 'medium', 'large', 'xlarge'].forEach(s => {
-        editor.classList.remove(`editor-font-${s}`);
-        lineNumbers.classList.remove(`editor-font-${s}`);
-        if (highlightLayer) highlightLayer.classList.remove(`editor-font-${s}`);
-        if (ghostLayer) ghostLayer.classList.remove(`editor-font-${s}`);
-    });
+    document.documentElement.style.setProperty('--editor-font-size', `${px}px`);
+    document.documentElement.style.setProperty('--editor-line-height', String(lineHeight));
 
-    editor.classList.add(`editor-font-${editorPreferences.fontSize}`);
-    lineNumbers.classList.add(`editor-font-${editorPreferences.fontSize}`);
-    if (highlightLayer) highlightLayer.classList.add(`editor-font-${editorPreferences.fontSize}`);
-    if (ghostLayer) ghostLayer.classList.add(`editor-font-${editorPreferences.fontSize}`);
+    if (editor && lineNumbers) {
+        ['small', 'medium', 'large', 'xlarge'].forEach(s => {
+            editor.classList.remove(`editor-font-${s}`);
+            lineNumbers.classList.remove(`editor-font-${s}`);
+            if (highlightLayer) highlightLayer.classList.remove(`editor-font-${s}`);
+            if (ghostLayer) ghostLayer.classList.remove(`editor-font-${s}`);
+        });
+
+        const presetKey = EDITOR_FONT_PRESET_PX[editorPreferences.fontSize] ? editorPreferences.fontSize : 'medium';
+        editor.classList.add(`editor-font-${presetKey}`);
+        lineNumbers.classList.add(`editor-font-${presetKey}`);
+        if (highlightLayer) highlightLayer.classList.add(`editor-font-${presetKey}`);
+        if (ghostLayer) ghostLayer.classList.add(`editor-font-${presetKey}`);
+    }
+
+    syncFontSizeSelectUi();
+    if (typeof syncEditorScroll === 'function') syncEditorScroll();
 }
 
 function updateEditorFontFamily() {
@@ -482,7 +583,7 @@ function exitEditorFullscreen(syncNative = true) {
     const overlay = document.getElementById('fullscreenExitOverlay');
     const labelEl = document.getElementById('btnToggleEditorFullscreenLabel');
     if (overlay) overlay.classList.add('hidden');
-    if (labelEl) labelEl.innerText = '全画面';
+    if (labelEl) labelEl.innerText = '拡大';
     if (syncNative) {
         try {
             if (document.fullscreenElement && document.exitFullscreen) {
@@ -526,7 +627,7 @@ function resetAllSettingsToDefault() {
     setThemeMode('light', false);
     setAudienceMode(true, false);
     layoutConfig = { editorStyle: 'standard', activeLayoutKey: 'preset:standard', taskPos: 'right', aiPos: 'right', dictPos: 'right' };
-    editorPreferences = { showLineNumbers: true, fontSize: 'medium', fontFamily: 'default', autocompleteMode: 'off', padding: 'normal', fullscreenExitKey: 'Escape' };
+    editorPreferences = { showLineNumbers: true, fontSize: 'medium', fontSizePx: 15, fontFamily: 'default', autocompleteMode: 'off', padding: 'normal', fullscreenExitKey: 'Escape' };
     aiPreferences = { autoHintOnError: true, defaultHintLevel: 1 };
     panelSizes = {
         sidebarWidth: null,
@@ -570,14 +671,16 @@ function loadSavedPreferences() {
 
         const savedEditorPref = localStorage.getItem('codelab_editor_pref');
         if (savedEditorPref) {
+            const parsedEditorPref = JSON.parse(savedEditorPref);
             editorPreferences = {
                 showLineNumbers: true,
                 fontSize: 'medium',
+                fontSizePx: EDITOR_FONT_PRESET_PX[parsedEditorPref.fontSize] || 15,
                 fontFamily: 'default',
                 autocompleteMode: 'off',
                 padding: 'normal',
                 fullscreenExitKey: 'Escape',
-                ...JSON.parse(savedEditorPref)
+                ...parsedEditorPref
             };
             if (document.getElementById('settingShowLineNumbers')) {
                 document.getElementById('settingShowLineNumbers').value = editorPreferences.showLineNumbers.toString();
@@ -759,17 +862,65 @@ function toggleSidebar() {
     }
 }
 
-function toggleDetailPanel() {
+let rightDockAnimTimer = null;
+
+function pulseAiPanelButton() {
+    const btn = document.getElementById('headerAiPanelBtn');
+    if (!btn) return;
+    btn.classList.remove('panel-btn-pulse');
+    void btn.offsetWidth;
+    btn.classList.add('panel-btn-pulse');
+}
+
+/**
+ * 右ドック（AI・辞書パネル）をスライドイン／スライドアウトのアニメーション付きで開閉する
+ */
+function setRightDockVisibleAnimated(show) {
     const rightDock = document.getElementById('editorRightDock');
     const resizerRight = document.getElementById('resizerRightDock');
+    if (!rightDock) return;
+
+    if (rightDockAnimTimer) {
+        clearTimeout(rightDockAnimTimer);
+        rightDockAnimTimer = null;
+    }
+
+    if (show) {
+        rightDock.classList.remove('hidden', 'dock-slide-out', 'dock-slide-in');
+        if (resizerRight) resizerRight.classList.remove('hidden');
+        void rightDock.offsetWidth;
+        rightDock.classList.add('dock-slide-in');
+        rightDockAnimTimer = setTimeout(() => {
+            rightDock.classList.remove('dock-slide-in');
+            rightDockAnimTimer = null;
+        }, 250);
+    } else {
+        if (rightDock.classList.contains('hidden')) {
+            if (resizerRight) resizerRight.classList.add('hidden');
+            return;
+        }
+        rightDock.classList.remove('dock-slide-in', 'dock-slide-out');
+        void rightDock.offsetWidth;
+        rightDock.classList.add('dock-slide-out');
+        if (resizerRight) resizerRight.classList.add('hidden');
+        rightDockAnimTimer = setTimeout(() => {
+            rightDock.classList.add('hidden');
+            rightDock.classList.remove('dock-slide-out');
+            rightDockAnimTimer = null;
+        }, 190);
+    }
+}
+
+function toggleDetailPanel() {
+    pulseAiPanelButton();
+    const rightDock = document.getElementById('editorRightDock');
     const panel = document.getElementById('detailPanel');
     const hasRightDockItems = rightDock && Array.from(rightDock.children).some(el => !el.classList.contains('hidden'));
 
-    // デスクトップで右ドックを使用中のときは右ドックを開閉、それ以外はスライドインパネルを開閉
+    // デスクトップで右ドックを使用中のときは右ドックをアニメーション開閉、それ以外はスライドインパネルを開閉
     if (hasRightDockItems && window.innerWidth >= 1024) {
-        const willHide = !rightDock.classList.contains('hidden');
-        rightDock.classList.toggle('hidden', willHide);
-        if (resizerRight) resizerRight.classList.toggle('hidden', willHide);
+        const isCurrentlyVisible = !rightDock.classList.contains('hidden') && !rightDock.classList.contains('dock-slide-out');
+        setRightDockVisibleAnimated(!isCurrentlyVisible);
         return;
     }
     isDetailOpen = !isDetailOpen;
@@ -1162,6 +1313,11 @@ function renderDynamicLayout() {
         if (resizerLeft) resizerLeft.classList.toggle('hidden', !hasLeft);
     }
     if (rightDock) {
+        if (rightDockAnimTimer) {
+            clearTimeout(rightDockAnimTimer);
+            rightDockAnimTimer = null;
+        }
+        rightDock.classList.remove('dock-slide-in', 'dock-slide-out');
         const hasRight = Array.from(rightDock.children).some(el => !el.classList.contains('hidden'));
         rightDock.classList.toggle('hidden', !hasRight);
         if (resizerRight) resizerRight.classList.toggle('hidden', !hasRight);

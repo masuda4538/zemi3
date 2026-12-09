@@ -327,6 +327,75 @@ window.addEventListener('keydown', (e) => {
     }
 });
 
+// エディタ文字サイズ変更ショートカット（capture フェーズで確実に捕捉：JIS/US/テンキー/IME対応）
+window.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (typeof isRecordingFullscreenExitKey !== 'undefined' && isRecordingFullscreenExitKey) return;
+
+    const current = getCurrentVisibleView();
+    if (current !== 'editor-task' && current !== 'editor-free') return;
+
+    const code = e.code || '';
+    const key = e.key || '';
+    const kc = e.keyCode || e.which || 0;
+
+    // 拡大：Ctrl + '+' / Ctrl + ';'（JISの'+'キー・Shift有無問わず）/ Ctrl + '=' / テンキー'+'
+    const isZoomIn =
+        key === '+' ||
+        key === '=' ||
+        key === ';' ||
+        code === 'Equal' ||
+        code === 'NumpadAdd' ||
+        code === 'Semicolon' ||
+        kc === 187 ||
+        kc === 107;
+
+    // 縮小：Ctrl + '-' / テンキー'-'
+    const isZoomOut =
+        key === '-' ||
+        key === '_' ||
+        code === 'Minus' ||
+        code === 'NumpadSubtract' ||
+        kc === 189 ||
+        kc === 109;
+
+    // 標準へリセット：Ctrl + '0' / テンキー'0'
+    const isZoomReset =
+        key === '0' ||
+        code === 'Digit0' ||
+        code === 'Numpad0' ||
+        kc === 48 ||
+        kc === 96;
+
+    if (isZoomIn && typeof adjustEditorFontSizeByStep === 'function') {
+        e.preventDefault();
+        e.stopPropagation();
+        adjustEditorFontSizeByStep(1, true);
+    } else if (isZoomOut && typeof adjustEditorFontSizeByStep === 'function') {
+        e.preventDefault();
+        e.stopPropagation();
+        adjustEditorFontSizeByStep(-1, true);
+    } else if (isZoomReset && typeof resetEditorFontSizeToDefault === 'function') {
+        e.preventDefault();
+        e.stopPropagation();
+        resetEditorFontSizeToDefault(true);
+    }
+}, true);
+
+// エディタ上での Ctrl + マウスホイールでも文字サイズを直感的に変更可能にする
+window.addEventListener('wheel', (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const current = getCurrentVisibleView();
+    if (current !== 'editor-task' && current !== 'editor-free') return;
+    const editorCard = document.getElementById('editorMainCard');
+    if (!editorCard || !editorCard.contains(e.target)) return;
+
+    e.preventDefault();
+    if (typeof adjustEditorFontSizeByStep === 'function') {
+        adjustEditorFontSizeByStep(e.deltaY < 0 ? 1 : -1, true);
+    }
+}, { passive: false });
+
 function setupEditorEvents() {
     const editor = document.getElementById('codeEditor');
     const lineNumbers = document.getElementById('editorLineNumbers');

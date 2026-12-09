@@ -634,8 +634,14 @@ function revealAiPanelInCurrentLayout() {
     const rightDock = document.getElementById('editorRightDock');
 
     if (layoutConfig?.aiPos === 'left' && leftDock) {
+        const wasHidden = leftDock.classList.contains('hidden');
         leftDock.classList.remove('hidden');
         document.getElementById('resizerLeftDock')?.classList.remove('hidden');
+        if (wasHidden) {
+            leftDock.classList.remove('dock-slide-in');
+            void leftDock.offsetWidth;
+            leftDock.classList.add('dock-slide-in');
+        }
         if (rightAiBox) {
             rightAiBox.classList.remove('hidden');
             rightAiBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -643,8 +649,13 @@ function revealAiPanelInCurrentLayout() {
         return 'left';
     }
     if (layoutConfig?.aiPos === 'right' && rightDock && window.innerWidth >= 1024) {
-        rightDock.classList.remove('hidden');
-        document.getElementById('resizerRightDock')?.classList.remove('hidden');
+        const wasHidden = rightDock.classList.contains('hidden') || rightDock.classList.contains('dock-slide-out');
+        if (wasHidden && typeof setRightDockVisibleAnimated === 'function') {
+            setRightDockVisibleAnimated(true);
+        } else {
+            rightDock.classList.remove('hidden', 'dock-slide-out');
+            document.getElementById('resizerRightDock')?.classList.remove('hidden');
+        }
         if (rightAiBox) {
             rightAiBox.classList.remove('hidden');
             rightAiBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });

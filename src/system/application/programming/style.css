@@ -325,38 +325,17 @@ kbd {
 .tok-decorator { color: #d7ba7d; }
 .tok-operator  { color: #d4d4d4; }
 
-/* エディタ文字サイズ調整クラス（行番号・ハイライト層・ゴースト層・テキストエリアの完全同期） */
-.editor-font-small,
-#codeEditor.editor-font-small,
-#codeHighlightLayer.editor-font-small,
-#codeGhostLayer.editor-font-small,
-#editorLineNumbers.editor-font-small {
-    font-size: 12px !important;
-    line-height: 1.5 !important;
+/* エディタ文字サイズ調整（CSS変数で px 単位に完全同期・Ctrl+/-対応） */
+#codeEditor,
+#codeHighlightLayer,
+#codeGhostLayer,
+#editorLineNumbers {
+    font-size: var(--editor-font-size, 15px) !important;
+    line-height: var(--editor-line-height, 1.625) !important;
 }
-.editor-font-medium,
-#codeEditor.editor-font-medium,
-#codeHighlightLayer.editor-font-medium,
-#codeGhostLayer.editor-font-medium,
-#editorLineNumbers.editor-font-medium {
-    font-size: 14px !important;
-    line-height: 1.625 !important;
-}
-.editor-font-large,
-#codeEditor.editor-font-large,
-#codeHighlightLayer.editor-font-large,
-#codeGhostLayer.editor-font-large,
-#editorLineNumbers.editor-font-large {
-    font-size: 16px !important;
-    line-height: 1.65 !important;
-}
-.editor-font-xlarge,
-#codeEditor.editor-font-xlarge,
-#codeHighlightLayer.editor-font-xlarge,
-#codeGhostLayer.editor-font-xlarge,
-#editorLineNumbers.editor-font-xlarge {
-    font-size: 18px !important;
-    line-height: 1.7 !important;
+#editorFontSizeToast {
+    border-radius: 4px !important;
+    transition: opacity 0.18s ease;
 }
 
 /* ツアー用スポットライト（暗幕より上、ガイドカードより下の z-index: 60） */
@@ -1200,30 +1179,235 @@ html:not(.dark) #settingsPreviewColumn .layout-draggable-chip {
 }
 
 /* ===================================================================
+   AI・辞書パネル（左右ドック）開閉アニメーション
+   =================================================================== */
+@keyframes codelabRightDockSlideIn {
+    from {
+        opacity: 0;
+        transform: translateX(28px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+@keyframes codelabRightDockSlideOut {
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+    to {
+        opacity: 0;
+        transform: translateX(28px);
+    }
+}
+@keyframes codelabLeftDockSlideIn {
+    from {
+        opacity: 0;
+        transform: translateX(-28px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+#editorRightDock.dock-slide-in {
+    animation: codelabRightDockSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: transform, opacity;
+}
+#editorRightDock.dock-slide-out {
+    animation: codelabRightDockSlideOut 0.19s cubic-bezier(0.4, 0, 1, 1) both;
+    will-change: transform, opacity;
+    pointer-events: none;
+}
+#editorLeftDock.dock-slide-in {
+    animation: codelabLeftDockSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: transform, opacity;
+}
+@keyframes codelabPanelBtnPulse {
+    0% { transform: scale(1); }
+    45% { transform: scale(0.93); }
+    100% { transform: scale(1); }
+}
+#headerAiPanelBtn.panel-btn-pulse {
+    animation: codelabPanelBtnPulse 0.24s ease-out;
+}
+
+/* ===================================================================
    問題ピクチャーインピクチャー（PiP）フローティングウィンドウ
    =================================================================== */
 #problemPipWindow:not(.hidden) {
     display: flex;
     animation: codelabModalSlideIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+#problemPipWindow.pip-is-resizing {
+    animation: none !important;
+    transition: none !important;
+}
 #problemPipWindow.pip-collapsed {
     height: auto !important;
 }
 #problemPipWindow.pip-collapsed #problemPipBody,
 #problemPipWindow.pip-collapsed #problemPipFooter,
-#problemPipWindow.pip-collapsed #problemPipResizer {
+#problemPipWindow.pip-collapsed .pip-resize-edge,
+#problemPipWindow.pip-collapsed .pip-resize-corner,
+#problemPipWindow.pip-collapsed .pip-resize-handle {
     display: none !important;
+}
+.pip-resize-edge {
+    position: absolute;
+    z-index: 20;
+    background: transparent;
+}
+.pip-edge-n {
+    top: 0;
+    left: 14px;
+    right: 14px;
+    height: 6px;
+    cursor: ns-resize;
+}
+.pip-edge-s {
+    bottom: 0;
+    left: 14px;
+    right: 18px;
+    height: 7px;
+    cursor: ns-resize;
+}
+.pip-edge-w {
+    left: 0;
+    top: 14px;
+    bottom: 14px;
+    width: 6px;
+    cursor: ew-resize;
+}
+.pip-edge-e {
+    right: 0;
+    top: 14px;
+    bottom: 18px;
+    width: 7px;
+    cursor: ew-resize;
+}
+.pip-resize-corner {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    z-index: 25;
+    background: transparent;
+}
+.pip-corner-nw {
+    top: 0;
+    left: 0;
+    cursor: nwse-resize;
+}
+.pip-corner-ne {
+    top: 0;
+    right: 0;
+    cursor: nesw-resize;
+}
+.pip-corner-sw {
+    bottom: 0;
+    left: 0;
+    cursor: nesw-resize;
 }
 .pip-resize-handle {
     position: absolute;
     right: 0;
     bottom: 0;
-    width: 14px;
-    height: 14px;
+    width: 20px;
+    height: 20px;
     cursor: nwse-resize;
-    background: linear-gradient(135deg, transparent 50%, rgba(100, 116, 139, 0.55) 50%);
-    z-index: 5;
+    z-index: 30;
+    background:
+        repeating-linear-gradient(
+            135deg,
+            transparent 0px,
+            transparent 2px,
+            rgba(100, 116, 139, 0.72) 2px,
+            rgba(100, 116, 139, 0.72) 4px
+        );
+    clip-path: polygon(100% 0, 100% 100%, 0 100%);
+    transition: background 0.15s ease;
 }
 .pip-resize-handle:hover {
-    background: linear-gradient(135deg, transparent 50%, #2563eb 50%);
+    background:
+        repeating-linear-gradient(
+            135deg,
+            transparent 0px,
+            transparent 2px,
+            #2563eb 2px,
+            #2563eb 4px
+        );
+}
+
+/* ===================================================================
+   課題選択カード（鋭めの微角丸＋合格／満点の洗練アクセントデザイン）
+   =================================================================== */
+.task-card-item {
+    position: relative;
+    border-radius: 5px;
+    overflow: hidden;
+    transition: transform 0.16s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.task-card-item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px -10px rgba(15, 23, 42, 0.18), 0 2px 6px -2px rgba(15, 23, 42, 0.06);
+}
+.dark .task-card-item:hover {
+    box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.65);
+}
+
+/* 通常合格（80〜99点）：フラット単色＋左3pxイエローライン（グラデーションなし） */
+.task-card-passed {
+    background-color: #fffef7;
+    background-image: none;
+    border-color: rgba(234, 179, 8, 0.42);
+}
+.task-card-passed::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background-color: #eab308;
+    pointer-events: none;
+}
+.task-card-passed:hover {
+    border-color: rgba(202, 138, 4, 0.65);
+}
+.dark .task-card-passed {
+    background-color: #17150d;
+    background-image: none;
+    border-color: rgba(234, 179, 8, 0.35);
+}
+.dark .task-card-passed:hover {
+    border-color: rgba(250, 204, 21, 0.58);
+}
+
+/* 100点満点：フラット単色＋左3pxグリーンライン（グラデーションなし） */
+.task-card-perfect {
+    background-color: #f6fdf9;
+    background-image: none;
+    border-color: rgba(16, 185, 129, 0.4);
+}
+.task-card-perfect::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background-color: #10b981;
+    pointer-events: none;
+}
+.task-card-perfect:hover {
+    border-color: rgba(16, 185, 129, 0.68);
+}
+.dark .task-card-perfect {
+    background-color: #0c1914;
+    background-image: none;
+    border-color: rgba(16, 185, 129, 0.36);
+}
+.dark .task-card-perfect:hover {
+    border-color: rgba(52, 211, 153, 0.6);
 }
