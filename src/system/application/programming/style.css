@@ -382,54 +382,28 @@ header:has(.tour-highlight) {
 }
 .resizer-v::after {
     content: '';
-    position: absolute;
-    top: 25%;
-    bottom: 25%;
-    left: 2px;
-    width: 2px;
-    border-radius: 9999px;
-    background: rgba(148, 163, 184, 0.35);
-    transition: background-color 0.15s ease, top 0.15s ease, bottom 0.15s ease;
+    display: none;
 }
 .resizer-v:hover,
 .resizer-v.resizer-active {
-    background: rgba(59, 130, 246, 0.18);
-}
-.resizer-v:hover::after,
-.resizer-v.resizer-active::after {
-    top: 4px;
-    bottom: 4px;
-    background: #3b82f6;
+    background: transparent;
 }
 
 .resizer-h {
     height: 6px;
     cursor: row-resize;
     position: relative;
-    background: #0f172a;
+    background: transparent;
     transition: background-color 0.15s ease;
     z-index: 15;
 }
 .resizer-h::after {
     content: '';
-    position: absolute;
-    left: 40%;
-    right: 40%;
-    top: 2px;
-    height: 2px;
-    border-radius: 9999px;
-    background: rgba(148, 163, 184, 0.4);
-    transition: background-color 0.15s ease, left 0.15s ease, right 0.15s ease;
+    display: none;
 }
 .resizer-h:hover,
 .resizer-h.resizer-active {
-    background: rgba(59, 130, 246, 0.28);
-}
-.resizer-h:hover::after,
-.resizer-h.resizer-active::after {
-    left: 16px;
-    right: 16px;
-    background: #3b82f6;
+    background: transparent;
 }
 
 body.is-resizing,
@@ -1150,28 +1124,148 @@ html:not(.dark) #settingsPreviewColumn .layout-draggable-chip {
 }
 
 /* ===================================================================
-   左右ドックの縦方向配置：
-   上：AI分析（上から詰める）／中：AIチャット（残り隙間を埋める）／下：辞書（下から詰める）
+   左右ドックの縦方向配置（独立パネル化・アイテム間の空白スプリッター・自動伸縮）
    =================================================================== */
 #editorLeftDock:not(.hidden),
 #editorRightDock:not(.hidden) {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    overflow: hidden;
+    gap: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+#rightPanelContent {
+    gap: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+/* ドック内アイテム同士の「間の空白」がそのまま上下サイズ調整スプリッターになる（エディタ上では完全透明・線なし） */
+.dock-pair-splitter {
+    min-height: 8px;
+    flex: 0 0 8px;
+    background: transparent !important;
+    cursor: row-resize;
+    position: relative;
+    z-index: 15;
+}
+#rightTaskBox.has-custom-height + .dock-pair-splitter,
+#rightAiBox.has-custom-height + .dock-pair-splitter,
+#rightAiChatBox.has-custom-height + .dock-pair-splitter {
+    flex: 1 1 8px;
+}
+.dock-pair-splitter::after {
+    display: none !important;
+}
+/* 設定画面プレビュー内のアイテム間の空白スプリッター */
+.preview-pair-splitter {
+    min-height: 6px;
+    flex: 0 0 6px;
+    cursor: row-resize;
+    position: relative;
+    background: transparent;
+    border-radius: 2px;
+    transition: background-color 0.12s ease;
+}
+.layout-draggable-chip.shrink-0 + .preview-pair-splitter {
+    flex: 1 1 6px;
+}
+.preview-pair-splitter:hover,
+.preview-pair-splitter.resizer-active {
+    background: rgba(59, 130, 246, 0.28);
 }
 #editorLeftDock > #rightAiBox.hidden,
 #editorRightDock > #rightAiBox.hidden,
 #rightPanelContent > #rightAiBox.hidden,
+#editorLeftDock > #rightAiChatBox.hidden,
+#editorRightDock > #rightAiChatBox.hidden,
+#rightPanelContent > #rightAiChatBox.hidden,
 #editorLeftDock > #rightDictBox.hidden,
 #editorRightDock > #rightDictBox.hidden,
 #rightPanelContent > #rightDictBox.hidden {
     display: none !important;
 }
-/* 辞書が単独でドックに配置された場合は高さを柔軟に広げつつ下から詰める */
-#editorLeftDock > #rightDictBox:only-child,
-#editorRightDock > #rightDictBox:only-child {
-    max-height: 100%;
+/* 独立4パネルすべてで枠外はみ出し・隣接パネルへの被りを物理的に防止 */
+#rightTaskBox,
+#rightAiBox,
+#rightAiChatBox,
+#rightDictBox {
+    box-sizing: border-box;
+    overflow: hidden;
+}
+/* カスタム高さ指定時は各パネル本体へ高さを反映し、max-height 制限を解除 */
+#rightTaskBox.has-custom-height {
+    flex: 0 0 auto !important;
+}
+#rightTaskBox.has-custom-height #rightTaskExpectedBadge {
+    max-height: none !important;
+}
+#taskBanner.has-custom-height {
+    overflow-y: auto;
+}
+#rightAiBox.has-custom-height {
+    flex: 0 0 auto !important;
+}
+#rightAiBox.has-custom-height #aiAdviceText {
+    max-height: none !important;
+    flex: 1 1 0%;
+    min-height: 0;
+}
+#rightAiChatBox.has-custom-height {
+    flex: 0 0 auto !important;
+}
+#rightDictBox.has-custom-height {
+    flex: 0 0 auto !important;
+    max-height: none !important;
+}
+/* 辞書の上に他の可視パネルが無い場合：下詰めのまま上端までフル活用して表示 */
+#rightDictBox.dict-dock-solo:not(.has-custom-height) {
+    margin-top: 0 !important;
+    flex: 1 1 0% !important;
+    max-height: 100% !important;
+    justify-content: flex-end;
+}
+#rightDictBox.dict-dock-solo.has-custom-height {
+    margin-top: auto !important;
+    max-height: 100% !important;
+}
+/* チャットの上に他の可視パネルが無い場合（下に辞書も無い場合含む）も自然にフル活用 */
+#rightAiChatBox.chat-dock-solo:not(.has-custom-height) {
+    flex: 1 1 0% !important;
+}
+/* ドック内部の縦リサイズハンドル（エディタ画面では線を見せず透明な境界操作のみ維持） */
+.dock-inner-resizer {
+    height: 5px;
+    margin: -3px 0;
+    background: transparent !important;
+    position: relative;
+    cursor: row-resize;
+}
+.dock-inner-resizer::after {
+    display: none !important;
+}
+/* AIチャット拡大モーダル表示中の視認性強化（文字・余白をひと回り大きく見やすく） */
+#aiChatModalBody #aiChatInlineHeader {
+    display: none !important;
+}
+#aiChatModalBody #aiChatSection {
+    gap: 10px !important;
+}
+#aiChatModalBody #aiChatMessages {
+    padding: 12px !important;
+    font-size: 13px !important;
+}
+#aiChatModalBody #aiChatMessages > div > div {
+    font-size: 13px !important;
+    padding: 8px 12px !important;
+    line-height: 1.65 !important;
+}
+#aiChatModalBody #aiChatInput {
+    font-size: 13px !important;
+    padding: 8px 12px !important;
+}
+#aiChatModalBody #btnSendAiChat {
+    font-size: 13px !important;
+    padding: 8px 14px !important;
 }
 /* AI分析ステータス行も上から詰めて縮小されないようにする */
 #aiPanelStatusLine {
@@ -1410,4 +1504,49 @@ html:not(.dark) #settingsPreviewColumn .layout-draggable-chip {
 }
 .dark .task-card-perfect:hover {
     border-color: rgba(52, 211, 153, 0.6);
+}
+
+/* ===================================================================
+   100点満点達成時の右上トースト通知（フラット単色・左3px緑ライン）
+   =================================================================== */
+@keyframes codelabPerfectToastIn {
+    from {
+        opacity: 0;
+        transform: translateX(24px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+@keyframes codelabPerfectToastOut {
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+    to {
+        opacity: 0;
+        transform: translateX(24px);
+    }
+}
+.perfect-score-toast {
+    border-radius: 5px;
+    overflow: hidden;
+}
+.perfect-score-toast::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background-color: #10b981;
+    pointer-events: none;
+}
+.perfect-score-toast.toast-anim-in {
+    animation: codelabPerfectToastIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.perfect-score-toast.toast-anim-out {
+    animation: codelabPerfectToastOut 0.2s cubic-bezier(0.4, 0, 1, 1) both;
+    pointer-events: none;
 }

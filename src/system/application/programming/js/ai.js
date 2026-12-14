@@ -714,13 +714,57 @@ async function openAiHelpFromConsole() {
 // ===================================================================
 
 let isAiChatSending = false;
+let isAiChatModalOpen = false;
+
+/**
+ * AIチャットを広い別モーダルへ移設して見やすく表示する
+ */
+function openAiChatModal() {
+    const modal = document.getElementById('aiChatModal');
+    const modalBody = document.getElementById('aiChatModalBody');
+    const chatSection = document.getElementById('aiChatSection');
+    const placeholder = document.getElementById('aiChatModalPlaceholder');
+    if (!modal || !modalBody || !chatSection) return;
+
+    if (chatSection.parentNode !== modalBody) {
+        modalBody.appendChild(chatSection);
+    }
+    if (placeholder) placeholder.classList.remove('hidden');
+    modal.classList.remove('hidden');
+    isAiChatModalOpen = true;
+
+    const msgBox = document.getElementById('aiChatMessages');
+    if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+    if (window.lucide) lucide.createIcons();
+    setTimeout(() => document.getElementById('aiChatInput')?.focus(), 40);
+}
+
+/**
+ * AIチャット拡大モーダルを閉じ、チャット本体を元のパネルへ戻す
+ */
+function closeAiChatModal() {
+    const modal = document.getElementById('aiChatModal');
+    const rightAiChatBox = document.getElementById('rightAiChatBox');
+    const chatSection = document.getElementById('aiChatSection');
+    const placeholder = document.getElementById('aiChatModalPlaceholder');
+
+    if (rightAiChatBox && chatSection && chatSection.parentNode !== rightAiChatBox) {
+        rightAiChatBox.appendChild(chatSection);
+    }
+    if (placeholder) placeholder.classList.add('hidden');
+    if (modal) modal.classList.add('hidden');
+    isAiChatModalOpen = false;
+
+    const msgBox = document.getElementById('aiChatMessages');
+    if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+}
 
 function renderAiChatMessages() {
     const box = document.getElementById('aiChatMessages');
     if (!box) return;
 
     if (!Array.isArray(aiChatHistory) || aiChatHistory.length === 0) {
-        box.innerHTML = '<div class="text-slate-400 text-[10px] text-center py-1">コードやエラーについて気軽に質問できます</div>';
+        box.innerHTML = '<div class="text-slate-400 text-[11px] text-center py-2">答えではなく重要なポイントだけ答えます</div>';
         return;
     }
 

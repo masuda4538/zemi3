@@ -804,9 +804,8 @@ function openPromptReaderModal(mode = null, projectKeyOverride = null, taskIdOve
             if (reqs.length > 0) {
                 reqSec.classList.remove('hidden');
                 reqList.innerHTML = reqs.map(r => `
-                    <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200/70 dark:border-sky-800/60 text-xs">
+                    <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200/70 dark:border-sky-800/60 text-xs">
                         <span class="text-slate-700 dark:text-slate-200 font-medium">✔ ${escapeHtml(r.description)}</span>
-                        <span class="font-mono font-bold text-sky-700 dark:text-sky-300 shrink-0">${escapeHtml(r.points)}点</span>
                     </div>
                 `).join('');
             } else {
@@ -1075,9 +1074,8 @@ function populateProblemPipContent() {
             if (reqs.length > 0) {
                 reqWrap.classList.remove('hidden');
                 reqList.innerHTML = reqs.map((r, i) => `
-                    <div class="px-2 py-1 rounded bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[11px] flex items-center justify-between gap-2">
+                    <div class="px-2 py-1 rounded bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[11px] flex items-center gap-2">
                         <span>${i + 1}. ${escapeHtml(r.description)}</span>
-                        <span class="font-mono font-bold text-sky-600 dark:text-sky-400 shrink-0">${r.points}点</span>
                     </div>
                 `).join('');
             } else {

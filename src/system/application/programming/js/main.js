@@ -31,6 +31,7 @@ function switchView(view, pushHistory = true) {
     if (view !== 'editor-task' && view !== 'editor-free') {
         if (typeof exitEditorFullscreen === 'function') exitEditorFullscreen(true);
         if (typeof closeProblemPip === 'function') closeProblemPip();
+        if (typeof closeAiChatModal === 'function') closeAiChatModal();
     }
     if (currentVisible !== view && typeof stopInteractiveSessionIfRunning === 'function') {
         stopInteractiveSessionIfRunning();
@@ -275,6 +276,12 @@ window.addEventListener('keydown', (e) => {
         if (typeof isAutocompleteOpen === 'function' && isAutocompleteOpen()) {
             e.preventDefault();
             hideAutocomplete();
+            return;
+        }
+        const aiChatModal = document.getElementById('aiChatModal');
+        if (aiChatModal && !aiChatModal.classList.contains('hidden')) {
+            e.preventDefault();
+            closeAiChatModal();
             return;
         }
         const passedModal = document.getElementById('passedTaskChoiceModal');
