@@ -509,8 +509,12 @@ window.onload = () => {
     renderDynamicLayout();
     updateLineNumbers();
 
-    // Ollama 稼働チェック（起動時 + 15秒ごと）
-    checkAiConnectionStatus(false);
+    // Ollama 稼働チェック（起動時 + 15秒ごと）＆専用フォルダの GGUF モデル状態同期
+    if (typeof refreshLocalGgufModels === 'function') {
+        refreshLocalGgufModels(false).then(() => checkAiConnectionStatus(false));
+    } else {
+        checkAiConnectionStatus(false);
+    }
     setInterval(() => checkAiConnectionStatus(false), 15000);
 
     // オンライン回復時に保留中の学習記録キューを自動再送（AC-07）

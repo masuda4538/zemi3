@@ -292,3 +292,48 @@ function renderSideDictCards() {
     });
     if (window.lucide) lucide.createIcons();
 }
+
+// ===================================================================
+// サイド辞書パネルのアコーディオン開閉制御（初期閉・閉じている間は上のパネルを下まで詰めて表示）
+// ===================================================================
+
+let isDictAccordionOpen = false;
+
+/**
+ * 辞書アコーディオンの見た目（開閉クラス・ARIA属性）を現在の状態へ同期する
+ */
+function syncDictAccordionUi() {
+    const dictBox = document.getElementById('rightDictBox');
+    const header = document.getElementById('rightDictAccordionHeader');
+    if (!dictBox) return;
+
+    dictBox.classList.toggle('dict-accordion-open', isDictAccordionOpen);
+    dictBox.classList.toggle('dict-accordion-closed', !isDictAccordionOpen);
+    if (header) {
+        header.setAttribute('aria-expanded', isDictAccordionOpen ? 'true' : 'false');
+    }
+}
+
+/**
+ * サイド辞書パネルのアコーディオンを開閉する
+ * @param {boolean|null} forceState true: 開く / false: 閉じる / null: トグル
+ */
+function toggleDictAccordion(forceState = null) {
+    isDictAccordionOpen = (typeof forceState === 'boolean') ? forceState : !isDictAccordionOpen;
+    syncDictAccordionUi();
+    if (isDictAccordionOpen && typeof ensureDockSpaceForOpenedAccordion === 'function') {
+        ensureDockSpaceForOpenedAccordion('dict');
+    }
+    if (typeof applySavedPanelSizes === 'function') {
+        applySavedPanelSizes();
+    } else if (typeof syncDockVerticalFill === 'function') {
+        syncDockVerticalFill();
+    }
+    if (isDictAccordionOpen) {
+        const dictBox = document.getElementById('rightDictBox');
+        if (dictBox) {
+            requestAnimationFrame(() => dictBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+        }
+    }
+    if (window.lucide) lucide.createIcons();
+}

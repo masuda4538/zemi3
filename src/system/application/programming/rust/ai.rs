@@ -1,11 +1,540 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
+use tauri::{AppHandle, Manager, Runtime};
+
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
+
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 const OLLAMA_BASE_URL: &str = "http://127.0.0.1:11434";
-const MODEL_NAME: &str = "gemma3:4b";
+const DEFAULT_MODEL_NAME: &str = "gemma3:4b";
+
+static ACTIVE_MODEL_NAME: OnceLock<Mutex<String>> = OnceLock::new();
+static ACTIVE_MODEL_LOADED: AtomicBool = AtomicBool::new(false);
+static GGUF_REGISTER_BUSY: AtomicBool = AtomicBool::new(false);
+
+fn active_model_slot() -> &'static Mutex<String> {
+    ACTIVE_MODEL_NAME.get_or_init(|| Mutex::new(DEFAULT_MODEL_NAME.to_string()))
+}
+
+pub fn get_active_model_name() -> String {
+    active_model_slot()
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_else(|_| DEFAULT_MODEL_NAME.to_string())
+}
+
+fn set_active_model_name_in_memory(model_name: &str) {
+    let trimmed = model_name.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    if let Ok(mut g) = active_model_slot().lock() {
+        *g = trimmed.to_string();
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+struct ActiveModelConfig {
+    model_name: String,
+    gguf_file: Option<String>,
+}
+
+/// 専用モデルフォルダ（models/）のパスを解決して返す
+/// - 開発環境で `src/system/application/programming/models` が存在する場合はそこを優先利用
+/// - それ以外（配布環境など）は `app_data_dir/models` を自動作成して利用
+fn get_models_root<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    if let Some(repo_root) = Path::new(env!("CARGO_MANIFEST_DIR")).parent() {
+        let dev_models_dir = repo_root
+            .join("src")
+            .join("system")
+            .join("application")
+            .join("programming")
+            .join("models");
+        if dev_models_dir.exists() && dev_models_dir.is_dir() {
+            return Ok(dev_models_dir);
+        }
+    }
+
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("models");
+    if !dir.exists() {
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    }
+    Ok(dir)
+}
+
+fn ensure_active_model_loaded<R: Runtime>(app: &AppHandle<R>) {
+    if ACTIVE_MODEL_LOADED.load(Ordering::SeqCst) {
+        return;
+    }
+    ACTIVE_MODEL_LOADED.store(true, Ordering::SeqCst);
+    if let Ok(dir) = get_models_root(app) {
+        let cfg_path = dir.join("active_model.json");
+        if let Ok(raw) = fs::read_to_string(&cfg_path) {
+            if let Ok(cfg) = serde_json::from_str::<ActiveModelConfig>(&raw) {
+                if !cfg.model_name.trim().is_empty() {
+                    set_active_model_name_in_memory(&cfg.model_name);
+                }
+            }
+        }
+    }
+}
+
+fn persist_active_model_config<R: Runtime>(
+    app: &AppHandle<R>,
+    model_name: &str,
+    gguf_file: Option<&str>,
+) -> Result<(), String> {
+    let dir = get_models_root(app)?;
+    let cfg = ActiveModelConfig {
+        model_name: model_name.trim().to_string(),
+        gguf_file: gguf_file.map(|s| s.to_string()),
+    };
+    let json_text = serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?;
+    fs::write(dir.join("active_model.json"), json_text).map_err(|e| e.to_string())?;
+    set_active_model_name_in_memory(&cfg.model_name);
+    ACTIVE_MODEL_LOADED.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+/// GGUF ファイル名から安全な Ollama モデル名を生成する（例: my_ft_gemma.gguf -> codelab-my-ft-gemma）
+pub fn gguf_filename_to_ollama_model_name(file_name: &str) -> String {
+    let stem = Path::new(file_name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("custom");
+    let mut slug = String::new();
+    let mut prev_dash = false;
+    for ch in stem.chars() {
+        let lc = ch.to_ascii_lowercase();
+        if lc.is_ascii_alphanumeric() {
+            slug.push(lc);
+            prev_dash = false;
+        } else if !prev_dash && !slug.is_empty() {
+            slug.push('-');
+            prev_dash = true;
+        }
+    }
+    let slug = slug.trim_matches('-');
+    let body = if slug.is_empty() { "custom" } else { slug };
+    let truncated: String = body.chars().take(48).collect();
+    format!("codelab-{}", truncated.trim_end_matches('-'))
+}
+
+/// GGUF ファイル登録用の Modelfile 内容を生成する（カスタム Modelfile があれば FROM 行を置換して尊重する）
+/// - Ollama は FROM 行にダブルクォートがあると Windows 環境で失敗することがあるため、クォートなしで安全に出力する
+/// - `\\?\` の Windows 拡張パスプレフィックスも自動で取り除く
+pub fn build_modelfile_content(gguf_path: &Path, custom_template: Option<&str>) -> String {
+    let raw_str = gguf_path.to_string_lossy().replace('\\', "/");
+    let clean_path = raw_str.strip_prefix("//?/").unwrap_or(&raw_str);
+    let from_line = format!("FROM {}", clean_path);
+
+    if let Some(tpl) = custom_template {
+        let trimmed = tpl.trim();
+        if !trimmed.is_empty() {
+            let mut has_from = false;
+            let mut out_lines: Vec<String> = Vec::new();
+            for line in trimmed.lines() {
+                if line.trim_start().to_ascii_uppercase().starts_with("FROM ") {
+                    if !has_from {
+                        out_lines.push(from_line.clone());
+                        has_from = true;
+                    }
+                } else {
+                    out_lines.push(line.to_string());
+                }
+            }
+            if !has_from {
+                out_lines.insert(0, from_line);
+            }
+            return out_lines.join("\n") + "\n";
+        }
+    }
+
+    format!(
+        "{}\nPARAMETER temperature 0.3\nPARAMETER num_ctx 4096\n",
+        from_line
+    )
+}
+
+fn resolve_ollama_binary() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+            let candidate = PathBuf::from(local_app_data)
+                .join("Programs")
+                .join("Ollama")
+                .join("ollama.exe");
+            if candidate.exists() {
+                return candidate;
+            }
+        }
+        if let Ok(program_files) = std::env::var("ProgramFiles") {
+            let candidate = PathBuf::from(program_files)
+                .join("Ollama")
+                .join("ollama.exe");
+            if candidate.exists() {
+                return candidate;
+            }
+        }
+    }
+    PathBuf::from("ollama")
+}
+
+fn normalize_gguf_filename(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.contains("..")
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+    {
+        return Err("不正なモデルファイル名です。".to_string());
+    }
+    if !trimmed.to_ascii_lowercase().ends_with(".gguf") {
+        return Err("拡張子が .gguf のファイルを指定してください。".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
+fn normalize_ollama_model_tag(name: &str) -> String {
+    let lc = name.trim().to_ascii_lowercase();
+    lc.strip_suffix(":latest").unwrap_or(&lc).to_string()
+}
+
+pub fn ollama_model_matches(a: &str, b: &str) -> bool {
+    let na = normalize_ollama_model_tag(a);
+    let nb = normalize_ollama_model_tag(b);
+    !na.is_empty() && na == nb
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalGgufModelEntry {
+    pub file_name: String,
+    pub size_bytes: u64,
+    pub ollama_model_name: String,
+    pub is_registered: bool,
+    pub is_active: bool,
+    pub has_custom_modelfile: bool,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalModelsOverview {
+    pub models_dir: String,
+    pub active_model_name: String,
+    pub default_model_name: String,
+    pub ollama_running: bool,
+    pub gguf_models: Vec<LocalGgufModelEntry>,
+    pub installed_ollama_models: Vec<String>,
+}
+
+async fn fetch_installed_ollama_models() -> (bool, Vec<String>) {
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(2))
+        .build()
+    {
+        Ok(c) => c,
+        Err(_) => return (false, vec![]),
+    };
+
+    let url = format!("{}/api/tags", OLLAMA_BASE_URL);
+    match client.get(&url).send().await {
+        Ok(resp) if resp.status().is_success() => match resp.json::<OllamaTagsResp>().await {
+            Ok(data) => {
+                let names = data
+                    .models
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|m| m.name)
+                    .collect();
+                (true, names)
+            }
+            Err(_) => (true, vec![]),
+        },
+        _ => (false, vec![]),
+    }
+}
+
+/// 専用モデルフォルダ（models/）のパスを取得する
+#[tauri::command]
+pub fn get_ai_models_dir<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
+    let dir = get_models_root(&app)?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
+/// 専用モデルフォルダ（models/）を OS のファイルマネージャで開く
+#[tauri::command]
+pub fn open_ai_models_dir<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
+    let dir = get_models_root(&app)?;
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("explorer")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("フォルダを開けませんでした: {}", e))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("フォルダを開けませんでした: {}", e))?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        Command::new("xdg-open")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| format!("フォルダを開けませんでした: {}", e))?;
+    }
+    Ok(dir.to_string_lossy().to_string())
+}
+
+/// 専用モデルフォルダ内の .gguf ファイル一覧と現在のアクティブモデル状態を返す
+#[tauri::command]
+pub async fn list_local_gguf_models<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<LocalModelsOverview, String> {
+    ensure_active_model_loaded(&app);
+    let dir = get_models_root(&app)?;
+    let (ollama_running, installed) = fetch_installed_ollama_models().await;
+    let active_model = get_active_model_name();
+    let has_common_modelfile = dir.join("Modelfile").is_file();
+
+    let mut gguf_models: Vec<LocalGgufModelEntry> = Vec::new();
+    if let Ok(entries) = fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if !file_name.to_ascii_lowercase().ends_with(".gguf") {
+                continue;
+            }
+            let size_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
+            let ollama_model_name = gguf_filename_to_ollama_model_name(file_name);
+            let is_registered = installed
+                .iter()
+                .any(|m| ollama_model_matches(m, &ollama_model_name));
+            let is_active = ollama_model_matches(&active_model, &ollama_model_name);
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            let has_specific_modelfile = !stem.is_empty()
+                && dir.join(format!("{}.Modelfile", stem)).is_file();
+
+            gguf_models.push(LocalGgufModelEntry {
+                file_name: file_name.to_string(),
+                size_bytes,
+                ollama_model_name,
+                is_registered,
+                is_active,
+                has_custom_modelfile: has_specific_modelfile || has_common_modelfile,
+            });
+        }
+    }
+    gguf_models.sort_by(|a, b| a.file_name.cmp(&b.file_name));
+
+    Ok(LocalModelsOverview {
+        models_dir: dir.to_string_lossy().to_string(),
+        active_model_name: active_model,
+        default_model_name: DEFAULT_MODEL_NAME.to_string(),
+        ollama_running,
+        gguf_models,
+        installed_ollama_models: installed,
+    })
+}
+
+fn run_ollama_create_once(
+    models_dir: &Path,
+    model_name: &str,
+    modelfile_path: &Path,
+) -> Result<std::process::Output, String> {
+    let bin = resolve_ollama_binary();
+    let mut cmd = Command::new(&bin);
+    cmd.current_dir(models_dir)
+        .arg("create")
+        .arg(model_name)
+        .arg("-f")
+        .arg(modelfile_path);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    match cmd.output() {
+        Ok(out) => Ok(out),
+        Err(_) => {
+            let mut fallback_cmd = Command::new("ollama");
+            fallback_cmd
+                .current_dir(models_dir)
+                .arg("create")
+                .arg(model_name)
+                .arg("-f")
+                .arg(modelfile_path);
+            #[cfg(target_os = "windows")]
+            fallback_cmd.creation_flags(CREATE_NO_WINDOW);
+            fallback_cmd.output().map_err(|e| {
+                format!(
+                    "ollama コマンドを実行できませんでした（Ollama がインストール・起動されているか確認してください）: {}",
+                    e
+                )
+            })
+        }
+    }
+}
+
+/// 指定した .gguf ファイルを Modelfile 経由でローカル Ollama に登録し、アクティブモデルとして即座に切り替える
+/// - 相対パス (`FROM ./ファイル名.gguf`) を優先し、万一失敗した場合は絶対パスで自動リトライする
+/// - 同時登録による競合を防ぐ排他ロック付き
+#[tauri::command]
+pub async fn register_and_use_gguf_model<R: Runtime>(
+    app: AppHandle<R>,
+    file_name: String,
+    custom_model_name: Option<String>,
+) -> Result<LocalModelsOverview, String> {
+    if GGUF_REGISTER_BUSY
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("別のモデルの登録処理を実行中です。完了してからもう一度お試しください。".to_string());
+    }
+
+    struct BusyResetGuard;
+    impl Drop for BusyResetGuard {
+        fn drop(&mut self) {
+            GGUF_REGISTER_BUSY.store(false, Ordering::SeqCst);
+        }
+    }
+    let _busy_guard = BusyResetGuard;
+
+    let normalized_file = normalize_gguf_filename(&file_name)?;
+    let dir = get_models_root(&app)?;
+    let gguf_path = dir.join(&normalized_file);
+    if !gguf_path.exists() || !gguf_path.is_file() {
+        return Err(format!(
+            "モデルファイル '{}' が見つかりません。",
+            normalized_file
+        ));
+    }
+
+    // 登録前に Ollama サーバーが起動しているか確認
+    let (ollama_running, _) = fetch_installed_ollama_models().await;
+    if !ollama_running {
+        return Err(
+            "ローカルの Ollama が起動していません。Ollama を起動してから「登録して使う」を押してください。"
+                .to_string(),
+        );
+    }
+
+    let model_name = custom_model_name
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| {
+            !s.is_empty()
+                && s.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == ':' || c == '.')
+        })
+        .unwrap_or_else(|| gguf_filename_to_ollama_model_name(&normalized_file));
+
+    // カスタム Modelfile が置かれていれば優先読込
+    let stem = gguf_path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    let custom_tpl = if !stem.is_empty() && dir.join(format!("{}.Modelfile", stem)).is_file() {
+        fs::read_to_string(dir.join(format!("{}.Modelfile", stem))).ok()
+    } else if dir.join("Modelfile").is_file() {
+        fs::read_to_string(dir.join("Modelfile")).ok()
+    } else {
+        None
+    };
+
+    // 一意でドット始まりでない安全な一時 Modelfile パスを使用（Windows の隠しファイル扱い回避）
+    let unique_ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let tmp_modelfile_name = format!("Modelfile_codelab_{}", unique_ts);
+    let tmp_modelfile_path = dir.join(&tmp_modelfile_name);
+
+    // 1回目：models/ をカレントディレクトリにして相対パス `./ファイル名.gguf` で登録（日本語パス・ドライブ文字トラブル回避）
+    let rel_path = PathBuf::from(format!("./{}", normalized_file));
+    let modelfile_rel = build_modelfile_content(&rel_path, custom_tpl.as_deref());
+    let modelfile_abs = build_modelfile_content(&gguf_path, custom_tpl.as_deref());
+
+    let dir_for_cmd = dir.clone();
+    let model_name_for_cmd = model_name.clone();
+    let tmp_path_for_cmd = tmp_modelfile_path.clone();
+
+    let cmd_result = tauri::async_runtime::spawn_blocking(move || -> Result<std::process::Output, String> {
+        fs::write(&tmp_path_for_cmd, &modelfile_rel)
+            .map_err(|e| format!("Modelfile の作成に失敗しました: {}", e))?;
+
+        let first = run_ollama_create_once(&dir_for_cmd, &model_name_for_cmd, &tmp_path_for_cmd)?;
+        if first.status.success() {
+            return Ok(first);
+        }
+
+        // 2回目：万一相対パスで失敗した場合は絶対パス（クォートなし）で自動リトライ
+        fs::write(&tmp_path_for_cmd, &modelfile_abs)
+            .map_err(|e| format!("Modelfile（絶対パス）の作成に失敗しました: {}", e))?;
+        run_ollama_create_once(&dir_for_cmd, &model_name_for_cmd, &tmp_path_for_cmd)
+    })
+    .await
+    .map_err(|e| format!("モデル登録スレッドエラー: {}", e))?;
+
+    let _ = fs::remove_file(&tmp_modelfile_path);
+
+    let output = cmd_result?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let detail = if !stderr.is_empty() { stderr } else { stdout };
+        return Err(format!(
+            "GGUF モデルの登録に失敗しました（GGUF形式が Ollama 非対応、またはディスク容量不足・Ollama未応答の可能性があります）:\n{}",
+            detail
+        ));
+    }
+
+    // 登録直後に Ollama の /api/tags に確実に反映されたか検証
+    let (_, installed_after) = fetch_installed_ollama_models().await;
+    if !installed_after
+        .iter()
+        .any(|m| ollama_model_matches(m, &model_name))
+    {
+        return Err(format!(
+            "ollama create は終了しましたが、モデル '{}' が一覧に反映されませんでした。もう一度お試しください。",
+            model_name
+        ));
+    }
+
+    persist_active_model_config(&app, &model_name, Some(&normalized_file))?;
+    list_local_gguf_models(app).await
+}
+
+/// アクティブなローカル AI モデルを指定モデル名（カスタム GGUF 登録名または標準モデル）へ切り替える
+#[tauri::command]
+pub async fn select_active_ai_model<R: Runtime>(
+    app: AppHandle<R>,
+    model_name: String,
+) -> Result<LocalModelsOverview, String> {
+    let trimmed = model_name.trim();
+    if trimmed.is_empty() {
+        return Err("モデル名を指定してください。".to_string());
+    }
+    persist_active_model_config(&app, trimmed, None)?;
+    list_local_gguf_models(app).await
+}
 
 /// AI モデルオンデマンド取得の進捗状態
 #[derive(Serialize, Clone, Debug)]
@@ -25,7 +554,7 @@ impl Default for AiDownloadProgress {
     fn default() -> Self {
         Self {
             state: "idle".to_string(),
-            model_name: MODEL_NAME.to_string(),
+            model_name: DEFAULT_MODEL_NAME.to_string(),
             status_text: "待機中".to_string(),
             completed_bytes: 0,
             total_bytes: 0,
@@ -101,7 +630,7 @@ pub async fn start_ai_model_download() -> Result<AiDownloadProgress, String> {
 
     update_download_progress(|p| {
         p.state = "downloading".to_string();
-        p.model_name = MODEL_NAME.to_string();
+        p.model_name = DEFAULT_MODEL_NAME.to_string();
         p.status_text = "Ollama へダウンロードを要求しています...".to_string();
         p.completed_bytes = 0;
         p.total_bytes = 0;
@@ -127,7 +656,7 @@ pub async fn start_ai_model_download() -> Result<AiDownloadProgress, String> {
 
         let url = format!("{}/api/pull", OLLAMA_BASE_URL);
         let body = json!({
-            "name": MODEL_NAME,
+            "name": DEFAULT_MODEL_NAME,
             "stream": true
         });
 
@@ -206,7 +735,7 @@ pub async fn start_ai_model_download() -> Result<AiDownloadProgress, String> {
                                 if ev.status.as_deref() == Some("success") {
                                     p.state = "completed".to_string();
                                     p.percent = 100.0;
-                                    p.status_text = format!("{} の導入が完了しました！", MODEL_NAME);
+                                    p.status_text = format!("{} の導入が完了しました！", DEFAULT_MODEL_NAME);
                                 }
                             });
                         }
@@ -217,7 +746,7 @@ pub async fn start_ai_model_download() -> Result<AiDownloadProgress, String> {
                         if p.state == "downloading" {
                             p.state = "completed".to_string();
                             p.percent = 100.0;
-                            p.status_text = format!("{} の導入が完了しました！", MODEL_NAME);
+                            p.status_text = format!("{} の導入が完了しました！", DEFAULT_MODEL_NAME);
                         }
                     });
                     return;
@@ -288,46 +817,38 @@ struct OllamaModelInfo {
 }
 
 #[tauri::command]
-pub async fn check_ai_status() -> Result<AiStatusResult, String> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(2))
-        .build()
-        .map_err(|e| e.to_string())?;
+pub async fn check_ai_status<R: Runtime>(app: AppHandle<R>) -> Result<AiStatusResult, String> {
+    ensure_active_model_loaded(&app);
+    let active_model = get_active_model_name();
+    let (running, installed) = fetch_installed_ollama_models().await;
 
-    let url = format!("{}/api/tags", OLLAMA_BASE_URL);
-    match client.get(&url).send().await {
-        Ok(resp) if resp.status().is_success() => {
-            let model_installed = match resp.json::<OllamaTagsResp>().await {
-                Ok(data) => data
-                    .models
-                    .unwrap_or_default()
-                    .iter()
-                    .any(|m| m.name == MODEL_NAME || m.name.starts_with(MODEL_NAME)),
-                Err(_) => false,
-            };
+    if running {
+        let model_installed = installed
+            .iter()
+            .any(|m| ollama_model_matches(m, &active_model));
 
-            if model_installed {
-                Ok(AiStatusResult {
-                    running: true,
-                    model_installed: true,
-                    model_name: MODEL_NAME.to_string(),
-                    message: format!("AI稼働中 ({})", MODEL_NAME),
-                })
-            } else {
-                Ok(AiStatusResult {
-                    running: true,
-                    model_installed: false,
-                    model_name: MODEL_NAME.to_string(),
-                    message: format!("Ollama起動中 / {} 未導入", MODEL_NAME),
-                })
-            }
+        if model_installed {
+            Ok(AiStatusResult {
+                running: true,
+                model_installed: true,
+                model_name: active_model.clone(),
+                message: format!("AI稼働中 ({})", active_model),
+            })
+        } else {
+            Ok(AiStatusResult {
+                running: true,
+                model_installed: false,
+                model_name: active_model.clone(),
+                message: format!("Ollama起動中 / {} 未導入", active_model),
+            })
         }
-        _ => Ok(AiStatusResult {
+    } else {
+        Ok(AiStatusResult {
             running: false,
             model_installed: false,
-            model_name: MODEL_NAME.to_string(),
+            model_name: active_model,
             message: "AI未接続 (オフライン簡易ヒント)".to_string(),
-        }),
+        })
     }
 }
 
@@ -528,8 +1049,9 @@ pub async fn ask_ai_hint(
         .build()
         .map_err(|e| e.to_string())?;
 
+    let active_model = get_active_model_name();
     let body = json!({
-        "model": MODEL_NAME,
+        "model": active_model,
         "prompt": prompt,
         "stream": false,
         "keep_alive": "10m",
@@ -867,8 +1389,9 @@ pub async fn evaluate_code_validity_with_ai(
         .build()
         .map_err(|e| format!("AIクライアント初期化失敗: {}", e))?;
 
+    let active_model = get_active_model_name();
     let body = json!({
-        "model": MODEL_NAME,
+        "model": active_model,
         "prompt": prompt,
         "stream": false,
         "format": "json",
@@ -1038,8 +1561,9 @@ pub async fn chat_with_ai(
         .build()
         .map_err(|e| e.to_string())?;
 
+    let active_model = get_active_model_name();
     let body = json!({
-        "model": MODEL_NAME,
+        "model": active_model,
         "prompt": prompt,
         "stream": false,
         "keep_alive": "10m",
@@ -1368,9 +1892,39 @@ fn generate_logic_fallback(task: &str, code: &str, level: u8) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        adjust_ai_validity_score, enforce_no_answer_chat_reply, generate_chat_fallback,
-        is_answer_or_bypass_request, sanitize_chat_reply_no_solution,
+        adjust_ai_validity_score, build_modelfile_content, enforce_no_answer_chat_reply,
+        generate_chat_fallback, gguf_filename_to_ollama_model_name, is_answer_or_bypass_request,
+        sanitize_chat_reply_no_solution,
     };
+    use std::path::Path;
+
+    #[test]
+    fn test_gguf_model_name_and_modelfile_generation() {
+        assert_eq!(
+            gguf_filename_to_ollama_model_name("My_Finetuned_Model_Q4_K_M.gguf"),
+            "codelab-my-finetuned-model-q4-k-m"
+        );
+        let mf = build_modelfile_content(Path::new("./ft.gguf"), None);
+        assert!(mf.contains("FROM ./ft.gguf"));
+        assert!(!mf.contains("FROM \""));
+        assert!(mf.contains("PARAMETER temperature"));
+
+        let mf_unc = build_modelfile_content(Path::new(r"\\?\C:\models\ft.gguf"), None);
+        assert!(mf_unc.contains("FROM C:/models/ft.gguf"));
+
+        let custom = build_modelfile_content(
+            Path::new("./ft.gguf"),
+            Some("FROM old.gguf\nPARAMETER stop \"<end>\"\n"),
+        );
+        assert!(custom.contains("FROM ./ft.gguf"));
+        assert!(!custom.contains("old.gguf"));
+        assert!(custom.contains("PARAMETER stop \"<end>\""));
+
+        assert!(super::ollama_model_matches("gemma3:4b", "gemma3:4b"));
+        assert!(super::ollama_model_matches("codelab-v12:latest", "codelab-v12"));
+        assert!(super::ollama_model_matches("codelab-v12", "codelab-v12:latest"));
+        assert!(!super::ollama_model_matches("codelab-v10:latest", "codelab-v12"));
+    }
 
     #[test]
     fn test_adjust_ai_validity_score_bonus_and_cap() {

@@ -249,6 +249,9 @@ function switchSettingsCategory(category) {
         renderCustomLayoutUi();
         if (typeof syncPanelSizeSettingsUi === 'function') syncPanelSizeSettingsUi();
     }
+    if (isAi && typeof refreshLocalGgufModels === 'function') {
+        refreshLocalGgufModels(false);
+    }
     if (window.lucide) lucide.createIcons();
 }
 
@@ -1345,34 +1348,15 @@ function renderDynamicLayout() {
         placeBox(rightDictBox, 'hide', false);
     }
 
-    // 辞書・チャットの上（同ドック内手前）に他の可視パネルがあるか判定し、
-    // 上に何もなければ下詰めで上端までフル活用できるようにクラスを制御する
-    const updateSoloAlignment = (container) => {
-        if (!container) return;
-        const visibleBoxes = Array.from(container.children).filter(
-            el => !el.classList.contains('hidden') && !el.classList.contains('dock-pair-splitter')
-        );
-        const dictIdx = visibleBoxes.indexOf(rightDictBox);
-        if (dictIdx !== -1) {
-            rightDictBox.classList.toggle('dict-dock-solo', dictIdx === 0);
-        }
-        if (rightAiChatBox) {
-            const chatIdx = visibleBoxes.indexOf(rightAiChatBox);
-            if (chatIdx !== -1) {
-                rightAiChatBox.classList.toggle('chat-dock-solo', visibleBoxes.length === 1);
-            }
-        }
-    };
-    rightDictBox.classList.remove('dict-dock-solo');
-    if (rightAiChatBox) rightAiChatBox.classList.remove('chat-dock-solo');
-    updateSoloAlignment(leftDock);
-    updateSoloAlignment(rightDock);
-    updateSoloAlignment(drawerContent);
-
     // 各ドック内の隣り合う可視アイテム同士の「間の空白」へスプリッターを配置
     injectDockPairSplitters(leftDock);
     injectDockPairSplitters(rightDock);
     injectDockPairSplitters(drawerContent);
+
+    // 辞書・チャットのアコーディオン状態と上下の詰め配置を反映
+    if (typeof syncDictAccordionUi === 'function') syncDictAccordionUi();
+    if (typeof syncChatAccordionUi === 'function') syncChatAccordionUi();
+    syncDockVerticalFill();
 
     // 配置変更で合計高さが溢れていれば自動で他アイテムを縮めて収める
     rebalanceDockHeights('left');
@@ -1410,11 +1394,182 @@ function renderDynamicLayout() {
 // ===================================================================
 
 const PANEL_HEIGHT_SPEC = {
-    task: { boxId: 'rightTaskBox', sizeKey: 'taskBoxHeight', min: 80, topMin: 44, topMax: 160, defaultPx: 180 },
-    ai: { boxId: 'rightAiBox', sizeKey: 'aiAnalysisHeight', min: 110, defaultPx: 180 },
-    chat: { boxId: 'rightAiChatBox', sizeKey: 'aiChatHeight', min: 110, defaultPx: 200 },
-    dict: { boxId: 'rightDictBox', sizeKey: 'dictBoxHeight', min: 80, defaultPx: 170 }
+    task: { boxId: 'rightTaskBox', sizeKey: 'taskBoxHeight', min: 180, topMin: 44, topMax: 160, defaultPx: 210 },
+    ai: { boxId: 'rightAiBox', sizeKey: 'aiAnalysisHeight', min: 260, defaultPx: 280 },
+    chat: { boxId: 'rightAiChatBox', sizeKey: 'aiChatHeight', min: 240, defaultPx: 260 },
+    dict: { boxId: 'rightDictBox', sizeKey: 'dictBoxHeight', min: 200, defaultPx: 240 }
 };
+
+/**
+ * 辞書またはチャットのアコーディオンを開いたときに、
+ * 開いたパネルの中身が画面内でしっかり見えるよう、同ドック内の他パネルを自動で上へ押し上げ（縮小）てスペースを確保する
+ */
+function ensureDockSpaceForOpenedAccordion(openedKey) {
+    const spec = PANEL_HEIGHT_SPEC[openedKey];
+    if (!spec) return;
+    const openedBox = document.getElementById(spec.boxId);
+    if (!openedBox || openedBox.classList.contains('hidden')) return;
+
+    const container = openedBox.parentElement;
+    if (!container || (container.id !== 'editorLeftDock' && container.id !== 'editorRightDock' && container.id !== 'rightPanelContent')) {
+        return;
+    }
+
+    const visibleBoxes = Array.from(container.children).filter(
+        el => !el.classList.contains('hidden') && !el.classList.contains('dock-pair-splitter') && getPartKeyByBoxId(el.id) !== null
+    );
+    if (visibleBoxes.length < 2) return;
+
+    const isDictOpen = (typeof isDictAccordionOpen !== 'undefined') ? Boolean(isDictAccordionOpen) : false;
+    const isChatOpen = (typeof isChatAccordionOpen !== 'undefined') ? Boolean(isChatAccordionOpen) : false;
+
+    const splitterGapTotal = Math.max(0, visibleBoxes.length - 1) * 8;
+    const dockH = Math.max(360, container.clientHeight || getDockTotalHeightPx());
+    const usableH = Math.max(200, dockH - splitterGapTotal);
+
+    // 開いたパネルが必要とする目標高さ（保存値または標準高さ、最低でも spec.min）
+    const savedOpened = panelSizes[spec.sizeKey];
+    const desiredH = Math.max(spec.min, (typeof savedOpened === 'number' && !Number.isNaN(savedOpened)) ? savedOpened : spec.defaultPx);
+
+    // 同ドック内の他パネルの現在の実測高さ（閉じているアコーディオンはそのままの固定高さ）を収集
+    const others = visibleBoxes
+        .filter(b => b !== openedBox)
+        .map(b => {
+            const key = getPartKeyByBoxId(b.id);
+            const pSpec = PANEL_HEIGHT_SPEC[key];
+            const isFixedCollapsed = (key === 'chat' && !isChatOpen) || (key === 'dict' && !isDictOpen);
+            const currentH = Math.round(b.getBoundingClientRect().height) || (isFixedCollapsed ? 68 : pSpec.defaultPx);
+            return { box: b, key, spec: pSpec, isFixedCollapsed, height: currentH };
+        });
+
+    const fixedTotal = others.filter(o => o.isFixedCollapsed).reduce((s, o) => s + o.height, 0);
+    const flexOthers = others.filter(o => !o.isFixedCollapsed);
+    const flexMinTotal = flexOthers.reduce((s, o) => s + o.spec.min, 0);
+
+    // 開いたパネルの目標高さが上限を超える場合は、他パネルの最小高さを残してクランプ
+    const maxAllowedOpened = Math.max(spec.min, usableH - fixedTotal - flexMinTotal);
+    const targetOpenedH = Math.min(desiredH, maxAllowedOpened);
+
+    const flexCurrentTotal = flexOthers.reduce((s, o) => s + o.height, 0);
+    let excess = (fixedTotal + flexCurrentTotal + targetOpenedH) - usableH;
+
+    if (excess > 0) {
+        // 優先的に AI分析・問題文 → その他伸縮パネルの順で自動で縮めて上へ押し上げる
+        const shrinkOrder = [...flexOthers].sort((a, b) => {
+            const rank = (k) => (k === 'ai' ? 0 : k === 'task' ? 1 : 2);
+            return rank(a.key) - rank(b.key);
+        });
+        for (const item of shrinkOrder) {
+            if (excess <= 0) break;
+            const shrinkable = Math.max(0, item.height - item.spec.min);
+            if (shrinkable > 0) {
+                const take = Math.min(shrinkable, excess);
+                item.height -= take;
+                excess -= take;
+                // カスタム高さが付いていた場合は新しい縮めた高さで上書き保存（未設定なら自動伸縮に任せる）
+                if (typeof panelSizes[item.spec.sizeKey] === 'number') {
+                    panelSizes[item.spec.sizeKey] = Math.round(item.height);
+                }
+            }
+        }
+    }
+
+    // 開いた辞書/チャットが十分に表示される高さを確保（カスタム指定が小さくても最小値以上へ引き上げ）
+    if (typeof panelSizes[spec.sizeKey] === 'number' && panelSizes[spec.sizeKey] < targetOpenedH) {
+        panelSizes[spec.sizeKey] = Math.round(targetOpenedH);
+    }
+}
+
+/**
+ * ドック内の縦方向の詰め配置を制御する
+ * - パネルの開閉・サイズ変更後も空白が残らないよう、同ドック内の伸縮可能な主パネル1つが
+ *   常に余白をすべて埋める（AI分析 → 問題文 → 開いたチャット → 開いた辞書の優先順）
+ * - 辞書が閉じているときは上にあるパネルが下端の辞書バー直前まで詰まって表示される
+ */
+function syncDockVerticalFill() {
+    const leftDock = document.getElementById('editorLeftDock');
+    const rightDock = document.getElementById('editorRightDock');
+    const drawerContent = document.getElementById('rightPanelContent');
+    const rightTaskBox = document.getElementById('rightTaskBox');
+    const rightAiBox = document.getElementById('rightAiBox');
+    const rightAiChatBox = document.getElementById('rightAiChatBox');
+    const rightDictBox = document.getElementById('rightDictBox');
+    const isDictOpen = (typeof isDictAccordionOpen !== 'undefined') ? Boolean(isDictAccordionOpen) : false;
+    const isChatOpen = (typeof isChatAccordionOpen !== 'undefined') ? Boolean(isChatAccordionOpen) : false;
+
+    [rightTaskBox, rightAiBox, rightAiChatBox, rightDictBox].forEach(el => {
+        if (!el) return;
+        el.classList.remove('dock-fill-remaining', 'dict-dock-solo', 'chat-dock-solo', 'dict-no-auto-push', 'dict-fill-remaining');
+    });
+
+    const applyForContainer = (container) => {
+        if (!container) return;
+        container.querySelectorAll(':scope > .dock-pair-splitter').forEach(sp => {
+            sp.classList.remove('splitter-disabled');
+        });
+
+        const visibleBoxes = Array.from(container.children).filter(
+            el => !el.classList.contains('hidden') && !el.classList.contains('dock-pair-splitter') && getPartKeyByBoxId(el.id) !== null
+        );
+        if (visibleBoxes.length === 0) return;
+
+        const dictIdx = rightDictBox ? visibleBoxes.indexOf(rightDictBox) : -1;
+        if (dictIdx !== -1) {
+            rightDictBox.classList.toggle('dict-dock-solo', dictIdx === 0);
+        }
+        if (rightAiChatBox) {
+            const chatIdx = visibleBoxes.indexOf(rightAiChatBox);
+            if (chatIdx !== -1) {
+                rightAiChatBox.classList.toggle('chat-dock-solo', visibleBoxes.length === 1);
+            }
+        }
+
+        // スプリッターの有効・無効判定
+        if (dictIdx !== -1 && !isDictOpen) {
+            const prevEl = rightDictBox.previousElementSibling;
+            if (prevEl && prevEl.classList.contains('dock-pair-splitter')) {
+                prevEl.classList.add('splitter-disabled');
+            }
+            if (!isChatOpen && rightAiChatBox && visibleBoxes[dictIdx - 1] === rightAiChatBox) {
+                const prevChatSp = rightAiChatBox.previousElementSibling;
+                if (prevChatSp && prevChatSp.classList.contains('dock-pair-splitter')) {
+                    prevChatSp.classList.add('splitter-disabled');
+                }
+            }
+        } else if (dictIdx === -1 && !isChatOpen && rightAiChatBox && visibleBoxes.includes(rightAiChatBox)) {
+            const prevChatSp = rightAiChatBox.previousElementSibling;
+            if (prevChatSp && prevChatSp.classList.contains('dock-pair-splitter')) {
+                prevChatSp.classList.add('splitter-disabled');
+            }
+        }
+
+        // ドック内で残り空間を吸収すべき主パネルを優先順（AI分析 → 問題文 → 開いたチャット → 開いた辞書）で1つ決定する
+        // これにより、リサイズ後にチャットや辞書を閉じても必ず空白がゼロに自動充填される
+        const pickFillTarget = (boxes) => {
+            if (boxes.includes(rightAiBox)) return rightAiBox;
+            if (boxes.includes(rightTaskBox)) return rightTaskBox;
+            if (isChatOpen && boxes.includes(rightAiChatBox)) return rightAiChatBox;
+            if (isDictOpen && boxes.includes(rightDictBox)) return rightDictBox;
+            return null;
+        };
+
+        const fillTarget = pickFillTarget(visibleBoxes);
+        if (fillTarget) {
+            if (fillTarget === rightDictBox) {
+                rightDictBox.classList.add('dict-fill-remaining');
+            } else {
+                fillTarget.classList.add('dock-fill-remaining');
+            }
+        } else if (dictIdx > 0 && rightDictBox) {
+            // 閉じたチャットと閉じた辞書のみなど伸縮可能パネルが無い場合は、間の空白をなくすため上詰めにする
+            rightDictBox.classList.add('dict-no-auto-push');
+        }
+    };
+
+    applyForContainer(leftDock);
+    applyForContainer(rightDock);
+    applyForContainer(drawerContent);
+}
 
 function getPartKeyByBoxId(boxId) {
     if (boxId === 'rightTaskBox') return 'task';
@@ -1426,8 +1581,9 @@ function getPartKeyByBoxId(boxId) {
 
 /**
  * ドック内の隣り合う可視アイテム同士の「間の空白」にドラッグ調整用スプリッターを自動挿入する
- * - 間の空白を上下にドラッグすると、上のアイテムと下のアイテムが連動して伸縮する
- * - 片方が最大化されていても自動で小さくなり、もう片方が大きくなる
+ * - 辞書の上の境界（チャット⇔辞書）をドラッグすると、チャットの大きさは変えずにそのまま上下へ動かし、
+ *   チャットの上にある AI分析（または問題文）と辞書が連動して伸縮する
+ * - AI分析⇔開いたチャットの間をドラッグすると、AI分析とチャットが連動伸縮する
  */
 function injectDockPairSplitters(container) {
     if (!container) return;
@@ -1450,35 +1606,91 @@ function injectDockPairSplitters(container) {
         splitter.title = 'ドラッグで上下のパネルサイズを調整（ダブルクリックで標準に戻す）';
         container.insertBefore(splitter, lowerBox);
 
+        // 現在の開閉状態に応じて、実際に高さを伸縮する対象ペアを決定する
+        const resolveResizePair = () => {
+            const isDictOpen = (typeof isDictAccordionOpen !== 'undefined') ? Boolean(isDictAccordionOpen) : false;
+            const isChatOpen = (typeof isChatAccordionOpen !== 'undefined') ? Boolean(isChatAccordionOpen) : false;
+
+            let effUpper = upperBox;
+            let effLower = lowerBox;
+
+            // チャット⇔辞書の境界：チャットの大きさは変えず、上にある AI分析/問題文 と辞書を連動伸縮させる
+            if (upperKey === 'chat' && lowerKey === 'dict') {
+                if (!isDictOpen) return null;
+                for (let j = i - 1; j >= 0; j--) {
+                    const k = getPartKeyByBoxId(visibleBoxes[j].id);
+                    if (k === 'ai' || k === 'task') {
+                        effUpper = visibleBoxes[j];
+                        break;
+                    }
+                }
+                if (effUpper === upperBox && !isChatOpen) return null;
+            } else if (lowerKey === 'chat' && !isChatOpen) {
+                // 上パネル⇔閉じたチャットの境界：閉じたチャットはそのまま動かし、下にある開いた辞書と連動伸縮させる
+                let foundOpenDict = null;
+                for (let j = i + 2; j < visibleBoxes.length; j++) {
+                    if (getPartKeyByBoxId(visibleBoxes[j].id) === 'dict' && isDictOpen) {
+                        foundOpenDict = visibleBoxes[j];
+                        break;
+                    }
+                }
+                if (!foundOpenDict) return null;
+                effLower = foundOpenDict;
+            } else if (lowerKey === 'dict' && !isDictOpen) {
+                return null;
+            }
+
+            return {
+                effUpper,
+                effLower,
+                effUpperKey: getPartKeyByBoxId(effUpper.id),
+                effLowerKey: getPartKeyByBoxId(effLower.id)
+            };
+        };
+
         splitter.addEventListener('dblclick', () => {
-            panelSizes[PANEL_HEIGHT_SPEC[upperKey].sizeKey] = null;
-            panelSizes[PANEL_HEIGHT_SPEC[lowerKey].sizeKey] = null;
+            const pair = resolveResizePair();
+            if (!pair) return;
+            panelSizes[PANEL_HEIGHT_SPEC[pair.effUpperKey].sizeKey] = null;
+            panelSizes[PANEL_HEIGHT_SPEC[pair.effLowerKey].sizeKey] = null;
             applySavedPanelSizes();
             savePanelSizes();
         });
 
         splitter.addEventListener('mousedown', (e) => {
             if (e.button !== 0) return;
+            const pair = resolveResizePair();
+            if (!pair) return;
             e.preventDefault();
 
+            const { effUpper, effLower, effUpperKey, effLowerKey } = pair;
             const startY = e.clientY;
-            const startUpper = Math.round(upperBox.getBoundingClientRect().height);
-            const startLower = Math.round(lowerBox.getBoundingClientRect().height);
-            const minUpper = PANEL_HEIGHT_SPEC[upperKey].min;
-            const minLower = PANEL_HEIGHT_SPEC[lowerKey].min;
-            const upperSizeKey = PANEL_HEIGHT_SPEC[upperKey].sizeKey;
-            const lowerSizeKey = PANEL_HEIGHT_SPEC[lowerKey].sizeKey;
+            const startUpper = Math.round(effUpper.getBoundingClientRect().height);
+            const startLower = Math.round(effLower.getBoundingClientRect().height);
+            const minUpper = PANEL_HEIGHT_SPEC[effUpperKey].min;
+            const minLower = PANEL_HEIGHT_SPEC[effLowerKey].min;
+            const upperSizeKey = PANEL_HEIGHT_SPEC[effUpperKey].sizeKey;
+            const lowerSizeKey = PANEL_HEIGHT_SPEC[effLowerKey].sizeKey;
 
-            // 同ドック内の他パネルを除いた「このペアが空白込みで使える最大合計高さ」を算出
-            const dockUsable = Math.max(
-                startUpper + startLower,
-                container.clientHeight - Math.max(0, visibleBoxes.length - 1) * 8
-            );
+            // ドラッグ対象外パネル（間のチャットなど）は現在の高さをそのまま固定保持する
+            const splitterGapTotal = Math.max(0, visibleBoxes.length - 1) * 8;
             const otherBoxesHeight = visibleBoxes.reduce((sum, b) => {
-                if (b === upperBox || b === lowerBox) return sum;
+                if (b === effUpper || b === effLower) return sum;
                 return sum + Math.round(b.getBoundingClientRect().height);
             }, 0);
+            const dockUsable = Math.max(
+                startUpper + startLower + otherBoxesHeight,
+                container.clientHeight - splitterGapTotal
+            );
             const maxPairTotal = Math.max(minUpper + minLower, dockUsable - otherBoxesHeight);
+
+            // 自動伸縮クラスを外してドラッグ中の高さ変化を即座に1px単位で反映
+            effUpper.classList.remove('dock-fill-remaining');
+            effLower.classList.remove('dock-fill-remaining', 'dict-fill-remaining');
+            effUpper.classList.add('has-custom-height');
+            effLower.classList.add('has-custom-height');
+            effUpper.style.height = `${startUpper}px`;
+            effLower.style.height = `${startLower}px`;
 
             splitter.classList.add('resizer-active');
             document.body.classList.add('is-resizing', 'is-resizing-row');
@@ -1489,26 +1701,20 @@ function injectDockPairSplitters(container) {
                 let nextLower = startLower;
 
                 if (delta >= 0) {
-                    // 下へドラッグ：上アイテムを拡大し、空白を使い切ったら下アイテムを自動で縮小
+                    // 下へドラッグ：上パネルを拡大し、下パネルを連動縮小（間のチャットは大きさそのまま下へ移動）
                     nextUpper = Math.round(Math.max(minUpper, Math.min(maxPairTotal - minLower, startUpper + delta)));
-                    nextLower = (nextUpper + startLower > maxPairTotal)
-                        ? Math.max(minLower, maxPairTotal - nextUpper)
-                        : startLower;
+                    nextLower = Math.max(minLower, maxPairTotal - nextUpper);
                 } else {
-                    // 上へドラッグ：下アイテムを拡大し、空白を使い切ったら上アイテムを自動で縮小
+                    // 上へドラッグ：下パネルを拡大し、上パネルを連動縮小（間のチャットは大きさそのまま上へ移動）
                     nextLower = Math.round(Math.max(minLower, Math.min(maxPairTotal - minUpper, startLower - delta)));
-                    nextUpper = (startUpper + nextLower > maxPairTotal)
-                        ? Math.max(minUpper, maxPairTotal - nextLower)
-                        : startUpper;
+                    nextUpper = Math.max(minUpper, maxPairTotal - nextLower);
                 }
 
                 panelSizes[upperSizeKey] = nextUpper;
                 panelSizes[lowerSizeKey] = nextLower;
 
-                upperBox.classList.add('has-custom-height');
-                lowerBox.classList.add('has-custom-height');
-                upperBox.style.height = `${nextUpper}px`;
-                lowerBox.style.height = `${nextLower}px`;
+                effUpper.style.height = `${nextUpper}px`;
+                effLower.style.height = `${nextLower}px`;
             };
 
             const onUp = () => {
@@ -1693,8 +1899,9 @@ function applySavedPanelSizes() {
     if (rightTaskBox) {
         const isSideTask = layoutConfig.taskPos === 'left' || layoutConfig.taskPos === 'right';
         const hasH = isSideTask && Boolean(panelSizes.taskBoxHeight);
+        const clampedH = hasH ? Math.max(PANEL_HEIGHT_SPEC.task.min, panelSizes.taskBoxHeight) : null;
         rightTaskBox.classList.toggle('has-custom-height', hasH);
-        rightTaskBox.style.height = hasH ? `${panelSizes.taskBoxHeight}px` : '';
+        rightTaskBox.style.height = clampedH ? `${clampedH}px` : '';
     }
     if (taskBanner) {
         // 問題文が上部配置のときは常に固定サイズにする
@@ -1703,20 +1910,28 @@ function applySavedPanelSizes() {
     }
     if (rightAiBox) {
         const hasH = Boolean(panelSizes.aiAnalysisHeight);
+        const clampedH = hasH ? Math.max(PANEL_HEIGHT_SPEC.ai.min, panelSizes.aiAnalysisHeight) : null;
         rightAiBox.classList.toggle('has-custom-height', hasH);
-        rightAiBox.style.height = hasH ? `${panelSizes.aiAnalysisHeight}px` : '';
+        rightAiBox.style.height = clampedH ? `${clampedH}px` : '';
     }
     if (rightAiChatBox) {
-        const hasH = Boolean(panelSizes.aiChatHeight);
+        const isChatOpen = (typeof isChatAccordionOpen !== 'undefined') ? Boolean(isChatAccordionOpen) : false;
+        const hasH = isChatOpen && Boolean(panelSizes.aiChatHeight);
+        const clampedH = hasH ? Math.max(PANEL_HEIGHT_SPEC.chat.min, panelSizes.aiChatHeight) : null;
         rightAiChatBox.classList.toggle('has-custom-height', hasH);
-        rightAiChatBox.style.height = hasH ? `${panelSizes.aiChatHeight}px` : '';
+        rightAiChatBox.style.height = clampedH ? `${clampedH}px` : '';
     }
     if (rightDictBox) {
-        const hasH = Boolean(panelSizes.dictBoxHeight);
+        const isDictOpen = (typeof isDictAccordionOpen !== 'undefined') ? Boolean(isDictAccordionOpen) : false;
+        const hasH = isDictOpen && Boolean(panelSizes.dictBoxHeight);
+        const clampedH = hasH ? Math.max(PANEL_HEIGHT_SPEC.dict.min, panelSizes.dictBoxHeight) : null;
         rightDictBox.classList.toggle('has-custom-height', hasH);
-        rightDictBox.style.height = hasH ? `${panelSizes.dictBoxHeight}px` : '';
+        rightDictBox.style.height = clampedH ? `${clampedH}px` : '';
     }
 
+    if (typeof syncDictAccordionUi === 'function') syncDictAccordionUi();
+    if (typeof syncChatAccordionUi === 'function') syncChatAccordionUi();
+    syncDockVerticalFill();
     syncPanelSizeSettingsUi();
     updateMiniPreview();
 }
@@ -1754,32 +1969,38 @@ function syncPanelSizeSettingsUi() {
             : (panelSizes.taskBoxHeight ? `${panelSizes.taskBoxHeight}px / 最大${taskMax}px` : `標準 (最大${taskMax}px)`);
     }
 
+    const aiMin = PANEL_HEIGHT_SPEC.ai.min;
     const aiMax = getPartMaxHeightPx('ai');
     const aiRange = document.getElementById('settingAiAnalysisHeightRange');
     const aiVal = document.getElementById('settingAiAnalysisHeightVal');
     if (aiRange) {
+        aiRange.min = String(aiMin);
         aiRange.max = String(aiMax);
-        aiRange.value = String(Math.min(aiMax, panelSizes.aiAnalysisHeight || 180));
+        aiRange.value = String(Math.min(aiMax, Math.max(aiMin, panelSizes.aiAnalysisHeight || PANEL_HEIGHT_SPEC.ai.defaultPx)));
     }
-    if (aiVal) aiVal.innerText = panelSizes.aiAnalysisHeight ? `${panelSizes.aiAnalysisHeight}px / 最大${aiMax}px` : `標準 (最大${aiMax}px)`;
+    if (aiVal) aiVal.innerText = panelSizes.aiAnalysisHeight ? `${Math.max(aiMin, panelSizes.aiAnalysisHeight)}px / 最大${aiMax}px` : `標準 (最大${aiMax}px)`;
 
+    const chatMin = PANEL_HEIGHT_SPEC.chat.min;
     const chatMax = getPartMaxHeightPx('chat');
     const chatRange = document.getElementById('settingAiChatHeightRange');
     const chatVal = document.getElementById('settingAiChatHeightVal');
     if (chatRange) {
+        chatRange.min = String(chatMin);
         chatRange.max = String(chatMax);
-        chatRange.value = String(Math.min(chatMax, panelSizes.aiChatHeight || 200));
+        chatRange.value = String(Math.min(chatMax, Math.max(chatMin, panelSizes.aiChatHeight || PANEL_HEIGHT_SPEC.chat.defaultPx)));
     }
-    if (chatVal) chatVal.innerText = panelSizes.aiChatHeight ? `${panelSizes.aiChatHeight}px / 最大${chatMax}px` : `標準 (残り自動 / 最大${chatMax}px)`;
+    if (chatVal) chatVal.innerText = panelSizes.aiChatHeight ? `${Math.max(chatMin, panelSizes.aiChatHeight)}px / 最大${chatMax}px` : `標準 (展開時 / 最大${chatMax}px)`;
 
+    const dictMin = PANEL_HEIGHT_SPEC.dict.min;
     const dictMax = getPartMaxHeightPx('dict');
     const dictRange = document.getElementById('settingDictBoxHeightRange');
     const dictVal = document.getElementById('settingDictBoxHeightVal');
     if (dictRange) {
+        dictRange.min = String(dictMin);
         dictRange.max = String(dictMax);
-        dictRange.value = String(Math.min(dictMax, panelSizes.dictBoxHeight || 170));
+        dictRange.value = String(Math.min(dictMax, Math.max(dictMin, panelSizes.dictBoxHeight || PANEL_HEIGHT_SPEC.dict.defaultPx)));
     }
-    if (dictVal) dictVal.innerText = panelSizes.dictBoxHeight ? `${panelSizes.dictBoxHeight}px / 最大${dictMax}px` : `標準 (最大${dictMax}px)`;
+    if (dictVal) dictVal.innerText = panelSizes.dictBoxHeight ? `${Math.max(dictMin, panelSizes.dictBoxHeight)}px / 最大${dictMax}px` : `標準 (最大${dictMax}px)`;
 }
 
 /**
@@ -2034,12 +2255,10 @@ function updateMiniPreview() {
         }
         if (key === 'chat') {
             if (isSide) {
-                const chatStyle = chatPx
-                    ? `height: ${calcPrevHeightPx(zone, 'chat', chatPx)}px; flex: 0 0 auto;`
-                    : 'flex: 1 1 0%; min-height: 28px;';
-                return `<div draggable="true" ondragstart="handleLayoutDragStart(event, 'chat')" class="layout-draggable-chip w-full px-1.5 py-1 rounded bg-violet-600/35 border border-violet-400/70 text-violet-200 text-[8px] font-bold flex flex-col items-center justify-center gap-0.5 shadow-xs transition-all duration-150" style="${chatStyle}">
+                const h = calcPrevHeightPx(zone, 'chat', chatPx || PANEL_HEIGHT_SPEC.chat.defaultPx);
+                return `<div draggable="true" ondragstart="handleLayoutDragStart(event, 'chat')" class="layout-draggable-chip shrink-0 w-full px-1.5 py-1 rounded bg-violet-600/35 border border-violet-400/70 text-violet-200 text-[8px] font-bold flex flex-col items-center justify-center gap-0.5 shadow-xs transition-all duration-150" style="height: ${h}px;">
                     <span>⠿ 💬 チャット</span>
-                    <span class="text-[7px] opacity-80 font-mono">${chatPx ? `${chatPx}px` : '自動'}</span>
+                    <span class="text-[7px] opacity-80 font-mono">${chatPx ? `${chatPx}px` : '標準'}</span>
                 </div>`;
             }
             return `<div draggable="true" ondragstart="handleLayoutDragStart(event, 'chat')" class="layout-draggable-chip shrink-0 px-2 py-1 rounded bg-violet-600/35 border border-violet-400/70 text-violet-200 text-[9px] font-bold flex items-center justify-center gap-1 shadow-xs"><span>⠿</span><span>💬 チャット</span></div>`;
@@ -2188,7 +2407,7 @@ function updateMiniPreview() {
             <span>横幅: ${dockPx ? `${dockPx}px` : '標準'}</span>
             <span>問題文: ${taskSummary}</span>
             <span>AI分析: ${aiPx ? `${aiPx}px` : '標準'}</span>
-            <span>チャット: ${chatPx ? `${chatPx}px` : '自動'}</span>
+            <span>チャット: ${chatPx ? `${chatPx}px` : '標準'}</span>
             <span>辞書: ${dictPx ? `${dictPx}px` : '標準'}</span>
         `;
     }
