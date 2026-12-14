@@ -366,3 +366,32 @@ except BaseException:
 "#
     )
 }
+
+/// 対話型実行（自由制作のリアルタイム input() 対応）向けブートストラップを生成する
+/// - input() 到達時に専用マーカー（\x1eCODELAB_WAIT_INPUT\x1e）を stdout へ即時出力して入力待ちを通知
+/// - OS隔離（Job Object）＋ sys.addaudithook の多層防御は通常実行と同一基準で維持
+pub fn build_interactive_python_bootstrap(
+    entry_file: &str,
+    allowed_project_dir: &str,
+) -> String {
+    let base = build_sandboxed_python_bootstrap(None, Some(entry_file), Some(allowed_project_dir));
+    let interactive_patch = r#"import builtins as _builtins
+_ORIG_INPUT = _builtins.input
+def _codelab_interactive_input(prompt=""):
+    if prompt:
+        _sys.stdout.write(str(prompt))
+    _sys.stdout.flush()
+    _sys.stdout.write("\x1eCODELAB_WAIT_INPUT\x1e")
+    _sys.stdout.flush()
+    _line = _sys.stdin.readline()
+    if _line == "":
+        raise EOFError("EOF when reading a line")
+    _val = _line.rstrip("\r\n")
+    _sys.stdout.write(_val + "\n")
+    _sys.stdout.flush()
+    return _val
+_builtins.input = _codelab_interactive_input
+_sys.addaudithook(_codelab_audit_hook)"#;
+
+    base.replace("_sys.addaudithook(_codelab_audit_hook)", interactive_patch)
+}

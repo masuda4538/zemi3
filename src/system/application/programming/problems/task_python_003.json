@@ -1,0 +1,60 @@
+{
+  "id": 3,
+  "taskId": "task_python_003",
+  "category": "calc",
+  "difficulty": "easy",
+  "diffLabel": "初級",
+  "title": "課題03: 年齢を表示しよう",
+  "desc": "変数 age に 10 を代入し、「ねんれいは 10さいです」と出力します。",
+  "time": "5分",
+  "expected": "ねんれいは 10さいです",
+  "code": "# 年齢(10歳)を表示するプログラムを作ろう！\nage = 10\nprint(\"ねんれいは \" + str(age) + \"さいです\")\n",
+  "relatedDictIds": [
+    "print",
+    "str"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "変数 age を定義・使用していること",
+      "points": 20,
+      "checkType": "contains_identifier",
+      "tokens": [
+        "age"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "print() 関数で出力していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "str() または f文字列 で数値を文字とつないでいること",
+      "points": 15,
+      "checkType": "contains_any",
+      "tokens": [
+        "str(",
+        "f\"",
+        "f'"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "ねんれいは 10さいです",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

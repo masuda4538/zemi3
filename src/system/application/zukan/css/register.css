@@ -53,8 +53,8 @@
     flex: 1;
 }
 
-@media (max-width: 720px) {
-    .form {
-        padding: 18px;
+    @media (max-width: 767px) {
+        .form {
+            padding: 18px;
+        }
     }
-}

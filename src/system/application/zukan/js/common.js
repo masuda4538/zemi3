@@ -30,25 +30,41 @@ export function confirmDlg(m, s, fn) {
 
 // 共通初期化
 export function initCommon() {
-  // サイドバーの自動開閉：画面幅が720pxの境目をまたいだときだけ動く
-  // （common.css の @media (max-width: 720px) と揃える）
-  // 同じ幅の中では、ハンバーガー／Ctrl+B で手動で開閉した状態がそのまま保たれる
-  const narrow = matchMedia("(max-width: 720px)");
+  // サイドバーの自動開閉：画面幅が768px未満(767px以下)の境目をまたいだときだけ動く
+  // （common.css の @media (max-width: 767px) と揃える）
+  // 広い画面での手動開閉は localStorage に保存し、ページ遷移後も保持する
+  const NAV_KEY = "zukan_nav_closed";
+  const narrow = matchMedia("(max-width: 767px)");
   const applyNav = e => {
-    $("#nav").classList.toggle("closed", e.matches);
+    let closed = e.matches;
+    if (!e.matches) {
+      try {
+        closed = localStorage.getItem(NAV_KEY) === "1";
+      } catch (err) {
+        closed = false;
+      }
+    }
+    $("#nav").classList.toggle("closed", closed);
   };
 
-  applyNav(narrow); // 初期状態（狭ければ閉じて開始）
+  const toggleNav = () => {
+    const closed = $("#nav").classList.toggle("closed");
+    if (!narrow.matches) {
+      try {
+        localStorage.setItem(NAV_KEY, closed ? "1" : "0");
+      } catch (err) {}
+    }
+  };
+
+  applyNav(narrow); // 初期状態（狭ければ閉じて開始、広ければ保存状態を復元）
   narrow.addEventListener("change", applyNav);
 
-  $("#burger").onclick = () => {
-    $("#nav").classList.toggle("closed");
-  };
+  $("#burger").onclick = toggleNav;
 
   addEventListener("keydown", e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
       e.preventDefault();
-      $("#nav").classList.toggle("closed");
+      toggleNav();
     }
   });
 

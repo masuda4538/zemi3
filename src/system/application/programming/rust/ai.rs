@@ -814,6 +814,21 @@ struct AiValidityJsonResp {
     reason: Option<String>,
 }
 
+/// AIコード妥当性スコア（0〜20点）を補正する
+/// - ハードコーディング判定時は上限 5 点
+/// - 非ハードコーディングで 15 点以上なら +5 点加算し、上限は 20 点満点とする
+pub fn adjust_ai_validity_score(raw_score: i64, is_hardcoded: bool) -> u32 {
+    let base = raw_score.clamp(0, 20) as u32;
+    if is_hardcoded {
+        return base.min(5);
+    }
+    if base >= 15 {
+        (base + 5).min(20)
+    } else {
+        base
+    }
+}
+
 /// 第2段階採点：ローカル Ollama を使ってコード妥当性（0〜20点）とハードコーディング有無を評価する
 pub async fn evaluate_code_validity_with_ai(
     code: &str,
@@ -902,10 +917,7 @@ pub async fn evaluate_code_validity_with_ai(
         .map_err(|_| "ローカルAIの評価JSONを解析できませんでした。".to_string())?;
 
     let is_hardcoded = parsed.is_hardcoded.unwrap_or(false);
-    let mut score = parsed.score.unwrap_or(0).clamp(0, 20) as u32;
-    if is_hardcoded && score > 5 {
-        score = 5;
-    }
+    let score = adjust_ai_validity_score(parsed.score.unwrap_or(0), is_hardcoded);
 
     let reason = parsed
         .reason
@@ -924,6 +936,148 @@ pub async fn evaluate_code_validity_with_ai(
         is_hardcoded,
         source: "ollama".to_string(),
     })
+}
+
+/// AI対話チャット用の1メッセージ
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AiChatMessage {
+    pub role: String, // "user" | "assistant"
+    pub content: String,
+}
+
+/// AI対話チャットの返却結果
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct AiChatReply {
+    pub reply: String,
+    pub source: String, // "ollama" | "fallback"
+}
+
+/// ユーザーからの自由質問に対し、コード・実行結果・エラー・シナリオ・会話履歴を踏まえて返答する
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn chat_with_ai(
+    user_message: String,
+    history: Vec<AiChatMessage>,
+    user_code: String,
+    task_prompt: String,
+    error_message: Option<String>,
+    actual_output: Option<String>,
+    scenario: Option<String>,
+    is_kid_mode: Option<bool>,
+) -> Result<AiChatReply, String> {
+    let question = user_message.trim().to_string();
+    if question.is_empty() {
+        return Err("質問内容を入力してください。".to_string());
+    }
+
+    let numbered_code = add_line_numbers(&user_code);
+    let err_trimmed = error_message.unwrap_or_default().trim().to_string();
+    let out_trimmed = actual_output.unwrap_or_default().trim().to_string();
+    let scenario_trimmed = scenario.unwrap_or_default().trim().to_string();
+
+    let tone = if is_kid_mode.unwrap_or(true) {
+        "小学生〜中学生にもわかるやさしい日本語（専門用語はかみ砕いて）で、簡潔に2〜5文程度で答えてください。"
+    } else {
+        "プログラミング初学者向けに丁寧でわかりやすい日本語で、簡潔に回答してください。"
+    };
+
+    let mut history_block = String::new();
+    let recent_start = history.len().saturating_sub(6);
+    for msg in &history[recent_start..] {
+        let who = if msg.role == "user" { "受講者" } else { "AI" };
+        history_block.push_str(&format!("{}: {}\n", who, msg.content.trim()));
+    }
+
+    let prompt = format!(
+        "あなたはプログラミング学習アプリ「CodeLab」の親切なメンターAIです。{}\n\
+        受講者のコードと実行状況を踏まえて質問に答えてください。\n\n\
+        【現在の課題 / プロジェクト情報】\n{}\n{}\n\
+        【受講者のコード（行番号付き）】\n{}\n\n\
+        【直近の出力】\n{}\n\
+        【直近のエラー】\n{}\n\n\
+        【これまでの会話】\n{}\n\
+        【受講者の新しい質問】\n{}\n\n\
+        【回答】",
+        tone,
+        task_prompt,
+        if scenario_trimmed.is_empty() {
+            String::new()
+        } else {
+            format!("【作りたいシナリオ】\n{}\n", scenario_trimmed)
+        },
+        numbered_code,
+        if out_trimmed.is_empty() { "(なし)" } else { &out_trimmed },
+        if err_trimmed.is_empty() { "(エラーなし)" } else { &err_trimmed },
+        if history_block.is_empty() { "(初回質問)" } else { &history_block },
+        question
+    );
+
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_millis(800))
+        .timeout(Duration::from_secs(22))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let body = json!({
+        "model": MODEL_NAME,
+        "prompt": prompt,
+        "stream": false,
+        "keep_alive": "10m",
+        "options": {
+            "num_predict": 320,
+            "temperature": 0.35
+        }
+    });
+
+    let url = format!("{}/api/generate", OLLAMA_BASE_URL);
+    #[allow(clippy::collapsible_if)]
+    if let Ok(resp) = client.post(&url).json(&body).send().await {
+        if let Ok(data) = resp.json::<OllamaResp>().await {
+            if let Some(text) = data.response {
+                let trimmed = text.trim().to_string();
+                if !trimmed.is_empty() {
+                    return Ok(AiChatReply {
+                        reply: trimmed,
+                        source: "ollama".to_string(),
+                    });
+                }
+            }
+        }
+    }
+
+    // Ollama未起動・応答不可時のオフライン簡易返答
+    let fallback = generate_chat_fallback(&question, &user_code, &err_trimmed);
+    Ok(AiChatReply {
+        reply: fallback,
+        source: "fallback".to_string(),
+    })
+}
+
+fn generate_chat_fallback(question: &str, code: &str, err: &str) -> String {
+    if !err.is_empty() && (question.contains("エラー") || question.contains("原因") || question.contains("なぜ") || question.contains("直")) {
+        return generate_error_fallback(err, code, 2);
+    }
+    if question.contains("別の書き方") || question.contains("ほか") || question.contains("他") {
+        if code.contains("str(") {
+            return "💡 **【別の書き方】** `str(...)` と `+` でつなぐ代わりに、f文字列（例: `print(f\"ねんれいは {age}さいです\")`）を使うとスッキリ書けるよ！".to_string();
+        }
+        if code.contains("for ") {
+            return "💡 **【別の書き方】** `for` 文の代わりに `while` 文や `sum(...)` などの組み込み関数を使う書き方もあるよ！目的によって読みやすい方を選ぼう。".to_string();
+        }
+        return "💡 **【別の書き方】** 計算結果を一度わかりやすい変数に入れてから `print(...)` で出すと、あとから見直しやすいコードになるよ！（Ollama 起動時はあなたのコード専用の別解を提案できます）".to_string();
+    }
+    if question.contains("input") {
+        return "💡 **`input()` の使い方:** `name = input(\"名前: \")` のように書くと、入力された文字が変数に入るよ。数字として計算したいときは `int(input())` で整数に変換しよう！".to_string();
+    }
+    if !err.is_empty() {
+        return format!(
+            "💬 今のコードでは `{}` が出ているよ。まずは該当行のスペルやカッコ・コロンを見直してみてね！（Ollama 起動時は自由な質問に詳しく答えられます）",
+            err.lines().last().unwrap_or(err)
+        );
+    }
+    "💬 いい質問だね！コードの気になるところに `print(変数名)` を入れて途中の値を確認すると動きがわかりやすいよ。Ollama を起動すると、あなたの質問に合わせた詳しい解説や別解も返答できます！".to_string()
 }
 
 fn generate_logic_fallback(task: &str, code: &str, level: u8) -> String {
@@ -945,5 +1099,21 @@ fn generate_logic_fallback(task: &str, code: &str, level: u8) -> String {
             2 => "💡 **【考え方】** 出力結果の文字（スペースや改行、余計な記号）が目標と少しずれている可能性があるよ。".to_string(),
             _ => "🛠️ **【具体的な直し方】** 目標の文字列と一文字ずつ一致するように `print(...)` の中の文字を整えてみよう！".to_string(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::adjust_ai_validity_score;
+
+    #[test]
+    fn test_adjust_ai_validity_score_bonus_and_cap() {
+        assert_eq!(adjust_ai_validity_score(14, false), 14);
+        assert_eq!(adjust_ai_validity_score(15, false), 20);
+        assert_eq!(adjust_ai_validity_score(18, false), 20);
+        assert_eq!(adjust_ai_validity_score(20, false), 20);
+        assert_eq!(adjust_ai_validity_score(18, true), 5);
+        assert_eq!(adjust_ai_validity_score(3, true), 3);
+        assert_eq!(adjust_ai_validity_score(-5, false), 0);
     }
 }

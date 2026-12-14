@@ -260,22 +260,54 @@ const autocompleteState = {
     mode: 'word' // 'word' | 'dot'
 };
 
-/**
- * 補完ポップアップが現在開いているか
- */
-function isAutocompleteOpen() {
-    return autocompleteState.isOpen && autocompleteState.items.length > 0;
-}
+// インライン予測（薄いゴースト文字）の内部状態
+const ghostSuggestionState = {
+    active: false,
+    item: null,
+    replaceStart: 0,
+    replaceEnd: 0,
+    suffix: ''
+};
 
 /**
- * 補完ポップアップを閉じる
+ * 設定画面で選択されているコード補完モード（'off' | 'ghost' | 'popup'）を返す
  */
-function hideAutocomplete() {
+function getAutocompleteMode() {
+    const mode = (typeof editorPreferences !== 'undefined' && editorPreferences?.autocompleteMode)
+        ? editorPreferences.autocompleteMode
+        : 'off';
+    return ['off', 'ghost', 'popup'].includes(mode) ? mode : 'off';
+}
+
+function clearGhostSuggestion() {
+    ghostSuggestionState.active = false;
+    ghostSuggestionState.item = null;
+    ghostSuggestionState.suffix = '';
+    const ghostLayer = document.getElementById('codeGhostLayer');
+    if (ghostLayer) ghostLayer.innerHTML = '';
+}
+
+function hideAutocompletePopupOnly() {
     autocompleteState.isOpen = false;
     autocompleteState.items = [];
     autocompleteState.selectedIndex = 0;
     const popup = document.getElementById('editorAutocompletePopup');
     if (popup) popup.classList.add('hidden');
+}
+
+/**
+ * 補完ポップアップまたはインライン予測が現在表示中か
+ */
+function isAutocompleteOpen() {
+    return (autocompleteState.isOpen && autocompleteState.items.length > 0) || ghostSuggestionState.active;
+}
+
+/**
+ * 補完ポップアップおよびインライン予測を両方閉じる
+ */
+function hideAutocomplete() {
+    hideAutocompletePopupOnly();
+    clearGhostSuggestion();
 }
 
 /**
@@ -681,13 +713,14 @@ function renderAutocompletePopup(editor) {
 
     popup.classList.remove('hidden');
 
-    // キャレット位置のすぐ下にコンパクト配置（はみ出す場合は上や左へ調整）
-    const container = editor.parentElement;
+    // キャレット位置のすぐ下にコンパクト配置（行番号の右にある editor-code-stage のオフセットも考慮）
+    const container = editor.closest('.editor-container-inner') || editor.parentElement;
+    const stageOffsetLeft = editor.parentElement ? editor.parentElement.offsetLeft : 0;
     const coords = getTextareaCaretCoordinates(editor, autocompleteState.replaceStart);
     const popupWidth = Math.min(285, (container?.clientWidth || 300) - 16);
     const popupHeight = popup.offsetHeight || 160;
 
-    let left = coords.left;
+    let left = coords.left + stageOffsetLeft;
     let top = coords.top;
 
     if (container) {
@@ -718,16 +751,125 @@ function setAutocompleteSelectedIndex(idx) {
 }
 
 /**
+ * インライン予測（薄いゴースト文字）をカーソル直後に描画する
+ */
+function renderGhostSuggestion(editor, computed) {
+    const ghostLayer = document.getElementById('codeGhostLayer');
+    if (!ghostLayer || !editor || !computed || !computed.items?.length) {
+        clearGhostSuggestion();
+        return;
+    }
+
+    const pos = editor.selectionStart;
+    if (pos !== editor.selectionEnd) {
+        clearGhostSuggestion();
+        return;
+    }
+
+    const code = editor.value;
+    const nextNewline = code.indexOf('\n', pos);
+    const restOfLine = nextNewline === -1 ? code.slice(pos) : code.slice(pos, nextNewline);
+    // カーソル直後にすでに文字がある場合は重なり防止のため非表示
+    if (restOfLine.trim().length > 0) {
+        clearGhostSuggestion();
+        return;
+    }
+
+    const typed = code.slice(computed.replaceStart, pos);
+    if (!typed && computed.mode !== 'dot') {
+        clearGhostSuggestion();
+        return;
+    }
+
+    const lineStart = code.lastIndexOf('\n', computed.replaceStart - 1) + 1;
+    const indentMatch = code.slice(lineStart, computed.replaceStart).match(/^[ \t]*/);
+    const baseIndent = indentMatch ? indentMatch[0] : '';
+
+    // 入力文字列で前方一致し、残りの予測文字がある最良候補を選ぶ
+    let chosen = null;
+    let suffixFull = '';
+    for (const item of computed.items) {
+        const plainInsert = String(item.insert || '').replace('$0', '').replace(/\n/g, `\n${baseIndent}`);
+        if (typed === '') {
+            if (plainInsert.length > 0) {
+                chosen = item;
+                suffixFull = plainInsert;
+                break;
+            }
+        } else if (plainInsert.toLowerCase().startsWith(typed.toLowerCase()) && plainInsert.length > typed.length) {
+            chosen = item;
+            suffixFull = plainInsert.slice(typed.length);
+            break;
+        }
+    }
+
+    if (!chosen || !suffixFull) {
+        clearGhostSuggestion();
+        return;
+    }
+
+    // 次の行が既に存在する場合は複数行ゴーストが下の行に被らないよう1行目のみ薄く表示
+    const hasNextLines = nextNewline !== -1 && code.slice(nextNewline + 1).trim().length > 0;
+    const displaySuffix = hasNextLines ? suffixFull.split('\n')[0] : suffixFull;
+    if (!displaySuffix) {
+        clearGhostSuggestion();
+        return;
+    }
+
+    ghostSuggestionState.active = true;
+    ghostSuggestionState.item = chosen;
+    ghostSuggestionState.replaceStart = computed.replaceStart;
+    ghostSuggestionState.replaceEnd = computed.replaceEnd;
+    ghostSuggestionState.suffix = displaySuffix;
+
+    const beforeHtml = escapeHtml(code.slice(0, pos));
+    const suffixHtml = `<span class="code-ghost-text">${escapeHtml(displaySuffix)}</span>`;
+    ghostLayer.innerHTML = beforeHtml + suffixHtml + (displaySuffix.endsWith('\n') ? ' ' : '');
+    if (typeof syncEditorScroll === 'function') syncEditorScroll();
+}
+
+/**
+ * 表示中の薄い予測文字（ゴースト補完）を確定してエディタへ挿入する
+ */
+function applyGhostSuggestion(editor) {
+    if (!ghostSuggestionState.active || !ghostSuggestionState.item || !editor) {
+        clearGhostSuggestion();
+        return;
+    }
+    autocompleteState.items = [ghostSuggestionState.item];
+    autocompleteState.selectedIndex = 0;
+    autocompleteState.replaceStart = ghostSuggestionState.replaceStart;
+    autocompleteState.replaceEnd = ghostSuggestionState.replaceEnd;
+    clearGhostSuggestion();
+    applyAutocompleteItem(0);
+}
+
+/**
  * 補完候補を更新する（input イベント・Ctrl+Space から呼ばれる）
+ * 設定のコード補完モード（off / ghost / popup）に応じて動作を切り替える
  */
 function updateAutocompleteForEditor(editor, forceOpen = false) {
     if (!editor) return;
+    const mode = getAutocompleteMode();
+    if (mode === 'off') {
+        hideAutocomplete();
+        return;
+    }
+
     const computed = computeEditorCompletions(editor, forceOpen);
     if (!computed) {
         hideAutocomplete();
         return;
     }
 
+    if (mode === 'ghost') {
+        hideAutocompletePopupOnly();
+        renderGhostSuggestion(editor, computed);
+        return;
+    }
+
+    // mode === 'popup'（候補一覧を完全表示）
+    clearGhostSuggestion();
     autocompleteState.isOpen = true;
     autocompleteState.items = computed.items;
     autocompleteState.selectedIndex = 0;
@@ -790,6 +932,9 @@ function applyAutocompleteItem(index = autocompleteState.selectedIndex) {
  * @returns {boolean} イベントを消費した場合 true
  */
 function handleAutocompleteKeydown(e, editor) {
+    const mode = getAutocompleteMode();
+    if (mode === 'off') return false;
+
     // Ctrl+Space でいつでも補完を手動表示
     if (e.ctrlKey && e.code === 'Space') {
         e.preventDefault();
@@ -797,7 +942,39 @@ function handleAutocompleteKeydown(e, editor) {
         return true;
     }
 
-    if (!isAutocompleteOpen()) return false;
+    // 薄い予測文字（インラインゴースト）モードのキー操作
+    if (mode === 'ghost') {
+        if (!ghostSuggestionState.active) return false;
+        if (e.key === 'Tab') {
+            e.preventDefault();
+            applyGhostSuggestion(editor);
+            return true;
+        }
+        if (e.key === 'ArrowRight' && editor.selectionStart === editor.selectionEnd) {
+            const nextNl = editor.value.indexOf('\n', editor.selectionStart);
+            const atLineEnd = nextNl === -1
+                ? editor.selectionStart === editor.value.length
+                : editor.selectionStart === nextNl;
+            if (atLineEnd) {
+                e.preventDefault();
+                applyGhostSuggestion(editor);
+                return true;
+            }
+        }
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            clearGhostSuggestion();
+            return true;
+        }
+        if (['ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter'].includes(e.key)) {
+            clearGhostSuggestion();
+        }
+        return false;
+    }
+
+    // 候補一覧ポップアップモードのキー操作
+    if (!(autocompleteState.isOpen && autocompleteState.items.length > 0)) return false;
 
     if (e.key === 'ArrowDown') {
         e.preventDefault();
