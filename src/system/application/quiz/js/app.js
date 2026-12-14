@@ -142,7 +142,16 @@ let manageDeckScreen = 'list'; // 'list' or 'detail'
 let currentSessionOptions = [];
 let currentSessionCorrectOptionIdx = 0;
 let audioSoundEnabled = true;
+// 復習間隔の設定: ステージ0〜4で正解したときの次回までの日数 / ステージ5以降は直前の間隔×倍率
+const SRS_DEFAULT_INTERVALS = [0, 1, 3, 7, 14];
+const SRS_DEFAULT_GROWTH = 2;
+const SRS_MAX_DAYS = 3650;
+let srsMode = 'default'; // 'default' | 'custom'
+let srsIntervals = [...SRS_DEFAULT_INTERVALS];
+let srsGrowthFactor = SRS_DEFAULT_GROWTH;
+let dueOnlyStudyEnabled = true; // 復習待ちのみ学習（ON: 復習期日の問題だけ / OFF: 全問題）
 let dopagakiSwitchEnabled = false; // Initial OFF: simple correct feedback; ON: rotating effects.
+let pachinkoSwitchEnabled = false; // パチンコ演出は起動時OFF
 let dopagakiSpeed = 1.0; // 0.5x - 4.0x
 const DOPAGAKI_EFFECT_CATALOG = [
     { id: 'liquid', code: '#01', name: '液体金属暴走型', desc: 'Liquid Metal Rampage / メタボールと衝撃波', duration: 7400 },
@@ -164,8 +173,8 @@ let dopagakiEffectSpeeds = DOPAGAKI_EFFECT_CATALOG.reduce((acc, item) => {
     return acc;
 }, {});
 function getEffectSpeed(effectId) {
-    const own = Number(dopagakiEffectSpeeds[effectId]);
-    const base = Number.isFinite(own) && dopagakiEffectSpeeds[effectId] !== null ? own : Number(dopagakiSpeed);
+    const own = dopagakiEffectSpeeds[effectId];
+    const base = (own !== null && own !== undefined && Number.isFinite(Number(own))) ? Number(own) : Number(dopagakiSpeed);
     return Math.min(Math.max(base || 1, 0.5), 4);
 }
 let rotatingEffectFallbackTimer = null;
@@ -182,7 +191,23 @@ function loadPreferences() {
         if (!raw) return;
         const prefs = JSON.parse(raw);
         if (typeof prefs.audioSoundEnabled === 'boolean') audioSoundEnabled = prefs.audioSoundEnabled;
-        if (typeof prefs.dopagakiSwitchEnabled === 'boolean') dopagakiSwitchEnabled = prefs.dopagakiSwitchEnabled;
+        if (typeof prefs.dueOnlyStudyEnabled === 'boolean') dueOnlyStudyEnabled = prefs.dueOnlyStudyEnabled;
+        if (Array.isArray(prefs.srsIntervals) && prefs.srsIntervals.length === SRS_DEFAULT_INTERVALS.length) {
+            srsIntervals = prefs.srsIntervals.map((v, i) => {
+                const n = Math.round(Number(v));
+                return Number.isFinite(n) ? Math.min(Math.max(n, 0), SRS_MAX_DAYS) : SRS_DEFAULT_INTERVALS[i];
+            });
+        }
+        if (typeof prefs.srsGrowthFactor === 'number' && Number.isFinite(prefs.srsGrowthFactor)) {
+            srsGrowthFactor = Math.min(Math.max(prefs.srsGrowthFactor, 1), 10);
+        }
+        if (prefs.srsMode === 'default' || prefs.srsMode === 'custom') {
+            srsMode = prefs.srsMode;
+        } else {
+            const isDefault = srsIntervals.every((v, i) => v === SRS_DEFAULT_INTERVALS[i]) && srsGrowthFactor === SRS_DEFAULT_GROWTH;
+            srsMode = isDefault ? 'default' : 'custom';
+        }
+        // ドパガキ演出は起動時に必ずOFF（保存されたON状態は復元しない）
         if (typeof prefs.dopagakiSpeed === 'number') dopagakiSpeed = prefs.dopagakiSpeed;
         if (prefs.dopagakiEnabledEffects && typeof prefs.dopagakiEnabledEffects === 'object') {
             DOPAGAKI_EFFECT_CATALOG.forEach(item => {
@@ -207,7 +232,11 @@ function savePreferences() {
             dopagakiSwitchEnabled,
             dopagakiSpeed,
             dopagakiEnabledEffects,
-            dopagakiEffectSpeeds
+            dopagakiEffectSpeeds,
+            dueOnlyStudyEnabled,
+            srsMode,
+            srsIntervals,
+            srsGrowthFactor
         }));
     } catch (e) {}
 }
@@ -217,10 +246,188 @@ function isCardDue(card) {
     return card.due <= getLocalDateStr();
 }
 
+function calcSrsIntervalDays(currentStage, intervals, growthFactor) {
+    const stage = Math.max(0, Math.floor(Number(currentStage) || 0));
+    const table = intervals;
+    if (stage < table.length) return table[stage];
+    const base = table[table.length - 1];
+    const days = Math.round(base * Math.pow(growthFactor, stage - table.length + 1));
+    return Math.min(days, SRS_MAX_DAYS);
+}
+
+function getActiveSrsConfig() {
+    if (srsMode === 'custom') {
+        return { intervals: srsIntervals, growth: srsGrowthFactor };
+    }
+    return { intervals: SRS_DEFAULT_INTERVALS, growth: SRS_DEFAULT_GROWTH };
+}
+
 function getNextSrsIntervalDays(currentStage) {
-    const dayTable = [0, 1, 3, 7, 14];
-    if (currentStage < dayTable.length) return dayTable[currentStage];
-    return 14 * Math.pow(2, currentStage - dayTable.length + 1);
+    const cfg = getActiveSrsConfig();
+    return calcSrsIntervalDays(currentStage, cfg.intervals, cfg.growth);
+}
+
+function formatSrsDays(days) {
+    return days <= 0 ? '当日中' : `${days}日後`;
+}
+
+function renderSrsPreviewChips(container, intervals, growthFactor) {
+    if (!container) return;
+    const chips = [];
+    for (let st = 0; st <= 7; st++) {
+        const days = calcSrsIntervalDays(st, intervals, growthFactor);
+        const label = days <= 0 ? '当日中' : `${days}日後`;
+        chips.push(
+            `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-cyber-surface border border-cyber-border text-[11px] font-mono">` +
+            `<span class="text-slate-400">${st + 1}回目</span>` +
+            `<span class="text-cyber-cyan font-bold">${label}</span>` +
+            `</span>`
+        );
+    }
+    container.innerHTML = chips.join('<span class="text-slate-500 text-xs">→</span>');
+}
+
+function renderSrsSettingsUI() {
+    const isCustom = srsMode === 'custom';
+    const badge = document.getElementById('srs-mode-badge');
+    if (badge) {
+        badge.textContent = isCustom ? 'カスタム' : '初期値';
+        badge.className = isCustom
+            ? 'px-2 py-0.5 rounded-full bg-cyber-bg border border-cyber-cyan/40 text-cyber-cyan text-[10px] font-mono font-bold'
+            : 'px-2 py-0.5 rounded-full bg-cyber-bg border border-cyber-border text-slate-300 text-[10px] font-mono font-bold';
+    }
+    const defaultBtn = document.getElementById('srs-mode-default-btn');
+    const customBtn = document.getElementById('srs-mode-custom-btn');
+    const activeCls = 'px-3 py-1.5 rounded-md text-xs font-mono font-bold transition-all bg-cyber-cyan/20 text-cyber-cyan border border-cyber-cyan/40';
+    const inactiveCls = 'px-3 py-1.5 rounded-md text-xs font-mono font-bold transition-all text-slate-400 hover:text-white border border-transparent';
+    if (defaultBtn) {
+        defaultBtn.className = isCustom ? inactiveCls : activeCls;
+        defaultBtn.setAttribute('aria-pressed', String(!isCustom));
+    }
+    if (customBtn) {
+        customBtn.className = isCustom ? activeCls : inactiveCls;
+        customBtn.setAttribute('aria-pressed', String(isCustom));
+    }
+    const editBtn = document.getElementById('srs-custom-edit-btn');
+    if (editBtn) {
+        editBtn.classList.toggle('hidden', !isCustom);
+        editBtn.classList.toggle('inline-flex', isCustom);
+    }
+
+}
+
+function setSrsMode(mode) {
+    srsMode = (mode === 'custom') ? 'custom' : 'default';
+    savePreferences();
+    renderSrsSettingsUI();
+    if (srsMode === 'custom') {
+        openSrsCustomModal();
+    }
+}
+
+function readSrsModalInputs() {
+    const intervals = SRS_DEFAULT_INTERVALS.map((defVal, i) => {
+        const input = document.getElementById(`srs-interval-${i}`);
+        if (!input || input.value === '') return srsIntervals[i];
+        const n = Math.round(Number(input.value));
+        return Number.isFinite(n) ? Math.min(Math.max(n, 0), SRS_MAX_DAYS) : srsIntervals[i];
+    });
+    const growthInput = document.getElementById('srs-growth');
+    let growth = srsGrowthFactor;
+    if (growthInput && growthInput.value !== '') {
+        const g = Number(growthInput.value);
+        if (Number.isFinite(g)) growth = Math.min(Math.max(g, 1), 10);
+    }
+    return { intervals, growth };
+}
+
+const SRS_PRESETS = {
+    standard: { intervals: [0, 1, 3, 7, 14], growth: 2 },
+    cram: { intervals: [0, 1, 2, 4, 7], growth: 1.5 },
+    relaxed: { intervals: [1, 3, 7, 14, 30], growth: 2 }
+};
+
+function syncSrsModalHighlights(intervals, growth) {
+    document.querySelectorAll('.srs-preset-btn').forEach(btn => {
+        const key = btn.getAttribute('data-srs-preset');
+        const preset = SRS_PRESETS[key];
+        const matched = preset
+            && preset.intervals.every((v, i) => v === intervals[i])
+            && preset.growth === growth;
+        btn.classList.toggle('border-cyber-cyan', matched);
+        btn.classList.toggle('bg-cyber-cyan/15', matched);
+        btn.classList.toggle('border-cyber-border', !matched);
+        btn.classList.toggle('bg-cyber-bg', !matched);
+    });
+    document.querySelectorAll('.srs-growth-chip').forEach(btn => {
+        const val = Number(btn.getAttribute('data-growth'));
+        const matched = val === growth;
+        btn.classList.toggle('border-cyber-cyan', matched);
+        btn.classList.toggle('bg-cyber-cyan/20', matched);
+        btn.classList.toggle('text-cyber-cyan', matched);
+        btn.classList.toggle('font-bold', matched);
+        btn.classList.toggle('border-cyber-border', !matched);
+        btn.classList.toggle('bg-cyber-bg', !matched);
+        btn.classList.toggle('text-slate-300', !matched);
+    });
+}
+
+function updateSrsModalPreview() {
+    const { intervals, growth } = readSrsModalInputs();
+    const preview = document.getElementById('srs-modal-preview');
+    renderSrsPreviewChips(preview, intervals, growth);
+    syncSrsModalHighlights(intervals, growth);
+}
+
+function applySrsPreset(presetKey) {
+    const preset = SRS_PRESETS[presetKey];
+    if (!preset) return;
+    preset.intervals.forEach((days, i) => {
+        const input = document.getElementById(`srs-interval-${i}`);
+        if (input) input.value = String(days);
+    });
+    const growthInput = document.getElementById('srs-growth');
+    if (growthInput) growthInput.value = String(preset.growth);
+    updateSrsModalPreview();
+}
+
+function stepSrsInterval(index, delta) {
+    const input = document.getElementById(`srs-interval-${index}`);
+    if (!input) return;
+    const current = Math.round(Number(input.value));
+    const base = Number.isFinite(current) ? current : srsIntervals[index];
+    const next = Math.min(Math.max(base + delta, 0), SRS_MAX_DAYS);
+    input.value = String(next);
+    updateSrsModalPreview();
+}
+
+function setSrsModalGrowth(val) {
+    const growthInput = document.getElementById('srs-growth');
+    if (!growthInput) return;
+    growthInput.value = String(val);
+    updateSrsModalPreview();
+}
+
+function openSrsCustomModal() {
+    srsIntervals.forEach((days, i) => {
+        const input = document.getElementById(`srs-interval-${i}`);
+        if (input) input.value = String(days);
+    });
+    const growth = document.getElementById('srs-growth');
+    if (growth) growth.value = String(srsGrowthFactor);
+    updateSrsModalPreview();
+    openModal('modal-srs-custom');
+    if (window.lucide) lucide.createIcons();
+}
+
+function saveSrsCustomModal() {
+    const { intervals, growth } = readSrsModalInputs();
+    srsIntervals = intervals;
+    srsGrowthFactor = growth;
+    srsMode = 'custom';
+    savePreferences();
+    renderSrsSettingsUI();
+    closeModal('modal-srs-custom');
 }
 
 function updateCardSrs(card, isCorrect) {
@@ -348,6 +555,9 @@ document.addEventListener('DOMContentLoaded', () => {
     loadPreferences();
     syncAudioSoundUI();
     syncDopagakiSwitchUI();
+    syncPachinkoSwitchUI();
+    syncDueOnlyToggleUI();
+    renderSrsSettingsUI();
     syncDopagakiEffectsUI();
     setDopagakiSpeed(dopagakiSpeed);
     lucide.createIcons();
@@ -562,7 +772,12 @@ function syncDopagakiSwitchUI() {
     if (cardBtnLabel) cardBtnLabel.textContent = dopagakiSwitchEnabled ? '正解 (🔥 ドパ演出発動)' : '正解';
 
     const speedSettingsEl = document.getElementById('dopagaki-speed-settings');
-    if (speedSettingsEl) speedSettingsEl.classList.remove('hidden');
+    if (speedSettingsEl) speedSettingsEl.classList.toggle('hidden', !dopagakiSwitchEnabled);
+    const subSettingsEl = document.getElementById('dopagaki-sub-settings');
+    if (subSettingsEl) subSettingsEl.classList.toggle('hidden', !dopagakiSwitchEnabled);
+    const individualEl = document.getElementById('dopagaki-individual-settings');
+    if (individualEl) individualEl.classList.toggle('hidden', !dopagakiSwitchEnabled);
+    if (!dopagakiSwitchEnabled) closeModal('modal-dopagaki-effects');
 
     if (!dopagakiSwitchEnabled) {
         stopAllRotatingCorrectEffects();
@@ -580,8 +795,90 @@ function syncDopagakiSwitchUI() {
     }
 }
 
+
+// パチンコ演出ライブラリ。ファイル名の先頭を2d_/3d_にして形式を明示。
+const PACHINKO_EFFECTS = {
+    correct: [
+        { type: '2d', file: '2d_パチンコ風 正解演出(雷×花火).html', duration: 8400 },
+        { type: '2d', file: '2d_打ち上げ花火_正解演出.html', duration: 9200 },
+        { type: '3d', file: '3d_パチンコ風 正解演出.html', duration: 12100 },
+        { type: '3d', file: '3d_パチンコ風 正解vs不正解 正解勝利演出.html', duration: 12700 }
+    ],
+    incorrect: [
+        { type: '2d', file: '2d_パチンコ風 不正解演出.html', duration: 7200 },
+        { type: '2d', file: '2d_パチンコ風 不正解演出(警告×グリッチ崩壊).html', duration: 7400 },
+        { type: '2d', file: '2d_打ち上げ花火_不正解演出.html', duration: 9200 },
+        { type: '3d', file: '3d_パチンコ風 不正解→正解演出.html', duration: 12100 },
+        { type: '3d', file: '3d_パチンコ風 正解→不正解演出.html', duration: 13600 },
+        { type: '3d', file: '3d_パチンコ風 正解vs不正解 激突演出.html', duration: 12700 }
+    ]
+};
+let pachinkoOverlayTimer = null;
+function togglePachinkoSwitch() {
+    pachinkoSwitchEnabled = !pachinkoSwitchEnabled;
+    if (pachinkoSwitchEnabled) {
+        dopagakiSwitchEnabled = false;
+        syncDopagakiSwitchUI();
+    }
+    syncPachinkoSwitchUI();
+    savePreferences();
+}
+function syncPachinkoSwitchUI() {
+    document.querySelectorAll('.pachinko-toggle-sync').forEach(button => {
+        button.dataset.enabled = String(pachinkoSwitchEnabled);
+        button.setAttribute('aria-checked', String(pachinkoSwitchEnabled));
+    });
+    document.querySelectorAll('.pachinko-toggle-state-label').forEach(label => {
+        label.textContent = pachinkoSwitchEnabled ? 'ON' : 'OFF';
+    });
+}
+function playPachinkoEffect(isCorrect, onComplete) {
+    if (!pachinkoSwitchEnabled) { if (onComplete) onComplete(); return; }
+    const pool = PACHINKO_EFFECTS[isCorrect ? 'correct' : 'incorrect'];
+    // 8割2D・2割3D。該当結果の素材がある形式から選ぶ。
+    const use2d = Math.random() < 0.8;
+    const preferredType = use2d ? '2d' : '3d';
+    const candidates = pool.filter(item => item.type === preferredType);
+    const selected = candidates[Math.floor(Math.random() * candidates.length)] || pool[0];
+    const old = document.getElementById('pachinko-effect-overlay');
+    if (old) old.remove();
+    clearTimeout(pachinkoOverlayTimer);
+    const overlay = document.createElement('div');
+    overlay.id = 'pachinko-effect-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#000;';
+    const frame = document.createElement('iframe');
+    frame.src = 'js/effects/pachinko/' + encodeURIComponent(selected.file);
+    frame.title = 'パチンコ演出';
+    frame.allow = 'autoplay';
+    frame.style.cssText = 'width:100%;height:100%;border:0;display:block;background:#000;pointer-events:none;';
+    overlay.appendChild(frame);
+    let finished = false;
+    const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(pachinkoOverlayTimer);
+        document.removeEventListener('keydown', onKey);
+        overlay.remove();
+        if (typeof onComplete === 'function') onComplete();
+    };
+    const onKey = (e) => { if (e.key === 'Escape') finish(); };
+    const skipBtn = document.createElement('button');
+    skipBtn.type = 'button';
+    skipBtn.textContent = 'SKIP ▶▶';
+    skipBtn.setAttribute('aria-label', '演出をスキップ');
+    skipBtn.style.cssText = 'position:absolute;top:max(14px,env(safe-area-inset-top,0px));right:max(14px,env(safe-area-inset-right,0px));z-index:2;padding:8px 18px;border-radius:999px;border:1px solid rgba(255,255,255,.55);background:rgba(0,0,0,.55);color:#fff;font:700 13px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;cursor:pointer;backdrop-filter:blur(4px);';
+    skipBtn.addEventListener('click', finish);
+    overlay.appendChild(skipBtn);
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(overlay);
+    // 演出ごとの再生時間（各HTMLのEND値＋余白）で閉じる。
+    const duration = selected.duration || (selected.type === '3d' ? 12500 : 8500);
+    pachinkoOverlayTimer = window.setTimeout(finish, duration);
+}
+
 function toggleDopagakiSwitch() {
     dopagakiSwitchEnabled = !dopagakiSwitchEnabled;
+    if (dopagakiSwitchEnabled) { pachinkoSwitchEnabled = false; syncPachinkoSwitchUI(); }
     syncDopagakiSwitchUI();
     savePreferences();
 }
@@ -858,6 +1155,10 @@ function closeSidebarMobile() {
 }
 
 document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        const m = document.getElementById('modal-review-complete');
+        if (m && !m.classList.contains('hidden')) closeModal('modal-review-complete');
+    }
     const target = e.target;
     const isEditable = target && (
         target.isContentEditable ||
@@ -1245,8 +1546,18 @@ function startSession(deckId) {
         return;
     }
 
-    const duePool = pool.filter(isCardDue);
-    currentSessionCards = duePool.length > 0 ? duePool : pool;
+    if (dueOnlyStudyEnabled) {
+        // 復習待ちのみ学習ON: 復習期日の問題だけ出題。0件なら全問出さずに完了メッセージを表示
+        const duePool = pool.filter(isCardDue);
+        if (duePool.length === 0) {
+            showReviewCompleteModal(deckId === 'ALL' ? "すべてのデッキの復習が完了しました。" : "このデッキは復習が完了しました。");
+            return;
+        }
+        currentSessionCards = duePool;
+    } else {
+        // OFF: 復習期日に関係なく全問出題
+        currentSessionCards = pool;
+    }
 
     sessionIndex = 0;
     sessionSeconds = 0;
@@ -1254,6 +1565,31 @@ function startSession(deckId) {
     switchTab('study');
     startSessionTimer();
     loadCurrentStudyCard();
+}
+
+function showReviewCompleteModal(message) {
+    const msgEl = document.getElementById('review-complete-message');
+    if (msgEl) msgEl.textContent = message;
+    openModal('modal-review-complete');
+    if (window.lucide) lucide.createIcons();
+    const okBtn = document.getElementById('review-complete-ok-btn');
+    if (okBtn) okBtn.focus();
+}
+
+function syncDueOnlyToggleUI() {
+    const btn = document.getElementById('due-only-toggle-btn');
+    const label = document.getElementById('due-only-toggle-state');
+    if (btn) {
+        btn.dataset.enabled = String(dueOnlyStudyEnabled);
+        btn.setAttribute('aria-checked', String(dueOnlyStudyEnabled));
+    }
+    if (label) label.textContent = dueOnlyStudyEnabled ? 'ON' : 'OFF';
+}
+
+function toggleDueOnlyStudy() {
+    dueOnlyStudyEnabled = !dueOnlyStudyEnabled;
+    savePreferences();
+    syncDueOnlyToggleUI();
 }
 
 function startQuickReview() { startSession('ALL'); }
@@ -1293,8 +1629,7 @@ function loadCurrentStudyCard() {
         document.getElementById('card-front-text').innerText = card.front;
         document.getElementById('card-back-text').innerText = card.back;
         document.getElementById('card-explanation-text').innerText = card.explanation || '';
-        const intervals = ['10分後', '1日後', '3日後', '7日後', '14日後', '以降 2倍'];
-        document.getElementById('card-next-interval-label').innerText = `段階昇格 (${intervals[Math.min(card.stage || 0, intervals.length - 1)]})`;
+        document.getElementById('card-next-interval-label').innerText = `段階昇格 (${formatSrsDays(getNextSrsIntervalDays(card.stage || 0))})`;
     } else {
         document.getElementById('card-study-container').classList.add('hidden');
         document.getElementById('quiz-study-container').classList.remove('hidden');
@@ -1384,20 +1719,35 @@ function handleCardAnswer(isCorrect) {
                 sessionIndex++;
                 loadCurrentStudyCard();
                 isAnsweringLocked = false;
-            }, displayMs + 50);
+            }, (pachinkoSwitchEnabled ? 0 : displayMs) + 50);
         };
-        if (dopagakiSwitchEnabled) {
+        if (pachinkoSwitchEnabled) {
+            playPachinkoEffect(true, () => finishCorrectCard(1700));
+        } else if (dopagakiSwitchEnabled) {
             playRotatingCorrectEffect(() => finishCorrectCard(1700));
         } else {
             playKakomonCorrectEffect();
             finishCorrectCard(1300);
         }
     } else {
-        if (dopagakiSwitchEnabled) playExplosionImpact();
-        saveTextNoteToCard();
-        sessionIndex++;
-        loadCurrentStudyCard();
-        isAnsweringLocked = false;
+        const advanceIncorrectCard = () => {
+            showFinalIncorrectResult(1250);
+            window.setTimeout(() => {
+                saveTextNoteToCard();
+                sessionIndex++;
+                loadCurrentStudyCard();
+                isAnsweringLocked = false;
+            }, pachinkoSwitchEnabled ? 50 : 1300);
+        };
+        if (pachinkoSwitchEnabled) {
+            playPachinkoEffect(false, advanceIncorrectCard);
+        } else {
+            if (dopagakiSwitchEnabled) playExplosionImpact();
+            saveTextNoteToCard();
+            sessionIndex++;
+            loadCurrentStudyCard();
+            isAnsweringLocked = false;
+        }
     }
 }
 
@@ -1478,54 +1828,29 @@ function hideFinalCorrectResultImmediate() {
 // 演出終了後、画面中央（演出が表示されていた位置）に洗練された「正解」を表示する
 function showFinalCorrectResult(duration = 1700) {
     hideFinalCorrectResultImmediate();
+    if (pachinkoSwitchEnabled) {
+        // パチンコ演出ON時は演出自体が結果表示なので、従来の「正解！」バッジは出さない
+        const rb = document.getElementById('quiz-result-badge');
+        if (rb) { rb.className = 'font-bold text-base text-emerald-400 flex items-center gap-2'; rb.innerHTML = '<i data-lucide="check-circle-2" class="w-5 h-5"></i> 正解！'; if (window.lucide) lucide.createIcons(); }
+        return;
+    }
 
     let overlay = document.getElementById('quiz-final-correct-overlay');
     if (!overlay) {
         overlay = document.createElement('div');
         overlay.id = 'quiz-final-correct-overlay';
         overlay.setAttribute('aria-live', 'polite');
-        overlay.innerHTML = `
-            <div class="final-correct-backdrop"></div>
-            <div class="final-correct-stage">
-                <div class="final-correct-eyebrow">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                    <span>CORRECT</span>
-                </div>
-                <div class="final-correct-title">正解</div>
-            </div>
-        `;
         document.body.appendChild(overlay);
-    } else {
-        const stage = overlay.querySelector('.final-correct-stage');
-        if (stage) {
-            const clone = stage.cloneNode(true);
-            stage.parentNode.replaceChild(clone, stage);
-        }
     }
+    // 正解表示は常に「バッジ」型（04 — バッジ）
+    overlay.classList.add('is-badge');
+    overlay.innerHTML = '<div class="final-correct-stage"><div class="final-correct-badge">✓ 正解！</div></div>';
 
     overlay.classList.remove('hidden', 'is-leaving');
     overlay.style.display = 'flex';
     requestAnimationFrame(() => {
         overlay.classList.add('is-visible');
     });
-
-    const feedbackBox = document.getElementById('quiz-feedback-box');
-    if (feedbackBox) {
-        let banner = document.getElementById('quiz-final-correct-banner');
-        if (!banner) {
-            banner = document.createElement('div');
-            banner.id = 'quiz-final-correct-banner';
-            banner.className = 'mt-3 mb-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-center';
-            banner.innerHTML = '<div class="text-xl font-extrabold tracking-widest text-emerald-400">✓ 正解</div>';
-            const explanation = document.getElementById('quiz-explanation-box');
-            if (explanation && explanation.parentNode === feedbackBox) {
-                feedbackBox.insertBefore(banner, explanation);
-            } else {
-                feedbackBox.insertBefore(banner, feedbackBox.firstChild);
-            }
-        }
-        banner.classList.remove('hidden');
-    }
 
     const resultBadge = document.getElementById('quiz-result-badge');
     if (resultBadge) {
@@ -1550,17 +1875,23 @@ function showQuizFeedback(isCorrect, correctAnswerText) {
     const feedbackBox = document.getElementById('quiz-feedback-box');
     const resultBadge = document.getElementById('quiz-result-badge');
     document.getElementById('quiz-correct-answer-text').innerText = correctAnswerText;
+    // 解説（問題データの explanation）を解説欄に表示。未入力なら欄ごと非表示
+    const explanationWrap = document.getElementById('quiz-explanation-wrap');
+    const explanationTextEl = document.getElementById('quiz-explanation-text');
+    const currentCard = currentSessionCards[sessionIndex];
+    const explanationText = currentCard && typeof currentCard.explanation === 'string' ? currentCard.explanation.trim() : '';
+    if (explanationTextEl) explanationTextEl.innerText = explanationText;
+    if (explanationWrap) explanationWrap.classList.toggle('hidden', !explanationText);
     feedbackBox.classList.remove('hidden');
 
     if (isCorrect) {
         hasCorrectlyAnsweredCurrentQuestion = true;
         resultBadge.className = 'font-bold text-sm text-emerald-500 flex items-center gap-2';
         resultBadge.innerHTML = `<i data-lucide="check-circle-2" class="w-5 h-5"></i> 正解です！`;
-        if (dopagakiSwitchEnabled) {
-            playRotatingCorrectEffect(() => {
-                isAnsweringLocked = false;
-                showFinalCorrectResult(1700);
-            });
+        if (pachinkoSwitchEnabled) {
+            playPachinkoEffect(true, () => { showFinalCorrectResult(1700); isAnsweringLocked = false; });
+        } else if (dopagakiSwitchEnabled) {
+            playRotatingCorrectEffect(() => { isAnsweringLocked = false; showFinalCorrectResult(1700); });
         } else {
             playKakomonCorrectEffect();
             isAnsweringLocked = false;
@@ -1570,10 +1901,63 @@ function showQuizFeedback(isCorrect, correctAnswerText) {
         resetKakomonCorrectEffect();
         resultBadge.className = 'font-bold text-sm text-red-500 flex items-center gap-2';
         resultBadge.innerHTML = `<i data-lucide="x-circle" class="w-5 h-5"></i> 不正解`;
-        if (dopagakiSwitchEnabled) playExplosionImpact();
-        isAnsweringLocked = false;
+        if (pachinkoSwitchEnabled) {
+            playPachinkoEffect(false, () => { showFinalIncorrectResult(1250); isAnsweringLocked = false; });
+        } else {
+            if (dopagakiSwitchEnabled) playExplosionImpact();
+            showFinalIncorrectResult(1250);
+            isAnsweringLocked = false;
+        }
     }
     lucide.createIcons();
+}
+
+// 不正解時のバッジ演出（incorrect_effect_04 をアプリ用に統合）
+let finalIncorrectHideTimer = null;
+
+function hideFinalIncorrectResultImmediate() {
+    clearTimeout(finalIncorrectHideTimer);
+    finalIncorrectHideTimer = null;
+    const overlay = document.getElementById('quiz-final-incorrect-overlay');
+    if (overlay) {
+        overlay.classList.remove('is-visible', 'is-leaving');
+        overlay.classList.add('hidden');
+        overlay.style.display = 'none';
+    }
+}
+
+function showFinalIncorrectResult(duration = 1250) {
+    hideFinalIncorrectResultImmediate();
+    // 正解表示が残っている場合は重ならないようにする
+    if (typeof hideFinalCorrectResultImmediate === 'function') hideFinalCorrectResultImmediate();
+    if (pachinkoSwitchEnabled) return; // パチンコ演出ON時は従来の「不正解！」バッジを出さない
+
+    let overlay = document.getElementById('quiz-final-incorrect-overlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'quiz-final-incorrect-overlay';
+        overlay.setAttribute('aria-live', 'assertive');
+        document.body.appendChild(overlay);
+    }
+    overlay.classList.add('is-badge');
+    overlay.innerHTML = '<div class="final-incorrect-stage"><div class="final-incorrect-badge">× 不正解！</div></div>';
+    overlay.classList.remove('hidden', 'is-leaving');
+    overlay.style.display = 'flex';
+    requestAnimationFrame(() => overlay.classList.add('is-visible'));
+
+    finalIncorrectHideTimer = window.setTimeout(() => {
+        const current = document.getElementById('quiz-final-incorrect-overlay');
+        if (!current) return;
+        current.classList.add('is-leaving');
+        window.setTimeout(() => {
+            const latest = document.getElementById('quiz-final-incorrect-overlay');
+            if (latest) {
+                latest.classList.remove('is-visible', 'is-leaving');
+                latest.classList.add('hidden');
+                latest.style.display = 'none';
+            }
+        }, 340);
+    }, duration);
 }
 
 function overrideQuizCorrect() {
@@ -1600,7 +1984,9 @@ function overrideQuizCorrect() {
         if (window.lucide) lucide.createIcons();
     }
 
-    if (dopagakiSwitchEnabled) {
+    if (pachinkoSwitchEnabled) {
+        playPachinkoEffect(true, () => { showFinalCorrectResult(1700); isAnsweringLocked = false; });
+    } else if (dopagakiSwitchEnabled) {
         playRotatingCorrectEffect(() => {
             showFinalCorrectResult(1700);
             isAnsweringLocked = false;
