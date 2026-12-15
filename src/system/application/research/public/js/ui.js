@@ -27,7 +27,7 @@ function renderFrequentCategories() {
         const visits = state.categoryVisits[cat];
         const isActive = state.selectedCategory === cat;
         return `
-            <button onclick="setCategory('${cat}')" class="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-between ${isActive ? 'bg-amber-500 text-white shadow-xs' : 'bg-amber-50/60 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50'}">
+            <button onclick="setCategory('${cat}')" aria-pressed="${isActive}" title="${isActive ? 'もう一度クリックで絞り込み解除' : `${cat}で絞り込む`}" class="w-full px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-between ${isActive ? 'bg-amber-500 text-white shadow-xs' : 'bg-amber-50/60 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50'}">
                 <span>${cat}</span>
                 <span class="text-[9px] bg-amber-200/80 dark:bg-amber-800/80 text-amber-950 dark:text-amber-100 px-1.5 py-0.5 rounded font-black">${visits}回</span>
             </button>
@@ -61,17 +61,6 @@ function updateUI() {
     if (regionJpBtn) regionJpBtn.className = `px-2 py-1 rounded flex items-center space-x-1 transition-all ${isJp ? 'bg-white dark:bg-slate-700 shadow-xs text-slate-900 dark:text-white font-bold' : 'text-slate-600 dark:text-slate-400'}`;
     const regionGlobalBtn = document.getElementById('regionGlobalBtn');
     if (regionGlobalBtn) regionGlobalBtn.className = `px-2 py-1 rounded flex items-center space-x-1 transition-all ${!isJp ? 'bg-white dark:bg-slate-700 shadow-xs text-slate-900 dark:text-white font-bold' : 'text-slate-600 dark:text-slate-400'}`;
-
-    const titles = {
-        'all': 'すべての記事',
-        'recommended': '🔥 おススメ記事',
-        'trending': '📈 急上昇トレンド',
-        'bookmarks': 'ブックマーク一覧',
-        'unread': '未読記事一覧',
-        'analytics': 'ITトレンド分析'
-    };
-    const viewTitleEl = document.getElementById('viewTitle');
-    if (viewTitleEl) viewTitleEl.innerHTML = `<span>${titles[state.currentView] || '記事一覧'}</span>`;
 
     const hasActiveFilters = state.selectedCategory !== 'すべて' || state.dateFilter !== 'all' || state.searchQuery !== '' || (state.currentView !== 'all' && state.currentView !== 'analytics');
     const headerResetBtn = document.getElementById('headerResetFiltersBtn');
@@ -272,9 +261,14 @@ function contextAction(action) {
 function setRegion(r) { state.currentRegion = r; updateUI(); }
 
 function setCategory(cat) {
-    state.selectedCategory = cat;
+    const nextCategory = (cat !== 'すべて' && state.selectedCategory === cat) ? 'すべて' : cat;
+    state.selectedCategory = nextCategory;
     const dropdown = document.getElementById('categoryDropdown');
-    if (dropdown && dropdown.value !== cat) dropdown.value = cat;
+    if (dropdown && dropdown.value !== nextCategory) dropdown.value = nextCategory;
+    if (state.currentView === 'analytics') {
+        setViewFilter('all');
+        return;
+    }
     if (state.sidebarOpenMobile) toggleSidebar();
     updateUI();
 }
@@ -358,9 +352,17 @@ function openDetailPanel(id) {
     state.readArticles.add(id);
     if (art.category) state.categoryVisits[art.category] = (state.categoryVisits[art.category] || 0) + 1;
 
-    document.getElementById('detailTitle').innerText = art.title;
+    const titleEl = document.getElementById('detailTitle');
+    if (titleEl) {
+        if (typeof isEnhancedGlossaryEnabled === 'function' && isEnhancedGlossaryEnabled()) {
+            titleEl.innerHTML = injectInlineGlossary(art.title, true);
+        } else {
+            titleEl.innerText = art.title;
+        }
+    }
     document.getElementById('detailSource').innerText = art.source;
     document.getElementById('detailDate').innerText = new Date(art.date).toLocaleString('ja-JP');
+    if (typeof renderDetailGlossaryChips === 'function') renderDetailGlossaryChips(art);
     document.getElementById('detailDescription').innerHTML = injectInlineGlossary(art.description, true);
     document.getElementById('detailCategoryBadge').innerText = art.category;
     document.getElementById('detailRegionBadge').innerText = art.region.toUpperCase();

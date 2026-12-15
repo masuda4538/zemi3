@@ -908,3 +908,138 @@ html:not(.dark) .final-correct-title {
     color: #15803d;
     filter: none;
 }
+
+
+/* ==========================================================
+   FINAL CORRECT: バッジ型（ドパガキ演出ON時の正解表示）
+   ========================================================== */
+#quiz-final-correct-overlay.is-badge .final-correct-stage {
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    overflow: visible;
+    animation: none;
+}
+#quiz-final-correct-overlay.is-badge .final-correct-stage::before,
+#quiz-final-correct-overlay.is-badge .final-correct-stage::after { display: none; }
+#quiz-final-correct-overlay.is-badge.is-leaving .final-correct-stage { transform: none; filter: none; }
+.final-correct-badge {
+    font-size: clamp(24px, 6vw, 36px);
+    font-weight: 850;
+    letter-spacing: .06em;
+    color: #fff;
+    background: #16a36a;
+    border-radius: 999px;
+    padding: 13px 28px;
+    box-shadow: 0 7px 0 #0e8051, 0 14px 32px rgba(0, 0, 0, .35);
+    opacity: 0;
+    transform: scale(.75);
+    animation: finalCorrectBadge .65s cubic-bezier(.2, .8, .2, 1) forwards;
+}
+@keyframes finalCorrectBadge {
+    0%   { opacity: 0; transform: translateY(18px) scale(.7); }
+    65%  { opacity: 1; transform: translateY(-5px) scale(1.06); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .final-correct-badge { animation-duration: .01ms; }
+}
+
+
+/* ==========================================================
+   LIGHT MODE: 蛍光色・薄い色を見やすい濃い色に調整
+   ========================================================== */
+/* 補助テキスト（薄いグレー）を少し濃く */
+html:not(.dark) .text-slate-400,
+html:not(.dark) .text-slate-500 { color: #475569 !important; }
+html:not(.dark) .placeholder-slate-500::placeholder,
+html:not(.dark) input::placeholder,
+html:not(.dark) textarea::placeholder { color: #64748b !important; }
+
+/* 黄色・オレンジ系（薄い黄色は白背景で読めない） */
+html:not(.dark) .text-amber-300\/80,
+html:not(.dark) .text-amber-500,
+html:not(.dark) .text-yellow-400,
+html:not(.dark) .text-orange-400 { color: #92400e !important; }
+
+/* 蛍光シアン・スカイの塗りボタンは落ち着いた青＋白文字に */
+html:not(.dark) .bg-cyber-cyan,
+html:not(.dark) .bg-cyber-cyan.text-black,
+html:not(.dark) .bg-sky-500 {
+    background-color: #1d4ed8 !important;
+    color: #ffffff !important;
+}
+html:not(.dark) .bg-cyber-cyan:hover,
+html:not(.dark) .hover\:bg-cyan-400:hover,
+html:not(.dark) .hover\:bg-blue-600:hover { background-color: #1e40af !important; }
+html:not(.dark) .bg-cyber-cyan *,
+html:not(.dark) .bg-sky-500 * { color: inherit !important; }
+
+/* 半透明の色付き背景・枠（緑／赤／青） */
+html:not(.dark) [class*="bg-emerald-500/"] {
+    background-color: #f0fdf4 !important;
+    border-color: #86efac !important;
+    color: #15803d !important;
+}
+html:not(.dark) [class*="bg-red-500/"] {
+    background-color: #fef2f2 !important;
+    border-color: #fca5a5 !important;
+    color: #b91c1c !important;
+}
+html:not(.dark) .border-amber-500\/30 { border-color: #fcd34d !important; }
+html:not(.dark) .border-blue-500\/30 { border-color: #93c5fd !important; }
+
+/* カレンダーの連続日数ピル */
+html:not(.dark) .cal-pill-streak { color: #92400e; }
+
+
+/* ==========================================================
+   FINAL INCORRECT RESULT OVERLAY (04 — 赤いバッジ)
+   ========================================================== */
+#quiz-final-incorrect-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    padding: 1.5rem;
+    opacity: 0;
+    transition: opacity 180ms ease-out;
+}
+#quiz-final-incorrect-overlay.is-visible { opacity: 1; }
+#quiz-final-incorrect-overlay.is-leaving {
+    opacity: 0;
+    transition: opacity 340ms ease-in;
+}
+.final-incorrect-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+.final-incorrect-badge {
+    font-size: clamp(24px, 6vw, 36px);
+    font-weight: 850;
+    letter-spacing: .06em;
+    color: #fff;
+    background: #dc3545;
+    border-radius: 999px;
+    padding: 13px 28px;
+    box-shadow: 0 7px 0 #a91f2d, 0 14px 32px rgba(0, 0, 0, .35);
+    opacity: 0;
+    transform: scale(.75);
+    animation: finalIncorrectBadge .65s cubic-bezier(.2, .8, .2, 1) forwards;
+}
+@keyframes finalIncorrectBadge {
+    0%   { opacity: 0; transform: translateY(18px) scale(.7); }
+    65%  { opacity: 1; transform: translateY(-5px) scale(1.06); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .final-incorrect-badge { animation-duration: .01ms; }
+}
