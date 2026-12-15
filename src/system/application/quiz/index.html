@@ -15,8 +15,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;600&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <script src="js/tailwind-config.js"></script>
-    <link rel="stylesheet" href="css/styles.css">
+    <script src="js/tailwind-config.js?v=20261208"></script>
+    <link rel="stylesheet" href="css/styles.css?v=20261208">
 </head>
 <body id="app-body" class="bg-cyber-bg text-slate-300 font-sans antialiased h-screen overflow-hidden flex flex-col selection:bg-cyber-cyan selection:text-black transition-colors duration-200">
 
@@ -350,6 +350,10 @@
                                 <span class="dopagaki-switch-thumb"></span>
                             </span>
                         </button>
+                        <button type="button" id="study-pachinko-toggle-btn" role="switch" aria-checked="false" aria-label="パチンコ演出のオン／オフ" data-enabled="false" onclick="togglePachinkoSwitch()" class="dopagaki-toggle pachinko-toggle-sync flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold transition-all" title="パチンコ演出のオン／オフを切り替え">
+                            <span>パチ演出</span><span class="pachinko-toggle-state-label min-w-6 text-center">OFF</span>
+                            <span class="dopagaki-switch-track" aria-hidden="true"><span class="dopagaki-switch-thumb"></span></span>
+                        </button>
                         <div class="flex items-center gap-1.5 text-xs font-mono bg-cyber-bg px-3 py-1 rounded-lg border border-cyber-border">
                             <i data-lucide="timer" class="w-3.5 h-3.5 text-cyber-cyan animate-pulse"></i>
                             <span id="session-timer" class="text-white">00:00</span>
@@ -423,7 +427,13 @@
                                 <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
                                 <span>【正解】解説を確認して次の問題へ進みましょう。</span>
                             </div>
-                            <div id="quiz-explanation-box" class="text-xs text-slate-300">正解: <span id="quiz-correct-answer-text" class="text-cyber-cyan font-bold font-mono">--</span></div>
+                            <div id="quiz-explanation-box" class="text-xs text-slate-300 space-y-2">
+                                <div>正解: <span id="quiz-correct-answer-text" class="text-cyber-cyan font-bold font-mono">--</span></div>
+                                <div id="quiz-explanation-wrap" class="hidden pt-2 border-t border-cyber-border/50">
+                                    <div class="text-[10px] font-mono text-slate-500 mb-1">解説</div>
+                                    <div id="quiz-explanation-text" class="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap"></div>
+                                </div>
+                            </div>
                             <div class="pt-2 border-t border-cyber-border/50 flex items-center justify-between">
                                 <span class="text-xs text-slate-400">自己採点で正解扱いにする:</span>
                                 <button onclick="overrideQuizCorrect()" class="px-3 py-1 bg-cyber-surface hover:bg-cyber-card border border-cyber-cyan/40 text-cyber-cyan rounded text-xs font-mono">正解扱い (🔥 発動)</button>
@@ -569,136 +579,213 @@
             </section>
 
             <!-- ================= TAB 5: SETTINGS & DATA MANAGEMENT ================= -->
-            <section id="tab-settings" class="tab-content space-y-6 hidden">
+            <section id="tab-settings" class="tab-content hidden">
+              <div class="max-w-4xl space-y-6">
                 <div class="glass-panel rounded-2xl p-5 flex items-center gap-3.5">
                     <div class="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shrink-0">
                         <i data-lucide="settings" class="w-5 h-5 text-amber-400"></i>
                     </div>
                     <div>
                         <h2 class="text-lg font-bold text-white tracking-tight">設定＆データ管理</h2>
-                        <p class="text-xs text-slate-400 mt-0.5">演出設定・ローカル保存状態・バックアップと復元・全初期化</p>
+                        <p class="text-xs text-slate-400 mt-0.5">学習・演出・データ管理の設定をここで変更できます</p>
                     </div>
                 </div>
 
-                <!-- 演出設定 -->
-                <div class="glass-panel p-6 rounded-xl space-y-4">
-                    <h3 class="text-sm font-bold text-white font-mono flex items-center gap-2">
-                        <i data-lucide="zap" class="w-4 h-4 text-cyber-cyan"></i> 演出設定
-                    </h3>
-                    <div class="flex items-center justify-between gap-4 pt-1">
-                        <div>
-                            <div class="text-xs font-bold text-white">ドパガキ演出</div>
-                            <p class="text-xs text-slate-400 mt-0.5">
-                                初期状態はOFFです。OFF時は「正解」表示のみ、ON時は有効な正解演出のあとに「正解」を表示します。
-                            </p>
-                        </div>
-                        <button
-                            type="button"
-                            id="dopagaki-toggle-btn"
-                            role="switch"
-                            aria-checked="false"
-                            aria-label="ドパガキ演出のオン／オフ"
-                            data-enabled="false"
-                            onclick="toggleDopagakiSwitch()"
-                            class="dopagaki-toggle dopagaki-toggle-sync shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-mono font-bold transition-all"
-                            title="ドパガキ演出のオン／オフを切り替え">
-                            <span>ドパガキ演出</span>
-                            <span id="dopagaki-toggle-state" class="dopagaki-toggle-state-label min-w-7 text-center">OFF</span>
-                            <span class="dopagaki-switch-track" aria-hidden="true">
-                                <span class="dopagaki-switch-thumb"></span>
-                            </span>
-                        </button>
+                <!-- ============ 学習 ============ -->
+                <div class="glass-panel rounded-2xl overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-cyber-border/50 flex items-center gap-2">
+                        <i data-lucide="calendar-check" class="w-4 h-4 text-cyber-cyan"></i>
+                        <h3 class="text-sm font-bold text-white">学習</h3>
                     </div>
-
-                    <div class="pt-4 border-t border-cyber-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div>
-                            <div class="text-xs font-bold text-white flex items-center gap-2">
-                                <span>個別演出のON / OFF</span>
-                                <span id="dopagaki-effects-count-badge" class="px-2 py-0.5 rounded-full bg-cyber-bg border border-cyber-cyan/40 text-cyber-cyan text-[10px] font-mono font-bold">8 / 8 有効</span>
-                            </div>
-                            <p class="text-xs text-slate-400 mt-0.5">
-                                再生する演出を個別に選択できます（ONの演出だけが順番に再生されます）。
-                            </p>
-                        </div>
-                        <button
-                            type="button"
-                            onclick="openDopagakiEffectsModal()"
-                            class="self-start sm:self-auto shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-lg border border-cyber-cyan/40 bg-cyber-cyan/10 hover:bg-cyber-cyan/20 text-cyber-cyan text-xs font-mono font-bold transition-all"
-                        >
-                            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
-                            <span>演出を個別に設定</span>
-                        </button>
-                    </div>
-
-                    <div id="dopagaki-speed-settings" class="hidden pt-4 border-t border-cyber-border/50 space-y-3">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <div>
-                                <div class="text-xs font-bold text-white">演出再生速度（倍速）</div>
-                                <p class="text-xs text-slate-400 mt-0.5">
-                                    0.5倍（スロー）〜 4.0倍（超高速）まで演出スピードを調整できます。
+                    <div class="divide-y divide-cyber-border/40">
+                        <div class="px-5 py-4 flex items-center justify-between gap-4">
+                            <div class="min-w-0">
+                                <div class="text-sm font-bold text-white">復習待ちのみ学習</div>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                                    ONの間は、復習期日になった問題だけを出題します。復習待ちが0件のときは出題せず「復習が完了しました」と表示します。OFFの間は、復習期日に関係なく全問を出題します。
                                 </p>
                             </div>
-                            <span id="dopagaki-speed-badge" class="self-start sm:self-auto px-2.5 py-1 rounded-md bg-cyber-bg border border-cyber-cyan/40 text-cyber-cyan text-xs font-mono font-bold">1.0x</span>
+                            <button
+                                type="button"
+                                id="due-only-toggle-btn"
+                                role="switch"
+                                aria-checked="true"
+                                aria-label="復習待ちのみ学習のオン／オフ"
+                                data-enabled="true"
+                                onclick="toggleDueOnlyStudy()"
+                                class="dopagaki-toggle  shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-mono font-bold transition-all"
+                                title="復習待ちのみ学習のオン／オフ">
+                                <span id="due-only-toggle-state" class="min-w-7 text-center">ON</span>
+                                <span class="dopagaki-switch-track" aria-hidden="true">
+                                    <span class="dopagaki-switch-thumb"></span>
+                                </span>
+                            </button>
                         </div>
 
-                        <div class="flex items-center gap-2.5 max-w-xs">
-                            <span class="text-[11px] font-mono text-slate-400 shrink-0">0.5x</span>
-                            <input
-                                type="range"
-                                id="dopagaki-speed-slider"
-                                min="0.5"
-                                max="4"
-                                step="0.25"
-                                value="1"
-                                oninput="setDopagakiSpeed(this.value)"
-                                aria-label="ドパガキ演出の倍速スライダー"
-                                class="w-44 sm:w-52 accent-cyan-400 cursor-pointer"
-                            >
-                            <span class="text-[11px] font-mono text-slate-400 shrink-0">4.0x</span>
+                        <div class="px-5 py-4 space-y-3">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="text-sm font-bold text-white flex items-center gap-2">
+                                        <span>復習間隔</span>
+                                        <span id="srs-mode-badge" class="px-2 py-0.5 rounded-full bg-cyber-bg border border-cyber-border text-slate-300 text-[10px] font-mono font-bold">初期値</span>
+                                    </div>
+                                    <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                                        問題を正解したときの次回復習までの日数を「初期値」または「カスタム」から選べます。カスタムを選択するとモーダルで設定できます。
+                                    </p>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                                    <div class="inline-flex rounded-lg border border-cyber-border bg-cyber-bg p-0.5" role="group" aria-label="復習間隔のモード選択">
+                                        <button type="button" id="srs-mode-default-btn" onclick="setSrsMode('default')" aria-pressed="true" class="px-3 py-1.5 rounded-md text-xs font-mono font-bold transition-all bg-cyber-cyan/20 text-cyber-cyan border border-cyber-cyan/40">初期値</button>
+                                        <button type="button" id="srs-mode-custom-btn" onclick="setSrsMode('custom')" aria-pressed="false" class="px-3 py-1.5 rounded-md text-xs font-mono font-bold transition-all text-slate-400 hover:text-white border border-transparent">カスタム</button>
+                                    </div>
+                                    <button type="button" id="srs-custom-edit-btn" onclick="openSrsCustomModal()" class="hidden items-center gap-1.5 px-3 py-1.5 rounded-lg border border-cyber-cyan/40 bg-cyber-cyan/10 hover:bg-cyber-cyan/20 text-cyber-cyan text-xs font-mono font-bold transition-all">
+                                        <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                                        <span>間隔を設定</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============ 演出 ============ -->
+                <div class="glass-panel rounded-2xl overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-cyber-border/50 flex items-center gap-2">
+                        <i data-lucide="zap" class="w-4 h-4 text-cyber-cyan"></i>
+                        <h3 class="text-sm font-bold text-white">演出</h3>
+                    </div>
+                    <div class="divide-y divide-cyber-border/40">
+                        <div class="px-5 py-4 flex items-center justify-between gap-4">
+                            <div class="min-w-0">
+                                <div class="text-sm font-bold text-white">パチンコ演出</div>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">ONにすると正解・不正解時に演出を再生します。2Dが約80％、3Dが約20％で選ばれます。ドパガキ演出とは同時にONになりません。</p>
+                            </div>
+                            <button type="button" id="pachinko-toggle-btn" role="switch" aria-checked="false" aria-label="パチンコ演出のオン／オフ" data-enabled="false" onclick="togglePachinkoSwitch()" class="dopagaki-toggle pachinko-toggle-sync shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-mono font-bold transition-all" title="パチンコ演出のオン／オフ">
+                                <span class="pachinko-toggle-state-label min-w-7 text-center">OFF</span>
+                                <span class="dopagaki-switch-track" aria-hidden="true"><span class="dopagaki-switch-thumb"></span></span>
+                            </button>
+                        </div>
+                        <div class="px-5 py-4 flex items-center justify-between gap-4">
+                            <div class="min-w-0">
+                                <div class="text-sm font-bold text-white">ドパガキ演出</div>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                                    ONにすると、正解したときに演出が再生され、そのあとに「正解」が表示されます。OFFのときは「正解」の表示だけです。起動時は常にOFFです。
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                id="dopagaki-toggle-btn"
+                                role="switch"
+                                aria-checked="false"
+                                aria-label="ドパガキ演出のオン／オフ"
+                                data-enabled="false"
+                                onclick="toggleDopagakiSwitch()"
+                                class="dopagaki-toggle dopagaki-toggle-sync shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-mono font-bold transition-all"
+                                title="ドパガキ演出のオン／オフ">
+                                <span id="dopagaki-toggle-state" class="dopagaki-toggle-state-label min-w-7 text-center">OFF</span>
+                                <span class="dopagaki-switch-track" aria-hidden="true">
+                                    <span class="dopagaki-switch-thumb"></span>
+                                </span>
+                            </button>
                         </div>
 
-                        <div class="flex flex-wrap items-center gap-1.5" id="dopagaki-speed-presets">
+                        <div id="dopagaki-sub-settings" class="hidden bg-cyber-bg/50 divide-y divide-cyber-border/40">
+                            <div id="dopagaki-individual-settings" class="pl-8 pr-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="text-sm font-bold text-white flex items-center gap-2">
+                                        <span>個別演出のON / OFF・速度</span>
+                                        <span id="dopagaki-effects-count-badge" class="px-2 py-0.5 rounded-full bg-cyber-bg border border-cyber-cyan/40 text-cyber-cyan text-[10px] font-mono font-bold">8 / 8 有効</span>
+                                    </div>
+                                    <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                                        再生する演出と、演出ごとの再生速度を選べます。ONの演出だけが順番に再生されます。
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onclick="openDopagakiEffectsModal()"
+                                    class="self-start sm:self-auto shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-lg border border-cyber-cyan/40 bg-cyber-cyan/10 hover:bg-cyber-cyan/20 text-cyber-cyan text-xs font-mono font-bold transition-all"
+                                >
+                                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                                    <span>演出を個別に設定</span>
+                                </button>
+                            </div>
+
+                            <div id="dopagaki-speed-settings" class="pl-8 pr-5 py-4 space-y-3">
+                                <div class="flex items-start sm:items-center justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <div class="text-sm font-bold text-white">演出再生速度（倍速）</div>
+                                        <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                                            全演出に共通の速度です（0.5倍〜4倍）。演出ごとに速度を決めている場合は、そちらが優先されます。
+                                        </p>
+                                    </div>
+                                    <span id="dopagaki-speed-badge" class="shrink-0 px-2.5 py-1 rounded-md bg-cyber-bg border border-cyber-cyan/40 text-cyber-cyan text-xs font-mono font-bold">1.0x</span>
+                                </div>
+                                <div class="flex items-center gap-2.5">
+                                    <span class="text-[11px] font-mono text-slate-400 shrink-0">0.5x</span>
+                                    <input
+                                        type="range"
+                                        id="dopagaki-speed-slider"
+                                        min="0.5"
+                                        max="4"
+                                        step="0.25"
+                                        value="1"
+                                        oninput="setDopagakiSpeed(this.value)"
+                                        aria-label="ドパガキ演出の倍速スライダー"
+                                        class="flex-1 max-w-xs accent-cyan-400 cursor-pointer"
+                                    >
+                                    <span class="text-[11px] font-mono text-slate-400 shrink-0">4.0x</span>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-1.5" id="dopagaki-speed-presets">
                             <button type="button" data-speed="0.5" onclick="setDopagakiSpeed(0.5)" class="dopagaki-speed-preset px-2.5 py-1 rounded-md border border-cyber-border bg-cyber-bg text-slate-300 hover:border-cyber-cyan text-[11px] font-mono transition-all">0.5x</button>
                             <button type="button" data-speed="1" onclick="setDopagakiSpeed(1)" class="dopagaki-speed-preset px-2.5 py-1 rounded-md border border-cyber-cyan bg-cyber-cyan/20 text-cyber-cyan font-bold text-[11px] font-mono transition-all">1.0x</button>
                             <button type="button" data-speed="1.5" onclick="setDopagakiSpeed(1.5)" class="dopagaki-speed-preset px-2.5 py-1 rounded-md border border-cyber-border bg-cyber-bg text-slate-300 hover:border-cyber-cyan text-[11px] font-mono transition-all">1.5x</button>
                             <button type="button" data-speed="2" onclick="setDopagakiSpeed(2)" class="dopagaki-speed-preset px-2.5 py-1 rounded-md border border-cyber-border bg-cyber-bg text-slate-300 hover:border-cyber-cyan text-[11px] font-mono transition-all">2.0x</button>
                             <button type="button" data-speed="3" onclick="setDopagakiSpeed(3)" class="dopagaki-speed-preset px-2.5 py-1 rounded-md border border-cyber-border bg-cyber-bg text-slate-300 hover:border-cyber-cyan text-[11px] font-mono transition-all">3.0x</button>
                             <button type="button" data-speed="4" onclick="setDopagakiSpeed(4)" class="dopagaki-speed-preset px-2.5 py-1 rounded-md border border-cyber-border bg-cyber-bg text-slate-300 hover:border-cyber-cyan text-[11px] font-mono transition-all">4.0x</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div class="glass-panel p-6 rounded-xl space-y-4">
-                        <h3 class="text-sm font-bold text-white font-mono flex items-center gap-2">
-                            <i data-lucide="database" class="w-4 h-4 text-cyber-cyan"></i> バックアップと復元
-                        </h3>
-                        <p class="text-xs text-slate-400 leading-relaxed">
-                            すべてのデッキ、問題、学習履歴、メモデータをJSON形式でエクスポート・保存します。
-                        </p>
-                        <div class="flex flex-col gap-2 pt-2">
-                            <button onclick="exportDataJSON()" class="w-full py-2.5 bg-cyber-surface hover:bg-cyber-card border border-cyber-cyan/50 text-cyber-cyan rounded-lg text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all">
-                                <i data-lucide="download" class="w-4 h-4"></i> バックアップJSONをダウンロード
+                <!-- ============ データ管理 ============ -->
+                <div class="glass-panel rounded-2xl overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-cyber-border/50 flex items-center gap-2">
+                        <i data-lucide="database" class="w-4 h-4 text-cyber-cyan"></i>
+                        <h3 class="text-sm font-bold text-white">データ管理</h3>
+                    </div>
+                    <div class="divide-y divide-cyber-border/40">
+                        <div class="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <div class="text-sm font-bold text-white">バックアップと復元</div>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                                    デッキ・問題・学習履歴・メモをJSONファイルで保存、または保存したファイルから復元します。
+                                </p>
+                            </div>
+                            <div class="flex flex-wrap gap-2 shrink-0">
+                                <button onclick="exportDataJSON()" class="px-3.5 py-2 bg-cyber-surface hover:bg-cyber-card border border-cyber-cyan/50 text-cyber-cyan rounded-lg text-xs font-mono font-bold flex items-center gap-2 transition-all">
+                                    <i data-lucide="download" class="w-4 h-4"></i> 保存する
+                                </button>
+                                <label class="px-3.5 py-2 bg-cyber-surface hover:bg-cyber-card border border-cyber-border text-slate-300 rounded-lg text-xs font-mono font-bold flex items-center gap-2 cursor-pointer transition-all">
+                                    <i data-lucide="upload" class="w-4 h-4"></i> 復元する
+                                    <input type="file" onchange="importDataJSON(event)" class="hidden" accept=".json">
+                                </label>
+                            </div>
+                        </div>
+                        <div class="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <div class="text-sm font-bold text-red-500">全データの初期化</div>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                                    ブラウザに保存されているすべてのデータを削除して初期状態に戻します。この操作は取り消せません。
+                                </p>
+                            </div>
+                            <button onclick="resetAllData()" class="shrink-0 px-3.5 py-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/40 text-red-500 rounded-lg text-xs font-mono font-bold flex items-center gap-2 transition-all">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i> 初期化する
                             </button>
-                            <label class="w-full py-2.5 bg-cyber-surface hover:bg-cyber-card border border-cyber-border text-slate-300 rounded-lg text-xs font-mono font-bold flex items-center justify-center gap-2 cursor-pointer transition-all">
-                                <i data-lucide="upload" class="w-4 h-4"></i> バックアップファイルを復元
-                                <input type="file" onchange="importDataJSON(event)" class="hidden" accept=".json">
-                            </label>
                         </div>
                     </div>
-
-                    <div class="glass-panel p-6 rounded-xl space-y-4 border-red-500/30">
-                        <h3 class="text-sm font-bold text-red-500 font-mono flex items-center gap-2">
-                            <i data-lucide="alert-triangle" class="w-4 h-4 text-red-500"></i> データリセット
-                        </h3>
-                        <p class="text-xs text-slate-400 leading-relaxed">
-                            ローカルストレージ内の全データを削除し、初期状態にリセットします。この操作は取り消せません。
-                        </p>
-                        <button onclick="resetAllData()" class="w-full py-2.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/40 text-red-500 rounded-lg text-xs font-mono font-bold flex items-center justify-center gap-2 transition-all">
-                            <i data-lucide="trash-2" class="w-4 h-4"></i> 全学習データを初期化する
-                        </button>
-                    </div>
                 </div>
+              </div>
             </section>
 
         </main>
@@ -812,6 +899,17 @@
         </div>
     </div>
 
+    <div id="modal-review-complete" role="dialog" aria-modal="true" aria-labelledby="review-complete-title" onclick="if(event.target===this) closeModal('modal-review-complete')" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="glass-panel-glow w-full max-w-sm rounded-2xl p-6 space-y-4 text-center">
+            <div class="mx-auto w-12 h-12 rounded-full bg-emerald-500/10 border border-emerald-500/40 flex items-center justify-center">
+                <i data-lucide="check-circle-2" class="w-6 h-6 text-emerald-400"></i>
+            </div>
+            <h3 id="review-complete-title" class="text-base font-bold text-white">復習が完了しました</h3>
+            <p id="review-complete-message" class="text-sm text-slate-300 leading-relaxed"></p>
+            <button type="button" id="review-complete-ok-btn" onclick="closeModal('modal-review-complete')" class="w-full py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold text-xs rounded-xl transition-all"><span class="text-white">OK</span></button>
+        </div>
+    </div>
+
     <div id="modal-dopagaki-effects" onclick="if(event.target===this) closeModal('modal-dopagaki-effects')" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
         <div class="glass-panel-glow w-full max-w-xl rounded-2xl p-6 space-y-4 relative max-h-[88vh] flex flex-col">
             <div class="flex items-center justify-between border-b border-cyber-border pb-3 shrink-0">
@@ -837,17 +935,141 @@
         </div>
     </div>
 
+    <div id="modal-srs-custom" role="dialog" aria-modal="true" aria-labelledby="srs-custom-modal-title" onclick="if(event.target===this) closeModal('modal-srs-custom')" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="glass-panel-glow w-full max-w-xl rounded-2xl p-6 space-y-4 relative max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-cyber-border pb-3 shrink-0">
+                <h3 id="srs-custom-modal-title" class="text-base font-bold text-white flex items-center gap-2">
+                    <i data-lucide="sliders-horizontal" class="w-5 h-5 text-cyber-cyan"></i>
+                    <span>復習間隔のカスタム設定</span>
+                </h3>
+                <button type="button" onclick="closeModal('modal-srs-custom')" aria-label="閉じる" class="text-slate-400 hover:text-white p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="overflow-y-auto space-y-4 pr-1 flex-1 min-h-0">
+                <div class="space-y-2">
+                    <div class="text-xs font-bold text-white">目的別プリセット</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" id="srs-preset-buttons">
+                        <button type="button" data-srs-preset="standard" onclick="applySrsPreset('standard')" class="srs-preset-btn text-left p-2.5 rounded-xl border border-cyber-border bg-cyber-bg hover:border-cyber-cyan transition-all">
+                            <div class="text-xs font-bold text-white">標準</div>
+                            <div class="text-[11px] font-mono text-slate-400 mt-0.5">0 → 1 → 3 → 7 → 14日</div>
+                        </button>
+                        <button type="button" data-srs-preset="cram" onclick="applySrsPreset('cram')" class="srs-preset-btn text-left p-2.5 rounded-xl border border-cyber-border bg-cyber-bg hover:border-cyber-cyan transition-all">
+                            <div class="text-xs font-bold text-white">試験直前（短期）</div>
+                            <div class="text-[11px] font-mono text-slate-400 mt-0.5">0 → 1 → 2 → 4 → 7日</div>
+                        </button>
+                        <button type="button" data-srs-preset="relaxed" onclick="applySrsPreset('relaxed')" class="srs-preset-btn text-left p-2.5 rounded-xl border border-cyber-border bg-cyber-bg hover:border-cyber-cyan transition-all">
+                            <div class="text-xs font-bold text-white">ゆったり長期</div>
+                            <div class="text-[11px] font-mono text-slate-400 mt-0.5">1 → 3 → 7 → 14 → 30日</div>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-white">微調整（連続正解ごとの次回までの日数）</span>
+                        <span class="text-[11px] text-slate-400">0日＝当日中</span>
+                    </div>
+                    <div class="grid grid-cols-1 gap-2">
+                        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-cyber-surface border border-cyber-border">
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-white">1回目の正解</div>
+                                <div class="text-[10px] text-slate-400">初回・ミス直後</div>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" onclick="stepSrsInterval(0, -1)" aria-label="1回目の正解の日数を1日減らす" class="w-7 h-7 rounded-lg border border-cyber-border bg-cyber-bg hover:border-cyber-cyan text-slate-300 font-mono text-sm flex items-center justify-center">−</button>
+                                <input type="number" id="srs-interval-0" min="0" max="3650" step="1" inputmode="numeric" oninput="updateSrsModalPreview()" aria-label="1回目の正解で次回までの日数" class="w-14 bg-cyber-bg border border-cyber-border rounded-lg px-1.5 py-1 text-sm text-center font-mono text-white focus:outline-none focus:border-cyber-cyan">
+                                <button type="button" onclick="stepSrsInterval(0, 1)" aria-label="1回目の正解の日数を1日増やす" class="w-7 h-7 rounded-lg border border-cyber-border bg-cyber-bg hover:border-cyber-cyan text-slate-300 font-mono text-sm flex items-center justify-center">+</button>
+                                <span class="text-xs text-slate-400 ml-0.5">日</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-cyber-surface border border-cyber-border">
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-white">2回目の正解</div>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" onclick="stepSrsInterval(1, -1)" aria-label="2回目の正解の日数を1日減らす" class="w-7 h-7 rounded-lg border border-cyber-border bg-cyber-bg hover:border-cyber-cyan text-slate-300 font-mono text-sm flex items-center justify-center">−</button>
+                                <input type="number" id="srs-interval-1" min="0" max="3650" step="1" inputmode="numeric" oninput="updateSrsModalPreview()" aria-label="2回目の正解で次回までの日数" class="w-14 bg-cyber-bg border border-cyber-border rounded-lg px-1.5 py-1 text-sm text-center font-mono text-white focus:outline-none focus:border-cyber-cyan">
+                                <button type="button" onclick="stepSrsInterval(1, 1)" aria-label="2回目の正解の日数を1日増やす" class="w-7 h-7 rounded-lg border border-cyber-border bg-cyber-bg hover:border-cyber-cyan text-slate-300 font-mono text-sm flex items-center justify-center">+</button>
+                                <span class="text-xs text-slate-400 ml-0.5">日</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-cyber-surface border border-cyber-border">
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-white">3回目の正解</div>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" onclick="stepSrsInterval(2, -1)" aria-label="3回目の正解の日数を1日減らす" class="w-7 h-7 rounded-lg border border-cyber-border bg-cyber-bg hover:border-cyber-cyan text-slate-300 font-mono text-sm flex items-center justify-center">−</button>
+                                <input type="number" id="srs-interval-2" min="0" max="3650" step="1" inputmode="numeric" oninput="updateSrsModalPreview()" aria-label="3回目の正解で次回までの日数" class="w-14 bg-cyber-bg border border-cyber-border rounded-lg px-1.5 py-1 text-sm text-center font-mono text-white focus:outline-none focus:border-cyber-cyan">
+                                <button type="button" onclick="stepSrsInterval(2, 1)" aria-label="3回目の正解の日数を1日増やす" class="w-7 h-7 rounded-lg border border-cyber-border bg-cyber-bg hover:border-cyber-cyan text-slate-300 font-mono text-sm flex items-center justify-center">+</button>
+                                <span class="text-xs text-slate-400 ml-0.5">日</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-cyber-surface border border-cyber-border">
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-white">4回目の正解</div>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" onclick="stepSrsInterval(3, -1)" aria-label="4回目の正解の日数を1日減らす" class="w-7 h-7 rounded-lg border border-cyber-border bg-cyber-bg hover:border-cyber-cyan text-slate-300 font-mono text-sm flex items-center justify-center">−</button>
+                                <input type="number" id="srs-interval-3" min="0" max="3650" step="1" inputmode="numeric" oninput="updateSrsModalPreview()" aria-label="4回目の正解で次回までの日数" class="w-14 bg-cyber-bg border border-cyber-border rounded-lg px-1.5 py-1 text-sm text-center font-mono text-white focus:outline-none focus:border-cyber-cyan">
+                                <button type="button" onclick="stepSrsInterval(3, 1)" aria-label="4回目の正解の日数を1日増やす" class="w-7 h-7 rounded-lg border border-cyber-border bg-cyber-bg hover:border-cyber-cyan text-slate-300 font-mono text-sm flex items-center justify-center">+</button>
+                                <span class="text-xs text-slate-400 ml-0.5">日</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-cyber-surface border border-cyber-border">
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-white">5回目の正解</div>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" onclick="stepSrsInterval(4, -1)" aria-label="5回目の正解の日数を1日減らす" class="w-7 h-7 rounded-lg border border-cyber-border bg-cyber-bg hover:border-cyber-cyan text-slate-300 font-mono text-sm flex items-center justify-center">−</button>
+                                <input type="number" id="srs-interval-4" min="0" max="3650" step="1" inputmode="numeric" oninput="updateSrsModalPreview()" aria-label="5回目の正解で次回までの日数" class="w-14 bg-cyber-bg border border-cyber-border rounded-lg px-1.5 py-1 text-sm text-center font-mono text-white focus:outline-none focus:border-cyber-cyan">
+                                <button type="button" onclick="stepSrsInterval(4, 1)" aria-label="5回目の正解の日数を1日増やす" class="w-7 h-7 rounded-lg border border-cyber-border bg-cyber-bg hover:border-cyber-cyan text-slate-300 font-mono text-sm flex items-center justify-center">+</button>
+                                <span class="text-xs text-slate-400 ml-0.5">日</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+                        <span>6回目以降は、直前の間隔を</span>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" data-growth="1.5" onclick="setSrsModalGrowth(1.5)" class="srs-growth-chip px-2 py-1 rounded-md border border-cyber-border bg-cyber-bg text-slate-300 hover:border-cyber-cyan text-[11px] font-mono transition-all">1.5倍</button>
+                            <button type="button" data-growth="2" onclick="setSrsModalGrowth(2)" class="srs-growth-chip px-2 py-1 rounded-md border border-cyber-border bg-cyber-bg text-slate-300 hover:border-cyber-cyan text-[11px] font-mono transition-all">2倍</button>
+                            <button type="button" data-growth="2.5" onclick="setSrsModalGrowth(2.5)" class="srs-growth-chip px-2 py-1 rounded-md border border-cyber-border bg-cyber-bg text-slate-300 hover:border-cyber-cyan text-[11px] font-mono transition-all">2.5倍</button>
+                            <button type="button" data-growth="3" onclick="setSrsModalGrowth(3)" class="srs-growth-chip px-2 py-1 rounded-md border border-cyber-border bg-cyber-bg text-slate-300 hover:border-cyber-cyan text-[11px] font-mono transition-all">3倍</button>
+                            <input type="number" id="srs-growth" min="1" max="10" step="0.5" inputmode="decimal" oninput="updateSrsModalPreview()" aria-label="6回目以降の間隔の倍率" class="w-14 bg-cyber-bg border border-cyber-border rounded-lg px-1.5 py-1 text-xs text-center font-mono text-white focus:outline-none focus:border-cyber-cyan">
+                            <span>倍</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="rounded-lg bg-cyber-bg border border-cyber-border/60 px-3 py-2.5 text-xs leading-relaxed">
+                    <div class="text-slate-400 font-mono mb-0.5">次回までの日数の推移（1回目 → 8回目）</div>
+                    <div id="srs-modal-preview" class="flex flex-wrap items-center gap-1.5 mt-1.5"></div>
+                </div>
+                <p class="text-[11px] text-slate-400 leading-relaxed">
+                    変更はこれから正解した問題に適用されます。間違えると1回目に戻ります。
+                </p>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-cyber-border/50 shrink-0">
+                <button type="button" onclick="closeModal('modal-srs-custom')" class="px-4 py-2 bg-cyber-surface hover:bg-cyber-border text-slate-300 rounded-lg text-xs font-medium">キャンセル</button>
+                <button type="button" onclick="saveSrsCustomModal()" class="px-4 py-2 bg-cyber-cyan hover:bg-cyan-400 text-black rounded-lg text-xs font-bold">保存する</button>
+            </div>
+        </div>
+    </div>
+
     <!-- SCRIPT APPLICATION LOGIC -->
 
     <!-- 8種類の正解演出ライブラリ -->
-    <script src="js/effects/liquid-metal-rampage.js"></script>
-    <script src="js/effects/digital-infection-glitch.js"></script>
-    <script src="js/effects/black-hole-effect.js"></script>
-    <script src="js/effects/dopa-effect.js"></script>
-    <script src="js/effects/transcendent-awakening-effect.js"></script>
-    <script src="js/effects/chrono-break-effect.js"></script>
-    <script src="js/effects/dimension-rift-effect.js"></script>
-    <script src="js/effects/glass-shatter-effect.js"></script>
-    <script src="js/app.js"></script>
+    <script src="js/effects/liquid-metal-rampage.js?v=20261208"></script>
+    <script src="js/effects/digital-infection-glitch.js?v=20261208"></script>
+    <script src="js/effects/black-hole-effect.js?v=20261208"></script>
+    <script src="js/effects/dopa-effect.js?v=20261208"></script>
+    <script src="js/effects/transcendent-awakening-effect.js?v=20261208"></script>
+    <script src="js/effects/chrono-break-effect.js?v=20261208"></script>
+    <script src="js/effects/dimension-rift-effect.js?v=20261208"></script>
+    <script src="js/effects/glass-shatter-effect.js?v=20261208"></script>
+    <script src="js/app.js?v=20261208"></script>
 </body>
 </html>
