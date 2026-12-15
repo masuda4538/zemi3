@@ -7,6 +7,7 @@
 --     achieve_setting・home_setting の .js）と 同じ ものを 入れている
 --     チャットは nkc さん（nkc@example.com）から 見た やりとり：フレンドは たろう・はなこ・じろう・ゆき、グループ「勉強会」
 --     さくらさんから nkc さんに フレンド申請が 届いている（まだ 返事を していない）
+--     ホームの スタッピーとの 会話と 予定も nkc さんの 分（10. ホーム）
 --  ※ 日時は、この SQL を 流した 日時（@now）を もとに 入れる（「3 日前の 19:00」「30 分前」など）
 --  ※ 同じ ID の行が もう あると「Duplicate entry」の エラーになる（2 回目は 流さない）
 -- ═══════════════════════════════════════════════════════════════
@@ -2249,5 +2250,24 @@ INSERT INTO achieve_user (user_id, achievement_id, progress, unlocked_at) VALUES
   ('carlos', 'Q9GDY2PV', 10, TIMESTAMP(@today - INTERVAL 26 DAY, '10:48:00')),
   ('carlos', 'WUE6KENY', 3, NULL),
   ('carlos', 'JXKYRX6G', 1, TIMESTAMP(@today - INTERVAL 37 DAY, '09:49:00'));
+
+-- ───────────────────────────────────────────────────────────────
+--  10. ホーム（スタッピーとの 会話・予定）… nkc さんの 分
+--      会話は speaker：0 自分 ／ 1 スタッピー。予定は is_done：0 まだ ／ 1 終わった（時刻なしは NULL）
+-- ───────────────────────────────────────────────────────────────
+INSERT INTO home_stappy_chat (chat_id, user_id, speaker, body, sent_at) VALUES
+  ('HC7K2M4P', 'nkc', 0, 'こんにちは！', TIMESTAMP(@today - INTERVAL 1 DAY, '19:02:10.000')),
+  ('HC8N3Q5R', 'nkc', 1, 'こんにちは、nkc さん！今日も 来てくれて うれしいよ。何か 話したいことは ある？', TIMESTAMP(@today - INTERVAL 1 DAY, '19:02:14.000')),
+  ('HC9P4S6T', 'nkc', 0, 'あしたの 10時40分に 数学の 小テストが あるから 予定に 入れて', TIMESTAMP(@today - INTERVAL 1 DAY, '19:03:01.000')),
+  ('HC2Q5U7V', 'nkc', 1, 'まかせて！あしたの 10:40 に「数学の小テスト」だね。下の ボタンで 決めてね。前の日に 少し 見直すと 安心だよ。', TIMESTAMP(@today - INTERVAL 1 DAY, '19:03:06.000')),
+  ('HC3R6W8X', 'nkc', 0, '二次関数の 頂点の 求め方を 教えて', TIMESTAMP(@today - INTERVAL 1 DAY, '19:10:20.000')),
+  ('HC4S7Y9Z', 'nkc', 1, 'いい 質問だね！ヒントは「平方完成」だよ。y = a(x - p)² + q の 形に できたら、頂点は どこに なるかな？', TIMESTAMP(@today - INTERVAL 1 DAY, '19:10:27.000'));
+
+INSERT INTO home_schedule (schedule_id, user_id, title, schedule_date, start_time, is_done, created_at) VALUES
+  ('HS5T8A2B', 'nkc', '数学の小テスト', @today, '10:40:00', 0, @now - INTERVAL 1 DAY),
+  ('HS6U9C3D', 'nkc', '英単語を 30 こ おぼえる', @today, NULL, 1, @now - INTERVAL 2 DAY),
+  ('HS7V2E4F', 'nkc', 'プログラムの 課題を 出す', @today + INTERVAL 2 DAY, '17:00:00', 0, @now - INTERVAL 1 DAY),
+  ('HS8W3G5H', 'nkc', '図書館で 勉強会', @today + INTERVAL 5 DAY, '13:00:00', 0, @now - INTERVAL 3 HOUR),
+  ('HS9X4J6K', 'nkc', 'レポートの 見直し', @today - INTERVAL 1 DAY, NULL, 0, @now - INTERVAL 3 DAY);
 
 COMMIT;   -- ここで まとめて 入る

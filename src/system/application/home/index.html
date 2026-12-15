@@ -7,11 +7,15 @@
   フォルダーの中（いちばん外は index.html だけ。ほかは種類ごとのフォルダーに入れる）
     index.html                     画面の入口（このファイル）
     css/style.css                 見た目
+    css/stappy-chat.css           見た目：スタッピーと おしゃべりの 窓
     js/main.js                    動き
+    js/stappy-chat.js             動き：スタッピーと おしゃべり（ローカル AI）・予定の 管理
     images/                       画像
     data/                         JSON などのデータ
     rust/main.rs                  Rust の窓口：JS から呼べる関数を登録する
     rust/logic.rs                 Rust の処理（rust/main.rs から呼ぶ）
+    rust/stappy.rs                Rust の処理：スタッピーの AI（PC の中の Ollama ・ gemma3:4b に たずねる）
+    rust/stappy_db.rs             Rust の処理：会話・予定を DB に 入れる・読む（home_stappy_chat ・ home_schedule）
     ※ アチーブは、このフォルダーの外の src/system/achieve_setting/home.js に書く
   ホームは画面いっぱいの「広場」（空と丘）。その上に、帯と札を重ねる
     1. 広場（画面いっぱい）… 3 つある。まん中が「お気に入り」、右どなりが「フレンド」、左どなりが「おすすめ」
@@ -44,12 +48,16 @@
   スタッピー（キャラクター）と、広場の「もの」（ポスト・公園の景色と もの・掲示板・フレンドの人形）は
   src/system/object/ にまとめてある（絵・動き・見た目）。ここには入れる場所だけ置き、js/main.js で中身を入れる
   ここには入れる場所（id="chara-records"）だけ置き、js/main.js の mountCharacter で中身を作る
+  スタッピーを 押すと、となりに おしゃべりの 窓が 開く（js/stappy-chat.js が 作る。ここには 何も 置かない）
+    おしゃべり … PC の中の AI（Ollama の gemma3:4b）が スタッピーとして 返事をする（1 文字ずつ 出る）
+    予定　　　 … 予定（スケジュール）を 足す・終わった・消す。会話で 頼むと、スタッピーが 提案の カードを 出す
 -->
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
   <title>ホーム</title>
   <link rel="stylesheet" href="./css/style.css">
+  <link rel="stylesheet" href="./css/stappy-chat.css">
   <script type="module" src="./js/main.js"></script>
 </head>
 <body>

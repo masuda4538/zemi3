@@ -37,16 +37,17 @@
 //    吹き出し    … まだ見ていないチャットがあるフレンドの頭の上に「チャットが来たよ！」（いちばん新しいのが問題なら「問題を送ったよ！」。drawBubbles）
 //    掲示板      … どの広場も 奥の まん中。その広場の人 ＋ 自分の、今週の勉強時間ランキング（js/ranking.js。掲示板の絵は object/board。フレンド・おすすめの人の時間は仮）
 //    噴水・プール … お気に入りの広場の 噴水と、おすすめの広場の プールは、フレンドも スタッピーも よけて歩く
-//    3D の広場 … お気に入りの広場は 3D（js/world3d.js。three.js）。自分の 人形で 歩ける（W A S D・矢印・Shift で 走る）。
-//                 カメラは 自分の うしろから。スタッピーが ついてくる。近づいた フレンドの カードが 出る。左右の 門で となりの 広場へ
-//                 WebGL が 使えない PC では 今までの 2D の 広場（world3d が null）
 //    スタッピー … いちばん下の mountCharacter（言葉は src/system/object/character/lines.js で変えられる）
 //                 マウスのほうへ体を向ける・近づくとよろこぶ（follow）、つかんで投げられる（grab）、丘の上をとことこ（stroll）、
-//                 ホームの画面の中をおさんぽ（roam）、時間帯・今日の学習時間でしゃべる（talk）
+//                 ホームの画面の中をおさんぽ（roam）、時間帯・今日の学習時間・今日の予定でしゃべる（talk）
+//    おしゃべり  … スタッピーを 押すと、となりに ふきだしの 窓が 開いて、ローカル AI（Ollama の gemma3:4b）の スタッピーと 話せる
+//                 「予定」の タブで 予定（スケジュール）を 管理する。会話・予定は DB に 入る（js/stappy-chat.js ・ rust/stappy.rs ・ rust/stappy_db.rs）
+//                 今日の 予定が あると、ホームを 開いたときに スタッピーが 教えてくれる（remindPlans）
 //  くわしい記録（グラフ）は、左のサイドバーの「記録」のページ（src/system/pages/records）で見る
 //  スタッピー（キャラクター）と広場の「もの」は src/system/object/ にまとめてある（絵・動き・見た目）。ここでは置く場所とふきだしだけ決める
 // ═══════════════════════════════════════════════════════════════
 import { mountCharacter } from "../../../object/character/character.js";   // スタッピー（src/system/object/character）
+import { mountStappyChat } from "./stappy-chat.js";                      // スタッピーと おしゃべり・予定（押すと 開く 窓）
 import { IMAGES } from "../../../object/character/images.js";              // スタッピーの絵（右上の 広場の名前の となりに出す）
 // 広場の「もの」（絵と見た目。src/system/object）
 import { drawPost } from "../../../object/post/post.js";               // 赤い丸ポスト
@@ -62,10 +63,6 @@ import { stampOf } from "../../../pages/friends/stamps.js";                 // �
 import { unreadChats, markAllRead } from "../../../pages/friends/chat-store.js";   // チャット（まだ見ていないもの）
 import { requestFriend, requestChat } from "../../../pages/friends/open-friend.js";   // フレンドのページの「フレンド詳細」「チャット」を開く
 import { loadFavorites, toggleFavorite } from "../../../pages/friends/favorites.js";   // お気に入りのフレンド（その PC の中に覚えておく）
-import { mountWorld3D } from "./world3d.js";                          // 3D の お気に入りの広場（three.js）
-
-/** 3D の お気に入りの広場（下の 掲示板の あとで 作る。WebGL が 使えない PC では null のまま → 2D） */
-let world3d = null;
 
 /** アイコン（core/components/Icon.jsx と同じ形。ゲストのときのアイコンに使う） */
 const ICONS = {
@@ -279,9 +276,11 @@ function pop(node, text) {
 const studyTalk = () => {
   const t = studyTimes();   // ゲストなら null
   if (!t) return ["ログインすると、学んだ時間をおぼえておくよ！"];
-  if (t.today <= 0) return ["今日はまだ勉強していないね。いっしょにはじめよう！"];
-  if (t.today >= 3600) return [`今日は ${timeText(t.today)} も学んだね！すごい！`];
-  return [`今日は ${timeText(t.today)} 学んだね！その調子！`];
+  const plan = todayPlans()[0];   // 今日の まだ 終わっていない 予定（いちばん はやい もの）
+  const lines = plan ? [`今日は「${plan.title}」の予定があるよ！`, "ぼくを 押すと、おしゃべりできるよ！"] : ["ぼくを 押すと、おしゃべりできるよ！"];
+  if (t.today <= 0) return ["今日はまだ勉強していないね。いっしょにはじめよう！", ...lines];
+  if (t.today >= 3600) return [`今日は ${timeText(t.today)} も学んだね！すごい！`, ...lines];
+  return [`今日は ${timeText(t.today)} 学んだね！その調子！`, ...lines];
 };
 /** なでたとき：ホームのアチーブ（achieve_setting/home.js）。はじめて → pet-1、合計 100 回 → pet-100 */
 const onPet = () => { app.unlock("pet-1"); app.addProgress("pet-100"); };
@@ -307,6 +306,8 @@ const inScene = (i, el) => {
   const r = el.getBoundingClientRect(), shift = SCENES[i].getBoundingClientRect().left - $("plaza-world").getBoundingClientRect().left;
   return { left: r.left + shift, right: r.right + shift, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
 };
+let chatOpen = false;   // スタッピーと おしゃべりの 窓が 開いているか（開いているあいだは とことこ歩かない）
+let plans = [];         // 予定（DB から。stappy-chat.js が 読みなおすたびに 来る。studyTalk・remindPlans で 使う）
 const stappy = mountCharacter($("chara-records"), {
   pose: "jump", motion: "none", shadow: true, follow: true, grab: true, roam: true, roamHeight: 143, talk: studyTalk,
   ground: () => ({ top: window.innerHeight * 0.62, bottom: window.innerHeight * 0.95 }),
@@ -317,13 +318,62 @@ const stappy = mountCharacter($("chara-records"), {
       inScene(stappyAt, $("mailbox-post")),
       inScene(stappyAt, document.querySelector(".home-plaza-label")),   // 右下の 広場の札
     ],
-    block: () => PLAZAS[stappyAt].plaza().rects(), busy: () => PLAZAS[stappyAt].plaza().walking(),
+    block: () => PLAZAS[stappyAt].plaza().rects(), busy: () => chatOpen || PLAZAS[stappyAt].plaza().walking(),
     onMove: (r) => $("records-bubble").classList.toggle("is-left", r > 0.55),
   },
   onRoam: (on) => $("records-bubble").classList.toggle("is-away", on),
   onSay: (t) => { clearTimeout(greetTimer); greetTimer = 0; pop($("records-bubble"), t); },
   onRestore: () => drawRecords(), onPet,
 });
+
+// ───────── スタッピーと おしゃべり（押すと となりに 窓が 開く。js/stappy-chat.js） ─────────
+//   なでる・つかんで投げる ときは 開かない（押した 場所から 12px より 動いたら「押した」にしない）
+//   context … スタッピーが 知っている 今の ようす（名前・今日／今週／これまでの 時間・ログイン日数）
+const chat = mountStappyChat({
+  app,
+  anchor: () => stappy.root,
+  context: () => {
+    const t = studyTimes(), info = app.loginDays(), user = app.user;
+    return {
+      name: user?.name ?? "", guest: !user,
+      todaySec: Math.round(t?.today ?? 0), weekSec: Math.round(t?.week ?? 0), allSec: Math.round(t?.all ?? 0),
+      loginTotal: info?.total ?? 0, loginStreak: info?.streak ?? 0, loginBest: info?.best ?? 0,
+    };
+  },
+  onOpenChange: (open) => { chatOpen = open; $("records-walker").classList.toggle("is-chatting", open); },
+  onSchedules: (list) => remindPlans(list),
+});
+let pressAt = null;   // スタッピーを 押した 場所と、そこから いちばん 動いた きょり
+stappy.root.addEventListener("pointerdown", (e) => { pressAt = { x: e.clientX, y: e.clientY, far: 0 }; });
+stappy.root.addEventListener("pointermove", (e) => { if (pressAt) pressAt.far = Math.max(pressAt.far, Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y)); });
+stappy.root.addEventListener("click", () => {
+  const moved = (pressAt?.far ?? 0) > 12;
+  pressAt = null;
+  if (!moved) chat.open();   // Enter キーで 押したときも 開く
+});
+
+// ───────── 今日の 予定（スタッピーが 教えてくれる） ─────────
+let reminded = false;    // ホームを 開いてから もう 教えたか（1 回だけ）
+/** 今日の まだ 終わっていない 予定（時刻の 順） */
+function todayPlans() {
+  const today = dayKey(new Date());
+  return plans.filter((p) => p.date === today && !p.done);
+}
+/** 予定が 来たら：はじめの 1 回だけ、今日の 予定を ふきだしで 教える（あいさつが 終わってから） */
+function remindPlans(list) {
+  plans = list;
+  const todays = todayPlans();
+  if (reminded || !todays.length || chatOpen) return;
+  reminded = true;
+  const text = todays.slice(0, 2).map((p) => `${p.time ? `${p.time} ` : ""}${p.title}`).join("\n");
+  setTimeout(() => {
+    if (chatOpen) return;
+    pop($("records-bubble"), `今日の予定だよ！\n${text}${todays.length > 2 ? `\nほか ${todays.length - 2} こ` : ""}`);
+    clearTimeout(greetTimer);
+    greetTimer = setTimeout(() => { greetTimer = 0; drawRecords(); }, 6000);
+  }, greetTimer ? 5600 : 400);   // あいさつ中なら 終わってから
+}
+chat.refreshSchedules();   // はじめに 予定を 読む（ゲスト・DB に つながっていない ときは 何もしない）
 
 // ───────── フレンド詳細を開く（フレンドのページ。だれを開くかは open-friend.js でメモしてわたす） ─────────
 const openFriend = (userId) => { requestFriend(userId); app.open("friends"); };
@@ -434,24 +484,8 @@ const rankings = [
   mountRanking({ ...rankOpts, board: $("plaza-board-3"), title: "おすすめの人の ランキング", getRows: () => rankRows(RECOMMEND_SAMPLE) }),
 ];
 /** 3 つの 掲示板を 書き直す（勉強時間・お気に入り・ログインしている人が 変わったとき） */
-const drawRankings = () => { rankings.forEach((r) => r.draw()); world3d?.drawBoard(); };
+const drawRankings = () => rankings.forEach((r) => r.draw());
 placeBoard();   // 掲示板（看板つき）を かいてから、置く場所を決める
-
-// ───────── 3D の お気に入りの広場（js/world3d.js）─────────
-//   自分の 人形で 歩く。フレンドの カード・お気に入り・くわしく・チャット・吹き出し・掲示板（押すと 全員の 順位）は 2D と 同じ ことを する
-//   左右の 門に 入ると goPlaza で となりの 広場へ（右 → フレンド、左 → おすすめ）
-world3d = mountWorld3D({
-  scene: $("records-chara"),
-  me: () => ({ name: app.user?.name || "ゲスト", color: "#2563eb" }),
-  isFavorite: (id) => favorites.has(id), onFavorite: (f) => flipFavorite(f),
-  onDetail: (f) => openFriend(f.userId), onChat: (id) => openChat(id), onBubble: (id) => openBubble(id),
-  onGate: (n) => goPlaza(n),
-  rows: () => rankRows(FRIENDS_SAMPLE.filter((f) => favorites.has(f.userId))), format: timeText,
-  onBoard: () => rankings[0].open(),
-  stappyImage: IMAGES.jump, stappyBubble: $("records-bubble"), onPet,
-});
-world3d?.setFriends(FRIENDS_SAMPLE.filter((f) => favorites.has(f.userId)));
-app.onUserChange(() => world3d?.setMe({ name: app.user?.name || "ゲスト" }));
 /** お気に入りを切りかえる：その人は 今の広場の右はし（または左はし）へ歩いて出ていき、となりの広場に はしから入ってくる */
 function flipFavorite(f) {
   favorites = toggleFavorite(me, f.userId);
@@ -462,7 +496,6 @@ function flipFavorite(f) {
   drawPlazaCount();
   drawRankings();   // お気に入りが変わったので、ランキングも書き直す
   plazaList.draw(); // 右下の リストも（開いていれば）
-  world3d?.setFriends(FRIENDS_SAMPLE.filter((x) => favorites.has(x.userId)));   // 3D の 広場の 人も
   app.notify({ type: "success", title: nowFav ? `${f.name} さんを お気に入りにしました` : `${f.name} さんを お気に入りから外しました`, message: nowFav ? "まん中の お気に入りの広場に来ます。" : "右どなりの フレンドの広場へ行きます。" });
 }
 /** 上の札：それぞれの広場の人数と、オンラインの人数 */
@@ -487,7 +520,6 @@ let plazaNow = 0;
 /** n 番の広場を まん中に見せる（すべらせずに、いっきに 切りかえる。ふつうは カットインで 次の広場が 画面を おおった ところで よぶ）。
  *  となりの 2 つは 右どなり（1）・左どなり（−1）の 画面の外へ */
 function showPlaza(n) {
-  const prev = plazaNow;
   PLAZAS.forEach((p, i) => {
     p.el.style.setProperty("--pos", String([0, 1, -1][(i - n + 3) % 3]));
     p.el.inert = i !== n;   // となりの 広場は 押せない（キーボードでも えらばれない）
@@ -503,7 +535,6 @@ function showPlaza(n) {
   $("plaza-prev-name").textContent = left.name; $("plaza-prev").setAttribute("aria-label", `左の広場（${left.name}）へ`);
   document.querySelectorAll(".home-plaza-tabs [data-plaza]").forEach((b) => b.setAttribute("aria-current", String(Number(b.dataset.plaza) === n)));   // 右下の 札：今いる 広場に 色
   PLAZAS.forEach((p) => p.plaza().closeCard());
-  world3d?.setActive(n === 0, prev);   // 3D の 広場は 見ている ときだけ 動かす（門から 来たら その 門の 前に 立つ）
 }
 /** 右上の 広場の名前を n 番の広場に する */
 function drawPlace(n) {
@@ -553,13 +584,12 @@ const plazaList = mountPlazaList({
     { title: "おすすめの広場", kind: "recommend", people: () => RECOMMEND_SAMPLE },
   ],
   isFavorite: (id) => favorites.has(id), onFavorite: (f) => flipFavorite(f),
-  onGo: (f, n) => goPlaza(n, () => setTimeout(() => (n === 0 && world3d ? world3d.openFor(f.userId) : PLAZAS[n].plaza().openFor(f.userId)), 60)),
+  onGo: (f, n) => goPlaza(n, () => setTimeout(() => PLAZAS[n].plaza().openFor(f.userId), 60)),
   onDetail: openFriend, onChat: openChat,
 });
 document.addEventListener("keydown", (e) => {
   // e.repeat … 長押しで くり返し 来る キー。長押ししても 1 回だけ 切りかえる（次へは、いったん はなして もう一度 押す）
   if (e.repeat || e.target.closest?.("input, textarea, [contenteditable]") || e.ctrlKey || e.altKey || e.metaKey) return;
-  if (world3d?.isActive()) return;   // 3D の 広場では 矢印キーは 歩くのに 使う（となりへは 左右の 門・矢印の ボタン）
   if (e.key === "ArrowRight") goPlaza((plazaNow + 1) % 3);
   if (e.key === "ArrowLeft") goPlaza((plazaNow + 2) % 3);
 });
@@ -627,7 +657,6 @@ function drawBubbles(items) {
   }
   plazaFav.setBubbles(map);
   plazaOther.setBubbles(map);
-  world3d?.setBubbles(map);
 }
 /** 吹き出しを押したとき：その人とのチャットを開く */
 function openBubble(userId) { openChat(userId); }

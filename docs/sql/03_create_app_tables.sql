@@ -3,7 +3,7 @@
 --  先に 01_create_tables.sql（core_ の テーブル）を 流してから 流す。テスト用の データは 04_app_sample_data.sql
 --  もとにした設計書：docs/DB_テーブル追加.docx（今の プログラムに 合わせて、手紙は なし・スタンプは あり）
 --
---  作るテーブル（19 こ）
+--  作るテーブル（21 こ）
 --    core_app                    … アプリ（ページ）の 一覧（システム全体で 使う）
 --    friends_request             … フレンド申請
 --    friends_list                … フレンド（1 組を 2 行：A→B と B→A）
@@ -23,6 +23,8 @@
 --    records_user_stat           … 大事な 数（home_setting/<アプリ>.js の stats）
 --    achieve_item                … アチーブの 一覧（achieve_setting/<アプリ>.js と 同じ 中身）
 --    achieve_user                … ユーザが 手に入れた アチーブと、今の 数
+--    home_stappy_chat            … ホームの スタッピーとの 会話（ローカル AI と 話した 中身）
+--    home_schedule               … ホームの 予定（スタッピーが 管理する スケジュール）
 --
 --  使い方（PowerShell で、zemi3 フォルダーにいるとき。パスワードを聞かれたら MariaDB の root のパスワード）
 --    cmd /c "mariadb -u root -p --default-character-set=utf8mb4 < docs\sql\03_create_app_tables.sql"
@@ -37,6 +39,7 @@
 --    ・画像は DB に 入れない（スタンプの 絵は public/images/stamp。DB には 場所だけ）
 --  ※ 記録（records_）の テーブルは アプリが 読み書きしている（src-tauri/src/records.rs。アプリを 開くときに 読む）
 --    フレンド・チャット（friends_）・アチーブ（achieve_）の テーブルは、まだ 使っていない（今は PC の 中に 保存している）
+--  ※ ホーム（home_）の テーブルは アプリが 読み書きしている（src/system/application/home/rust/stappy_db.rs）
 -- ═══════════════════════════════════════════════════════════════
 
 USE zemi3;
@@ -326,4 +329,43 @@ CREATE TABLE IF NOT EXISTS achieve_user (
   PRIMARY KEY (user_id, achievement_id),
   CONSTRAINT fk_achieve_user_user FOREIGN KEY (user_id) REFERENCES core_user (user_id),
   CONSTRAINT fk_achieve_user_item FOREIGN KEY (achievement_id) REFERENCES achieve_item (achievement_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ───────────────────────────────────────────────────────────────
+--  6. ホーム（スタッピーとの 会話・予定）
+--     アプリが 読み書きしている（src/system/application/home/rust/stappy_db.rs）
+-- ───────────────────────────────────────────────────────────────
+
+-- スタッピーとの 会話（ことば 1 つが 1 行）。speaker：0 自分 ／ 1 スタッピー
+--   sent_at は ミリ秒まで 入れる（自分の ことばと スタッピーの 返事が 同じ 秒でも 順番が わかるように）
+CREATE TABLE IF NOT EXISTS home_stappy_chat (
+  chat_id  CHAR(8)       NOT NULL,
+  user_id  VARCHAR(16)   NOT NULL,
+  speaker  TINYINT(1)    NOT NULL,
+  body     VARCHAR(4000) NOT NULL,
+  sent_at  DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (chat_id),
+  KEY ix_home_stappy_chat_user (user_id, sent_at),
+  CONSTRAINT ck_home_stappy_chat_id CHECK (chat_id REGEXP '^[A-Za-z0-9]{8}$'),
+  CONSTRAINT ck_home_stappy_chat_speaker CHECK (speaker IN (0, 1)),
+  CONSTRAINT fk_home_stappy_chat_user FOREIGN KEY (user_id) REFERENCES core_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 予定（スケジュール）。start_time は 時刻を 決めていなければ NULL。is_done：0 まだ ／ 1 終わった
+--   画面の「予定」の タブか、スタッピーの 提案の ボタンで 足す・消す・終わったことにする
+CREATE TABLE IF NOT EXISTS home_schedule (
+  schedule_id   CHAR(8)      NOT NULL,
+  user_id       VARCHAR(16)  NOT NULL,
+  title         VARCHAR(100) NOT NULL,
+  schedule_date DATE         NOT NULL,
+  start_time    TIME         NULL,
+  is_done       TINYINT(1)   NOT NULL DEFAULT 0,
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (schedule_id),
+  KEY ix_home_schedule_user (user_id, schedule_date),
+  CONSTRAINT ck_home_schedule_id CHECK (schedule_id REGEXP '^[A-Za-z0-9]{8}$'),
+  CONSTRAINT ck_home_schedule_title CHECK (CHAR_LENGTH(TRIM(title)) > 0),
+  CONSTRAINT ck_home_schedule_done CHECK (is_done IN (0, 1)),
+  CONSTRAINT fk_home_schedule_user FOREIGN KEY (user_id) REFERENCES core_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
