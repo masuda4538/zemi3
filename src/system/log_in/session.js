@@ -13,8 +13,11 @@
 //        画面で「この アカウントで 合っていますか？」→「はい」で login（invoke("account_login")）
 //    ・新規登録 … user テーブルに 入れる。ユーザ ID は 自分で 決める（invoke("account_register")）
 //        suggestUserId … まだ 使われていない ID を 1 つ もらう ／ checkUserIdFree … その ID が 使えるか
-//    ・DB に つながっていないときは、ログイン・新規登録が できない（理由の文が 出る）
-//      ただし、前に ログインして 覚えている人は、そのまま 使える（起動したときに DB に つながっていれば、DB の 最新の 情報に する）
+//    ・DB（MariaDB）に つながっていないとき（オフライン）
+//        ログイン … この PC で 前に ログインした ことが ある 人だけ できる（PC の 中の SQLite に 写しが ある。src-tauri/src/local.rs）
+//        新規登録・パスワードの 変更 … できない（理由の文が 出る）
+//        前に ログインして 覚えている人は、そのまま 使える（起動したときに DB に つながっていれば、DB の 最新の 情報に する）
+//      ログアウトしたら、今 使っている 人が いないことを Rust に 伝える（invoke("sync_now")。送る・もらう 人：src-tauri/src/sync.rs）
 //    ・ブラウザで 開いたとき（npm run dev）は DB が 使えないので、ログイン・新規登録は できない
 // ═══════════════════════════════════════════════════════════════
 import { load } from "@tauri-apps/plugin-store";
@@ -207,6 +210,7 @@ export async function logout() {
   me = null;
   expiredUser = null;
   await saveSession();
+  if (inTauri) invoke("sync_now", { userId: null }).catch(() => { /* 伝えられなくても よい */ });
 }
 
 // ───────── core/storage/account.js（プロフィールの変更）が使う ─────────

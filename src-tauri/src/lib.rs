@@ -21,6 +21,8 @@
 //    画面の log_in/session.js などが invoke("account_login") のように呼ぶ（「account_」で はじまる名前は 下で 先に受け取る）
 //  学習の記録（アプリを 開いていた 時間・学習時間の 内訳・大事な 数・ランキング）… src/records.rs（DB の records_ の テーブル）
 //    画面の core/storage/usage.js・stats.js・app-data.js が invoke("records_load") のように呼ぶ（「records_」も 下で 先に受け取る）
+//  オフラインでも 動かす … PC の 中の SQLite（src/local.rs。AppData の zemi3_local.db）に まず 書いて・読む
+//    MariaDB に つながったら ためた 分を 送って、最新を もらう（src/sync.rs。画面は invoke("sync_status")・invoke("sync_now")）
 //
 //  使っているプラグイン
 //    opener … URL やフォルダーを開く（設定画面の「フォルダを開く」、app.openUrl）
@@ -29,6 +31,8 @@
 pub mod db;   // データベースへの接続（src/db.rs）
 pub mod account;   // アカウント（src/account.rs）
 pub mod records;   // 学習の記録（src/records.rs）
+pub mod local;     // PC の 中の データベース（SQLite。オフラインでも 動かすため：src/local.rs）
+pub mod sync;      // SQLite と MariaDB を そろえる（送る・もらう：src/sync.rs）
 
 use tauri::ipc::{Invoke, InvokeBody};
 use tauri::Runtime;
@@ -79,7 +83,17 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::new().build())
         // Linux（WSL）だけ：「なめらかスクロール」を切る（WSL では、ホイールを回してから動くまでに遅れが出て、ラグに感じるため）
         .setup(|_app| {
+            // PC の 中の データベース（SQLite）を 開く（AppData の zemi3_local.db。テーブルが なければ 作る）
+            //   画面が 呼ぶ 前に 使えるように、開きおわるまで 待つ（ふつうは すぐ おわる）
+            {
+                use tauri::Manager as _;
+                match _app.path().app_data_dir() {
+                    Ok(dir) => { let _ = tauri::async_runtime::block_on(local::open(&dir)); }
+                    Err(e) => println!("[SQLite] 保存する フォルダーが 見つかりません：{e}"),
+                }
+            }
             db::connect_in_background();   // データベースに 裏で つなぐ（つながらなくても 起動は続ける）
+            sync::start();                 // 30 秒ごとに つなぎなおす・PC に ためた 分を 送る
             #[cfg(target_os = "linux")]
             for (_, window) in _app.webview_windows() {
                 let _ = window.with_webview(|webview| {
@@ -104,6 +118,10 @@ pub fn run() {
             }
             if invoke.message.command().starts_with("records_") {
                 return records::handler()(invoke);
+            }
+            // 本体の関数：sync_… … SQLite と MariaDB を そろえる ようす（src/sync.rs）
+            if invoke.message.command().starts_with("sync_") {
+                return sync::handler()(invoke);
             }
             match app_of(&invoke) {
                 Some(app) => route(&app, invoke),

@@ -9,6 +9,7 @@
 //    ただし、最後に使ってから 3 か月以上たったら、もう一度ログインしてもらいます。
 //  ・keepAlive: true のページ（タイマー）は、ほかのページに切りかえても窓を消さずに裏で動かし続けます。
 //    タイマーが動いている・一時停止中なら、いちばん上の帯の まん中に 札を出します（TimerBadge）。
+//    オフライン（データベースに つながらない）ときは、その となりに「オフライン PC に 保存中」の 札を出します（SyncBadge）。
 //    起動したとき（ログインしたとき）に はじまっているタイマーがあれば、タイマーを 裏で読み込んで 動かしはじめます。
 //  ・アプリを押したときに、その画面のプログラムを読み込んで表示します（アニメーションなし）。
 //  ・左のサイドバーは、いちばん下のボタンで隠せます（左下の「»」で出す。保存はしない）。
@@ -22,6 +23,7 @@ import SidebarFrame from "./components/SidebarFrame";   // 左のサイドバー
 import SideReveal from "./components/SideReveal";
 import WindowControls from "./components/WindowControls";
 import TimerBadge from "./components/TimerBadge";   // 上の帯の まん中：動いているタイマー
+import SyncBadge from "./components/SyncBadge";     // 上の帯の まん中：オフライン（PC に 保存中）の 札
 import { timerStatus } from "../application/timer/js/status.js";
 import ConfirmDialog from "./components/ConfirmDialog";
 import Toaster from "./components/Toaster";
@@ -258,6 +260,7 @@ export default function App() {
           <div className="main-col">
             <WindowControls>
               <TimerBadge onOpen={() => setCurrent("timer")} onWake={() => wake("timer")} />
+              <SyncBadge userId={user.userId} />
             </WindowControls>
             <main className="stage" ref={stageRef} style={{ "--accent": accent }} onScroll={onStageScroll}>
               {/* 裏で動かし続けるページ（タイマー）。見ていないときは隠すだけで、窓は消さない

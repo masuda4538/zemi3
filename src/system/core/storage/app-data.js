@@ -8,7 +8,8 @@
 //    home    … アプリを 開いていた 時間（自分）・ランキング（フレンドと おすすめの人の 時間・連続日数）・ログインした日
 //    records … アプリを 開いていた 時間・全部の アプリの 学習時間の内訳と 大事な数・ログインした日
 //    home_setting/<id>.js が ある アプリ（プログラム学習・情報収集・図鑑・問題作成・タイマー）… その アプリの 内訳と 大事な数
-//  ログインしていない・ブラウザで 開いた（DB なし）・DB に つながらない ときは 何も 読まない
+//  読むのは PC の 中の データベース（SQLite。src-tauri/src/local.rs）なので、オフラインでも 読める
+//  ログインしていない・ブラウザで 開いた（Rust なし）ときは 何も 読まない
 //  DB が 返事を しないときも、TIMEOUT_MS たったら あきらめて 開く
 // ═══════════════════════════════════════════════════════════════
 import { inTauri } from "./account.js";
@@ -44,7 +45,7 @@ async function load(id) {
   const jobs = LOADERS[id] ?? (STAT_APPS.has(id) ? () => [loadStats(id)] : null);
   if (!jobs) return;   // 読む ものが ない アプリ
   const work = (async () => {
-    if (!(await dbReady())) return;   // 起動した すぐ あとは つながるのを 少し 待つ。つながらなければ 読まない
+    await dbReady();   // 起動した すぐ あとは MariaDB に つながるのを 少し 待つ（つながらなくても PC の 中から 読む）
     await Promise.allSettled(jobs());
   })();
   await Promise.race([work, new Promise((resolve) => setTimeout(resolve, TIMEOUT_MS))]);

@@ -46,6 +46,7 @@ fn divide(a: f64, b: f64) -> Result<f64, String> {
 
 // ───────── スタッピーとの会話（js/stappy-chat.js から 呼ぶ） ─────────
 //   user_id … ログインしている人（app.user.userId）。ゲストなら null（会話は できるが、DB には 入れない・予定は 使えない）
+//   会話・予定は PC の 中の SQLite に 入れて、MariaDB に つながったら 本体が 送る（rust/stappy_db.rs・src-tauri/src/sync.rs）。オフラインでも 使える
 
 /// AI（Ollama）が 起きているか・gemma3:4b が 入っているか
 ///   JS：await app.invoke("stappy_status")   →  { running, hasModel, model }
@@ -67,7 +68,7 @@ async fn stappy_history(user_id: String) -> Result<Vec<stappy_db::ChatRow>, Stri
 struct SendStart {
     stream_id: String,            // 返事の 受け取り箱の 番号（stappy_poll に わたす）
     save_error: Option<String>,   // 自分の ことばを DB に 入れられなかった わけ
-    can_schedule: bool,           // 予定を 使えるか（ログインしていて、DB に つながっている）
+    can_schedule: bool,           // 予定を 使えるか（ログインしている。オフラインでも PC の 中の SQLite で 使える）
 }
 
 /// スタッピーに 話しかける。返事は 裏で 受け取りはじめて、受け取り箱の 番号を すぐ 返す
@@ -81,7 +82,7 @@ async fn stappy_send(user_id: Option<String>, message: String, context: stappy::
     if message.chars().count() > stappy::MAX_INPUT { return Err(format!("{} 文字までに してね。", stappy::MAX_INPUT)); }
     let user_id = user_id.filter(|u| !u.is_empty());
 
-    // 自分の ことばを DB に 入れて、予定を 読む（ゲスト・DB に つながっていない ときは とばす）
+    // 自分の ことばを DB に 入れて、予定を 読む（PC の 中の SQLite。つながったら MariaDB へ 送られる。ゲストの ときは とばす）
     let mut save_error = None;
     let mut schedules = None;
     if let Some(uid) = &user_id {

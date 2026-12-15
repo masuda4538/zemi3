@@ -235,3 +235,29 @@ button.toast-main { cursor: pointer; }
 
 /* 画面には出さないで、読み上げだけする文字 */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* ── オフラインの札（core/components/SyncBadge.jsx）。タイマーの札と 同じ 形（上から ぶら下がる）
+     オフライン … 黄色 ／ 送っている … 青 ／ 送れなかった・保存できない … 赤 ── */
+.tb-sync {
+  --tb: #d97706;
+  position: relative; display: flex; align-items: center; height: 30px; margin-left: 6px;
+  border: 1px solid color-mix(in srgb, var(--tb) 45%, var(--border)); border-top: 0; border-radius: 0 0 12px 12px; overflow: hidden;
+  background: var(--surface); color: var(--text-2); white-space: nowrap;
+  box-shadow: 0 4px 10px rgb(15 30 60 / .12);
+  animation: tb-in .25s var(--ease);
+}
+.tb-sync::before { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: var(--tb); }
+.tb-sync button { height: 100%; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tb-sync-main { display: flex; align-items: center; gap: 6px; padding: 0 12px 0 10px; }
+.tb-sync-main:hover, .tb-sync-del:hover { background: var(--hover); }
+.tb-sync-del { display: grid; place-items: center; width: 30px; border-left: 1px solid var(--border) !important; }
+.tb-sync-del svg { stroke: var(--text-3) !important; }
+.tb-sync-del.is-sure { background: #e5484d !important; }
+.tb-sync-del.is-sure svg { stroke: #fff !important; }
+.tb-sync.is-sending { --tb: var(--primary); }
+.tb-sync.is-error { --tb: #e5484d; }
+.tb-sync svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--tb); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tb-sync.is-sending .tb-sync-main svg, .tb-sync.is-busy .tb-sync-main svg { animation: tb-spin 1.2s linear infinite; }
+@keyframes tb-spin { to { rotate: 360deg; } }
+.tb-sync b { font-size: 12px; font-weight: 800; color: var(--tb); }
+.tb-sync span { font-size: 12px; font-weight: 700; }
+:root.reduce-motion .tb-sync svg { animation: none; }

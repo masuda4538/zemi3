@@ -7,6 +7,8 @@
 //  ・DB が無い・動いていない・.env が無いときは、つながずに そのまま起動します（アプリは ふつうに使える）
 //    つながったか どうかは、npm run tauri dev の画面に [DB] … と出ます（つながらない ときは くわしい 理由と 直し方も）
 //  ・つながらなかったときは、画面から「もう一度つなぐ」ことが できます（db_reconnect。.env も 読みなおす）
+//    また、つながらない あいだは 30 秒ごとに 裏で つなぎなおします（reconnect_quiet。src/sync.rs から）
+//  ・つながっていない あいだも、データは PC の 中の SQLite（src/local.rs）に 保存して、つながったら 送ります（src/sync.rs）
 //  ・接続は「コネクションプール」（接続を いくつか用意して 使い回す仕組み）を 1 つだけ作り、全部のアプリで使い回す
 //
 //  各アプリの rust/main.rs からの使い方（くわしくは 各アプリの メモ/DBのデータ取得方法.md）
@@ -63,11 +65,32 @@ async fn connect_and_save() {
     let (result, detail) = connect().await;
     print_detail(&detail, result.as_ref().err());
     *DETAIL.write().unwrap() = Some(detail);
+    let ok = result.is_ok();
     *DB.write().unwrap() = match result {
         // つながった 接続は アプリを 終わるまで 使うので、ずっと 置いておく（Box::leak）
         Ok(pool) => State::Connected(Box::leak(Box::new(pool))),
         Err(why) => State::Failed(why),
     };
+    if ok { crate::sync::on_connected(); }   // オフラインの あいだに PC に ためた 分を 送る（src/sync.rs）
+}
+
+/// 裏で もう一度 つなぐ（つながっていない とき、30 秒ごとに src/sync.rs が 呼ぶ）。つながったら true
+///   つながらない ときは ターミナルに 何も 出さない（30 秒ごとに 同じ 文が 出ないように）
+pub async fn reconnect_quiet() -> bool {
+    match &*DB.read().unwrap() {
+        State::Connected(_) => return true,
+        State::Connecting => return false,   // 今 つないでいる とちゅう
+        State::Failed(_) => {}
+    }
+    let (result, detail) = connect().await;
+    let ok = result.is_ok();
+    if ok { print_detail(&detail, None); }
+    *DETAIL.write().unwrap() = Some(detail);
+    *DB.write().unwrap() = match result {
+        Ok(pool) => State::Connected(Box::leak(Box::new(pool))),
+        Err(why) => State::Failed(why),
+    };
+    ok
 }
 
 // ───────── くわしい 情報 ─────────
