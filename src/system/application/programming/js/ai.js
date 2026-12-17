@@ -524,16 +524,19 @@ function resetAiHintLevel() {
 let isAiHintLoading = false;
 
 /**
- * 3回目以降の実行からはアドバイス制限なしになるかを判定する
+ * 3回目以降の実行、または自由制作モードではアドバイス制限なしになるかを判定する
  */
 function isAdviceUnlimited() {
+    if (activeMode === 'free') return true;
     return runCountForCurrentTarget >= 3;
 }
 
 /**
- * 3回目未満の実行で既にアドバイスを1回要求（分析中含む）した場合、次のアドバイスボタンを隠してロックする
+ * 課題演習で3回目未満の実行かつ既にアドバイスを1回要求（分析中含む）した場合、次のアドバイスボタンを隠してロックする
+ * （自由制作モードでは常にロックしない）
  */
 function isNextAdviceLocked() {
+    if (activeMode === 'free') return false;
     return !isAdviceUnlimited() && adviceShownInCurrentRun;
 }
 
@@ -602,11 +605,14 @@ function getCurrentFreeScenario() {
 
 function updateAiHintUiLevel(level) {
     ensureAiHintControls();
+    const titleText = document.getElementById('aiPanelTitleText');
+    const chatSubDesc = document.getElementById('aiChatModalSubDesc');
     const badge = document.getElementById('aiHintLevelBadge');
     const limitBadge = document.getElementById('aiAdviceLimitBadge');
     const stepDesc = document.getElementById('aiHintStepDesc');
     const nextBtn = document.getElementById('btnNextHint');
     const lockNotice = document.getElementById('aiHintLockNotice');
+    const isFree = activeMode === 'free';
     const isCross = isCrossFileErrorState();
     const isErrMode = Boolean((lastRunState.error || '').trim());
     const hasScenario = Boolean(getCurrentFreeScenario());
@@ -614,7 +620,59 @@ function updateAiHintUiLevel(level) {
     const locked = isNextAdviceLocked();
     const startLv = Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
 
-    if (badge) badge.innerText = `ヒント ${level}/3`;
+    if (titleText) {
+        titleText.innerText = isFree ? 'AI制作サポート' : 'ローカルAIエラー分析';
+    }
+    if (chatSubDesc) {
+        chatSubDesc.innerText = isFree
+            ? '作りたいプログラムの実装方法・エラー解決・改善案を具体的に手助けします'
+            : '答えは出さず、重要なポイントだけをわかりやすく伝えます';
+    }
+
+    // 自由制作モード：段階ヒント（1/3〜3/3）や実行回数ロックを撤廃し、いつでも使える実践サポートUIへ切替
+    if (isFree) {
+        if (badge) {
+            badge.className = 'text-[10px] bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-200 px-2 py-0.5 rounded font-bold border border-emerald-300/60 dark:border-emerald-700/60';
+            badge.innerText = '🛠️ サポート';
+        }
+        if (limitBadge) {
+            limitBadge.classList.add('hidden');
+        }
+        if (stepDesc) {
+            stepDesc.innerText = isCross
+                ? '複数ファイル間のエラー原因と修正案を提案します'
+                : isErrMode
+                    ? 'エラーの原因と具体的な修正コードを提案します'
+                    : hasScenario
+                        ? 'シナリオ実現に向けた改善案・コード例を提案します'
+                        : 'コードの改善案や次のアイデアを手助けします';
+        }
+        if (nextBtn) {
+            nextBtn.classList.remove('hidden');
+            if (isAiHintLoading) {
+                nextBtn.disabled = true;
+                nextBtn.className = 'px-2.5 py-1 bg-emerald-400 text-white rounded text-[11px] font-bold flex items-center gap-1 opacity-80 cursor-wait';
+                nextBtn.innerHTML = `<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i><span>サポート作成中...</span>`;
+            } else {
+                nextBtn.disabled = false;
+                nextBtn.className = 'px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-bold flex items-center gap-1 shadow-xs transition-all active:scale-95';
+                nextBtn.innerHTML = adviceShownInCurrentRun
+                    ? `<i data-lucide="refresh-cw" class="w-3 h-3"></i><span>もう一度アドバイスをもらう</span>`
+                    : `<i data-lucide="sparkles" class="w-3 h-3"></i><span>AIに手伝ってもらう</span>`;
+            }
+            if (window.lucide) lucide.createIcons();
+        }
+        if (lockNotice) {
+            lockNotice.classList.add('hidden');
+            lockNotice.innerText = '';
+        }
+        return;
+    }
+
+    if (badge) {
+        badge.className = 'text-[10px] bg-indigo-200 dark:bg-indigo-900/80 text-indigo-800 dark:text-indigo-200 px-2 py-0.5 rounded font-mono font-bold';
+        badge.innerText = `ヒント ${level}/3`;
+    }
 
     if (limitBadge) {
         if (unlimited) {
@@ -721,7 +779,7 @@ function buildAiRequestPayload(userCode, taskPrompt, level) {
     return {
         userCode: effectiveCallerCode,
         taskPrompt,
-        hintLevel: level,
+        hintLevel: activeMode === 'free' ? 3 : level,
         errorMessage: isErrorAnalysis ? currentError : null,
         isKidMode,
         callerFile: lastRunState.callerFile || (activeMode === 'free' ? currentFileKey : `task_${lastWorkedTaskId}.py`),
@@ -730,7 +788,8 @@ function buildAiRequestPayload(userCode, taskPrompt, level) {
         errorCode: isCross ? lastRunState.errorCode : null,
         errorLine: lastRunState.errorLine || null,
         scenario: scenario || null,
-        actualOutput: lastRunState.output || null
+        actualOutput: lastRunState.output || null,
+        isFreeMode: activeMode === 'free'
     };
 }
 
@@ -739,20 +798,23 @@ function renderAiResultHtml(res, currentError) {
     const isOllama = res?.source === 'ollama';
     const isCross = res?.analysis_type === 'cross_file_error' || isCrossFileErrorState();
     const isScenarioReview = res?.analysis_type === 'scenario_review';
+    const isFreeAssist = res?.analysis_type === 'free_assist' || (activeMode === 'free' && !isCross && !isScenarioReview && currentError.length === 0);
     const isErrResult = isCross || res?.analysis_type === 'error' || currentError.length > 0;
     const hasScenario = Boolean(getCurrentFreeScenario());
 
     const sourceBadge = isOllama
-        ? '<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">⚡ Ollama (gemma3:4b)</span>'
-        : '<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 text-[10px] font-bold">📝 簡易分析</span>';
+        ? '<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">⚡ Ollama AI</span>'
+        : '<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 text-[10px] font-bold">📝 簡易サポート</span>';
 
     const modeBadge = isCross
         ? '<span class="inline-block px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 text-[10px] font-bold">🔗 両コード参照分析</span>'
         : isErrResult
-            ? '<span class="inline-block px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[10px] font-bold">🚨 エラー内容分析</span>'
+            ? '<span class="inline-block px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[10px] font-bold">🚨 エラー解決サポート</span>'
             : isScenarioReview
-                ? '<span class="inline-block px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-teal-300 text-[10px] font-bold">📝 シナリオ予測・助言</span>'
-                : '<span class="inline-block px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 text-[10px] font-bold">🤔 出力の差分分析</span>';
+                ? '<span class="inline-block px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-teal-300 text-[10px] font-bold">📝 シナリオ制作サポート</span>'
+                : isFreeAssist
+                    ? '<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">🛠️ 制作サポート</span>'
+                    : '<span class="inline-block px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 text-[10px] font-bold">🤔 出力の差分分析</span>';
 
     const scenarioSubBadge = (hasScenario && !isScenarioReview)
         ? '<span class="inline-block px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-teal-300 text-[10px] font-bold">📝 シナリオ参照</span>'
@@ -801,6 +863,11 @@ async function nextAiHintStep() {
         return;
     }
     const code = document.getElementById('codeEditor').value;
+    if (activeMode === 'free') {
+        currentAiHintLevel = 3;
+        await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), 3);
+        return;
+    }
     if (currentAiHintLevel <= 0) {
         currentAiHintLevel = Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
         await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), currentAiHintLevel);
@@ -815,6 +882,11 @@ async function nextAiHintStep() {
 async function nextConsoleAiHintStep() {
     if (isAiHintLoading || isNextAdviceLocked()) {
         updateAiHintUiLevel(currentAiHintLevel);
+        return;
+    }
+    if (activeMode === 'free') {
+        currentAiHintLevel = 3;
+        await switchConsoleTab('ai');
         return;
     }
     if (currentAiHintLevel <= 0) {
@@ -849,14 +921,23 @@ async function fetchAiHintIntoPanel(userCode, taskPrompt, level = 1, countAsUsag
     const isErrorAnalysis = currentError.length > 0;
     const hasScenario = Boolean(getCurrentFreeScenario());
 
+    const isFree = activeMode === 'free';
     aiText.innerHTML = `<span class="text-indigo-500 font-bold animate-pulse">${
-        isCross
-            ? `🔗 AIが2つのファイル (${escapeHtml(lastRunState.callerFile)} & ${escapeHtml(lastRunState.errorFile)}) を分析中... (${level}/3)`
-            : isErrorAnalysis
-                ? `🚨 AIがプログラムエラーを分析中... (${level}/3)`
-                : hasScenario
-                    ? `📝 AIがシナリオから結果を予測して助言を作成中... (${level}/3)`
-                    : `AIがヒント(${level}/3)を分析中...`
+        isFree
+            ? (isCross
+                ? `🔗 AIが2つのファイル (${escapeHtml(lastRunState.callerFile)} & ${escapeHtml(lastRunState.errorFile)}) の修正案を作成中...`
+                : isErrorAnalysis
+                    ? `🚨 AIがエラー原因と修正コードを作成中...`
+                    : hasScenario
+                        ? `📝 AIがシナリオ実現に向けたアドバイスを作成中...`
+                        : `🛠️ AIが制作サポート・改善案を作成中...`)
+            : (isCross
+                ? `🔗 AIが2つのファイル (${escapeHtml(lastRunState.callerFile)} & ${escapeHtml(lastRunState.errorFile)}) を分析中... (${level}/3)`
+                : isErrorAnalysis
+                    ? `🚨 AIがプログラムエラーを分析中... (${level}/3)`
+                    : hasScenario
+                        ? `📝 AIがシナリオから結果を予測して助言を作成中... (${level}/3)`
+                        : `AIがヒント(${level}/3)を分析中...`)
     }</span>`;
 
     try {
@@ -949,7 +1030,7 @@ async function openAiScenarioReview() {
     const loc = revealAiPanelInCurrentLayout();
     ensureAiStatusUi();
     ensureAiHintControls();
-    currentAiHintLevel = Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
+    currentAiHintLevel = activeMode === 'free' ? 3 : Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
     updateAiHintUiLevel(currentAiHintLevel);
     if (loc !== 'bottom') {
         await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), currentAiHintLevel);
@@ -961,6 +1042,15 @@ async function openAiHelpFromConsole() {
     const loc = revealAiPanelInCurrentLayout();
     ensureAiStatusUi();
     ensureAiHintControls();
+
+    if (activeMode === 'free') {
+        currentAiHintLevel = 3;
+        updateAiHintUiLevel(3);
+        if (loc !== 'bottom') {
+            await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), 3);
+        }
+        return;
+    }
 
     if (loc !== 'bottom' && (!aiHintFetchedForCurrentRun || isAdviceUnlimited())) {
         if (currentAiHintLevel <= 0) {
@@ -1165,7 +1255,8 @@ async function sendAiChatMessage(presetText = null) {
             errorMessage: (lastRunState.error || '').trim() || null,
             actualOutput: (lastRunState.output || '').trim() || null,
             scenario: getCurrentFreeScenario() || null,
-            isKidMode
+            isKidMode,
+            isFreeMode: activeMode === 'free'
         });
 
         if (chatToken !== aiRequestToken) return;

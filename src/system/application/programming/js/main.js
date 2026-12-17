@@ -172,6 +172,8 @@ function switchView(view, pushHistory = true) {
         projectBanner.classList.add('hidden');
         badge.innerText = '🎯 課題演習モード中';
         badge.className = 'hidden lg:inline-flex items-center px-2.5 py-1 text-[11px] font-bold rounded-lg bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-700/50';
+        if (typeof updateAiHintUiLevel === 'function') updateAiHintUiLevel(currentAiHintLevel);
+        if (typeof renderTaskAiUsageBanner === 'function') renderTaskAiUsageBanner();
     } else if (view === 'editor-free') {
         activeMode = 'free';
         document.getElementById('view-editor-container').classList.remove('hidden');
@@ -190,6 +192,8 @@ function switchView(view, pushHistory = true) {
         badge.className = 'hidden lg:inline-flex items-center px-2.5 py-1 text-[11px] font-bold rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60';
         renderFileTree();
         if (typeof renderFreeScenarioUi === 'function') renderFreeScenarioUi();
+        if (typeof updateAiHintUiLevel === 'function') updateAiHintUiLevel(currentAiHintLevel);
+        if (typeof renderTaskAiUsageBanner === 'function') renderTaskAiUsageBanner();
     } else if (view === 'history') {
         document.getElementById('view-history-container').classList.remove('hidden');
         triggerViewSlideIn('view-history-container');
