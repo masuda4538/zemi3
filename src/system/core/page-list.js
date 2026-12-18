@@ -20,6 +20,8 @@ export { APP_TITLE } from "./config";
 
 /** HTML・CSS・JS で作るページの読み込み（フォルダー名 ＝ id） */
 const HTML_FOLDER = () => import("./components/AppFrame.jsx");
+/** HTML の アプリ（窓に 出す ページ）か。データベースの 読みこみを AppFrame が するか App.jsx が するかを 分けるのに 使う */
+export const isHtmlPage = (page) => page?.load === HTML_FOLDER;
 
 /** 左の上に並ぶページ（上から順に Ctrl + 1, 2, 3 … で開ける） */
 export const PAGES = [

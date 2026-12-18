@@ -10,22 +10,20 @@
 //  記録のページは getAllStats() で全部のアプリの時間を読み、onStatsChange で変わったら描き直します（窓の中からは app.stats()）。
 //  home_setting にない id の時間は入りません。開発中はコンソールに警告が出ます（書きまちがいに気づけるように）。
 //
-//  ★ 保存先：PC の中のファイル（設定の settings.json と同じフォルダーの stats.json）
-//      Windows のアプリ … C:\Users\<名前>\AppData\Roaming\com.nkc-user.tauri-app\stats.json
-//    ファイルの中身：{ "version": 1, "users": { "ログイン ID": { "quiz:answered": 30, "quiz:time:make": 600 } } }
-//                     （time: の付いたものは学習時間の秒。ほかは大事な数）
-//    ブラウザで開いたとき（npm run dev）は localStorage に保存します。
-//    あとで DB に保存するときは、この中の initStats（読む）と writeAll（書く）だけを書きかえます。
-//  使い方：起動したとき（src/main.jsx）に await initStats() で読んでおく
+//  ★ 保存先：データベース（MariaDB。src-tauri/src/records.rs）
+//      学習時間の内訳 … records_study_time（人・アプリ・内訳・日付 ごとの 秒。画面では これまでの 合計を 出す）
+//      大事な数       … records_user_stat（人・アプリ・数の キー）
+//    読む … アプリを 開くときに、ロード画面の あいだに loadStats(アプリの id) で その アプリの 分を 読む
+//           記録の ページは loadStats(null) で 全部の アプリを 読む（core/storage/app-data.js）
+//    書く … addStudyTime・setStat の たびに DB に 送る（画面には すぐ 出して、送れなかったら もとに もどす）
+//    DB に つながっていないとき・ブラウザで 開いたとき（npm run dev）は 記録しない
+//    大事な数は、その アプリの 分を DB から 読んでからでないと 変えない（読む前の 0 で 上書きしないように）
+//    ※ 前に 使っていた PC の 中の stats.json は もう 使わない（消しては いない）
+//    画面の 中で 持つ 形：{ "ユーザ ID": { "quiz:answered": 30, "quiz:time:make": 600 } }（time: の付いたものは学習時間の秒。ほかは大事な数）
 // ═══════════════════════════════════════════════════════════════
-import { load } from "@tauri-apps/plugin-store";
 import { inTauri } from "./account.js";
-import { currentUserId } from "../../log_in/session.js";
+import { currentUserId, callAccount } from "../../log_in/session.js";
 import { PAGES } from "../page-list";
-
-const FILE = "stats.json";
-const FILE_VERSION = 1;
-const LOCAL_KEY = "stats";   // ブラウザのとき
 
 /** アプリの id → { stats: [{ id, name, unit }], time: [{ id, name }] }（home_setting/<id>.js の export default） */
 const SETTINGS = Object.fromEntries(
@@ -33,34 +31,47 @@ const SETTINGS = Object.fromEntries(
     .map(([path, def]) => [path.match(/([^/]+)\.js$/)[1], def ?? { stats: [], time: [] }]),
 );
 
-let users = {};     // { ログイン ID: { "quiz:answered": 30, "quiz:time:make": 600 } }
-let store = null;
-let writing = Promise.resolve();
+let users = {};     // DB から 読んだ 記録 { ユーザ ID: { "quiz:answered": 30, "quiz:time:make": 600 } }
+const loadedApps = new Set();   // DB から 読んだ「人|アプリ」（読んだ アプリだけ 大事な数を 変えられる）
+let queue = Promise.resolve();  // DB との やりとりを 1 つずつ 順に する
 const listeners = new Set();
+const notify = () => listeners.forEach((fn) => fn());
+const pad = (n) => String(n).padStart(2, "0");
+const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-// ───────── 読み込み・保存 ─────────
-export async function initStats() {
-  if (!inTauri) {
-    try { users = JSON.parse(localStorage.getItem(LOCAL_KEY) ?? "{}").users ?? {}; } catch { users = {}; }
-    return;
-  }
-  try {
-    store = await load(FILE, { autoSave: false, defaults: {} });
-    users = (await store.get("users")) ?? {};
-  } catch (err) {
-    console.warn("学習時間のファイルを読めませんでした。", err);
-    store = null;
-    users = {};
-  }
+// ───────── 読み込み・保存（DB） ─────────
+/** 起動したときに呼ぶ（src/main.jsx）。記録は アプリを 開くときに loadStats で 読むので、ここでは 何もしない */
+export async function initStats() {}
+
+/** 学習時間の内訳と 大事な数を DB から 読みなおす。appId … その アプリの 分だけ（null なら 全部の アプリ） */
+export function loadStats(appId = null) {
+  const who = currentUserId();
+  if (!who || !inTauri) return Promise.resolve();
+  queue = queue.then(async () => {
+    try {
+      const { study, stats } = await callAccount("records_load", { userId: who, appId, usage: false, study: true });
+      const apps = appId ? [appId] : Object.keys(SETTINGS);
+      // 読んだ アプリの 分を 入れかえる（ほかの アプリの 分は そのまま）
+      const mine = Object.fromEntries(Object.entries(users[who] ?? {}).filter(([k]) => !apps.includes(k.split(":")[0])));
+      for (const r of study) mine[`${r.appId}:time:${r.timeKey}`] = r.sec;
+      for (const r of stats) mine[`${r.appId}:${r.statKey}`] = r.value;
+      users = { ...users, [who]: mine };
+      apps.forEach((a) => loadedApps.add(`${who}|${a}`));
+      notify();
+    } catch (err) {
+      console.warn("学習時間・大事な数を データベースから 読めませんでした。", err);
+    }
+  });
+  return queue;
 }
-function writeAll() {
-  if (!store) {
-    try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ version: FILE_VERSION, users })); } catch { /* 保存できなくても動く */ }
-    return;
-  }
-  writing = writing
-    .then(async () => { await store.set("version", FILE_VERSION); await store.set("users", users); await store.save(); })
-    .catch((err) => console.warn("学習時間を保存できませんでした。", err));
+
+/** DB に 送る。送れなかったら undo() で 画面の 数を もとに もどす（記録しない） */
+function send(name, args, undo) {
+  queue = queue.then(() => callAccount(name, args)).catch((err) => {
+    console.warn("学習の記録を データベースに 保存できませんでした（記録しません）。", err);
+    undo();
+    notify();
+  });
 }
 
 // ───────── 学習時間を足す・調べる ─────────
@@ -76,12 +87,19 @@ export function addStudyTime(appId, timeId, seconds) {
   const userId = currentUserId();
   const sec = Number(seconds);
   if (!userId || !(sec > 0) || !knownTime(appId, timeId)) return 0;
+  if (!inTauri) return 0;   // DB が ないときは 記録しない
   const key = `${appId}:time:${timeId}`;
   const mine = users[userId] ?? {};
   const total = Math.round(((mine[key] ?? 0) + sec) * 10) / 10;
   users = { ...users, [userId]: { ...mine, [key]: total } };
-  writeAll();
-  listeners.forEach((fn) => fn());
+  notify();
+  const whole = Math.round(sec);   // DB は 秒（整数）
+  if (whole > 0) {
+    send("records_add_study", { userId, appId, timeKey: timeId, date: today(), sec: whole }, () => {
+      const m = users[userId] ?? {};
+      users = { ...users, [userId]: { ...m, [key]: Math.max(0, (m[key] ?? 0) - sec) } };
+    });
+  }
   return total;
 }
 
@@ -99,13 +117,23 @@ export const getStat = (appId, statId) => users[currentUserId()]?.[`${appId}:${s
 export function setStat(appId, statId, value) {
   const userId = currentUserId();
   if (!userId || !known(appId, statId)) return 0;
-  const n = Math.max(0, Math.floor(Number(value) || 0));
+  if (!inTauri) return 0;   // DB が ないときは 記録しない
   const key = `${appId}:${statId}`;
   const mine = users[userId] ?? {};
+  if (!loadedApps.has(`${userId}|${appId}`)) {   // まだ DB から 読んでいない（読めなかった）→ 変えない
+    console.warn(`「${appId}:${statId}」は まだ データベースから 読めていないので 変えません。`);
+    return mine[key] ?? 0;
+  }
+  const n = Math.max(0, Math.floor(Number(value) || 0));
   if (mine[key] === n) return n;
+  const before = mine[key];
   users = { ...users, [userId]: { ...mine, [key]: n } };
-  writeAll();
-  listeners.forEach((fn) => fn());
+  notify();
+  send("records_set_stat", { userId, appId, statKey: statId, value: n }, () => {
+    const m = { ...(users[userId] ?? {}) };
+    if (before === undefined) delete m[key]; else m[key] = before;
+    users = { ...users, [userId]: m };
+  });
   return n;
 }
 

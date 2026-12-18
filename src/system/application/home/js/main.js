@@ -13,6 +13,8 @@
 //    drawLogin   … いちばん上の帯の、ログイン日数・連続日数
 //    greet       … ホームを開いたときの、スタッピーのあいさつ（スタッピーのふきだし。GREETS で言葉を変えられる）
 //    drawScene   … 広場の空（時間帯で 朝・昼・夕方・夜 の色に。1 分ごとに見直す）
+//                 夜か ダークモードの ときは、街灯と ビルの まどが 光って、フクロウが 飛んできて 木に とまる（drawOwls。絵は object/park）
+//    モード切替  … 名前の帯の 右はしの 太陽／月の ボタン：ダーク／ホワイトを 切りかえる（アプリ全体が 円の アニメーションで 切りかわる）
 //    drawRecords … 左上の札（帯の すぐ下。今日／今週／これまでの時間・「記録を見る」ボタン）と、スタッピーのひとこと
 //    広場        … フレンドが歩きまわる（js/plaza.js。★ 今は pages/friends/friends-sample.js の仮のフレンドで、見た目だけ）
 //                 お気に入りの広場は まん中に掲示板（勉強時間ランキング）。フレンドもスタッピーも、掲示板の前では立ち止まらない
@@ -37,15 +39,19 @@
 //    噴水・プール … お気に入りの広場の 噴水と、おすすめの広場の プールは、フレンドも スタッピーも よけて歩く
 //    スタッピー … いちばん下の mountCharacter（言葉は src/system/object/character/lines.js で変えられる）
 //                 マウスのほうへ体を向ける・近づくとよろこぶ（follow）、つかんで投げられる（grab）、丘の上をとことこ（stroll）、
-//                 ホームの画面の中をおさんぽ（roam）、時間帯・今日の学習時間でしゃべる（talk）
+//                 ホームの画面の中をおさんぽ（roam）、時間帯・今日の学習時間・今日の予定でしゃべる（talk）
+//    おしゃべり  … スタッピーを 押すと、となりに ふきだしの 窓が 開いて、ローカル AI（Ollama の gemma3:4b）の スタッピーと 話せる
+//                 「予定」の タブで 予定（スケジュール）を 管理する。会話・予定は DB に 入る（js/stappy-chat.js ・ rust/stappy.rs ・ rust/stappy_db.rs）
+//                 今日の 予定が あると、ホームを 開いたときに スタッピーが 教えてくれる（remindPlans）
 //  くわしい記録（グラフ）は、左のサイドバーの「記録」のページ（src/system/pages/records）で見る
 //  スタッピー（キャラクター）と広場の「もの」は src/system/object/ にまとめてある（絵・動き・見た目）。ここでは置く場所とふきだしだけ決める
 // ═══════════════════════════════════════════════════════════════
 import { mountCharacter } from "../../../object/character/character.js";   // スタッピー（src/system/object/character）
+import { mountStappyChat } from "./stappy-chat.js";                      // スタッピーと おしゃべり・予定（押すと 開く 窓）
 import { IMAGES } from "../../../object/character/images.js";              // スタッピーの絵（右上の 広場の名前の となりに出す）
 // 広場の「もの」（絵と見た目。src/system/object）
 import { drawPost } from "../../../object/post/post.js";               // 赤い丸ポスト
-import { drawBackdrop, drawGround, drawProps, mountPigeons } from "../../../object/park/park.js";   // 公園の 景色と もの（街なみ・地面・街灯・ベンチ・噴水・遊具・ハト）
+import { drawBackdrop, drawGround, drawProps, mountPigeons, mountOwl } from "../../../object/park/park.js";   // 公園の 景色と もの（街なみ・地面・街灯・ベンチ・噴水・遊具・ハト・フクロウ）
 import { mountPlaza } from "./plaza.js";                              // 広場のフレンド（★ 今は見た目のイメージだけ）
 import { RECOMMEND_SAMPLE } from "./recommend-sample.js";            // おすすめの広場の人（★ 仮のデータ）
 import { FRIENDS_SAMPLE } from "../../../pages/friends/friends-sample.js";   // 仮のフレンド（フレンドのページと同じ）
@@ -168,7 +174,9 @@ const drawScene = () => {
   const time = SKY_TIMES.filter(([h]) => hour >= h).at(-1)[1];
   // 3 つの広場と、ホーム全体（ポストの色に使う）に付ける
   for (const el of [$("records-chara"), $("plaza-2"), $("plaza-3"), document.querySelector(".home")]) el.dataset.time = time;
+  if (time !== lastTime) { lastTime = time; drawOwls(); }   // 夜に なった ／ 朝に なった → フクロウ
 };
+let lastTime = "";
 
 // ───────── 右下の札：今日・今週・これまでの時間（くわしいグラフは記録のページで） ─────────
 const drawRecords = () => {
@@ -239,11 +247,18 @@ const PARKS = [
     ],
   },
 ];
+// フクロウ：どの広場も、いちばん 右の 木（丸い木 か 細い木）に とまる（夜か ダークモードの ときだけ。drawOwls）
+const owls = [];
 PARKS.forEach((park, i) => {
   drawBackdrop($(`park-back-${i}`), { fence: park.fence });
   drawGround($(`park-ground-${i}`), park.ground);
-  drawProps($(`park-props-${i}`), park.props);
+  const items = drawProps($(`park-props-${i}`), park.props);
+  const perch = items.filter((el) => el.matches(".pk-tree, .pk-pine")).sort((a, b) => a.style.getPropertyValue("--x") - b.style.getPropertyValue("--x")).at(-1);
+  if (perch) owls.push(mountOwl($(`park-props-${i}`), perch));
 });
+/** 夜か（時間帯が 夜 か、ダークモード）→ フクロウが 来る ／ 帰る */
+const isNight = () => document.querySelector(".home").dataset.time === "night" || document.documentElement.dataset.theme === "dark";
+const drawOwls = () => owls.forEach((owl) => owl.setNight(isNight()));
 // ハト（お気に入りの広場の 噴水の 左。空から 飛んできて 止まる。押すと みんな 飛びちって、しばらくすると もどってくる）
 mountPigeons($("park-props-0"), [{ x: 34, y: 7, h: 4.2 }, { x: 39, y: 3, h: 4.2 }, { x: 42, y: 10, h: 3.8 }]);
 /** 噴水・プールの 足もと（いちばん下）と ふち（.pk-rim）：フレンドが よけて歩く（js/plaza.js） */
@@ -261,9 +276,11 @@ function pop(node, text) {
 const studyTalk = () => {
   const t = studyTimes();   // ゲストなら null
   if (!t) return ["ログインすると、学んだ時間をおぼえておくよ！"];
-  if (t.today <= 0) return ["今日はまだ勉強していないね。いっしょにはじめよう！"];
-  if (t.today >= 3600) return [`今日は ${timeText(t.today)} も学んだね！すごい！`];
-  return [`今日は ${timeText(t.today)} 学んだね！その調子！`];
+  const plan = todayPlans()[0];   // 今日の まだ 終わっていない 予定（いちばん はやい もの）
+  const lines = plan ? [`今日は「${plan.title}」の予定があるよ！`, "ぼくを 押すと、おしゃべりできるよ！"] : ["ぼくを 押すと、おしゃべりできるよ！"];
+  if (t.today <= 0) return ["今日はまだ勉強していないね。いっしょにはじめよう！", ...lines];
+  if (t.today >= 3600) return [`今日は ${timeText(t.today)} も学んだね！すごい！`, ...lines];
+  return [`今日は ${timeText(t.today)} 学んだね！その調子！`, ...lines];
 };
 /** なでたとき：ホームのアチーブ（achieve_setting/home.js）。はじめて → pet-1、合計 100 回 → pet-100 */
 const onPet = () => { app.unlock("pet-1"); app.addProgress("pet-100"); };
@@ -289,6 +306,8 @@ const inScene = (i, el) => {
   const r = el.getBoundingClientRect(), shift = SCENES[i].getBoundingClientRect().left - $("plaza-world").getBoundingClientRect().left;
   return { left: r.left + shift, right: r.right + shift, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
 };
+let chatOpen = false;   // スタッピーと おしゃべりの 窓が 開いているか（開いているあいだは とことこ歩かない）
+let plans = [];         // 予定（DB から。stappy-chat.js が 読みなおすたびに 来る。studyTalk・remindPlans で 使う）
 const stappy = mountCharacter($("chara-records"), {
   pose: "jump", motion: "none", shadow: true, follow: true, grab: true, roam: true, roamHeight: 143, talk: studyTalk,
   ground: () => ({ top: window.innerHeight * 0.62, bottom: window.innerHeight * 0.95 }),
@@ -299,13 +318,62 @@ const stappy = mountCharacter($("chara-records"), {
       inScene(stappyAt, $("mailbox-post")),
       inScene(stappyAt, document.querySelector(".home-plaza-label")),   // 右下の 広場の札
     ],
-    block: () => PLAZAS[stappyAt].plaza().rects(), busy: () => PLAZAS[stappyAt].plaza().walking(),
+    block: () => PLAZAS[stappyAt].plaza().rects(), busy: () => chatOpen || PLAZAS[stappyAt].plaza().walking(),
     onMove: (r) => $("records-bubble").classList.toggle("is-left", r > 0.55),
   },
   onRoam: (on) => $("records-bubble").classList.toggle("is-away", on),
   onSay: (t) => { clearTimeout(greetTimer); greetTimer = 0; pop($("records-bubble"), t); },
   onRestore: () => drawRecords(), onPet,
 });
+
+// ───────── スタッピーと おしゃべり（押すと となりに 窓が 開く。js/stappy-chat.js） ─────────
+//   なでる・つかんで投げる ときは 開かない（押した 場所から 12px より 動いたら「押した」にしない）
+//   context … スタッピーが 知っている 今の ようす（名前・今日／今週／これまでの 時間・ログイン日数）
+const chat = mountStappyChat({
+  app,
+  anchor: () => stappy.root,
+  context: () => {
+    const t = studyTimes(), info = app.loginDays(), user = app.user;
+    return {
+      name: user?.name ?? "", guest: !user,
+      todaySec: Math.round(t?.today ?? 0), weekSec: Math.round(t?.week ?? 0), allSec: Math.round(t?.all ?? 0),
+      loginTotal: info?.total ?? 0, loginStreak: info?.streak ?? 0, loginBest: info?.best ?? 0,
+    };
+  },
+  onOpenChange: (open) => { chatOpen = open; $("records-walker").classList.toggle("is-chatting", open); },
+  onSchedules: (list) => remindPlans(list),
+});
+let pressAt = null;   // スタッピーを 押した 場所と、そこから いちばん 動いた きょり
+stappy.root.addEventListener("pointerdown", (e) => { pressAt = { x: e.clientX, y: e.clientY, far: 0 }; });
+stappy.root.addEventListener("pointermove", (e) => { if (pressAt) pressAt.far = Math.max(pressAt.far, Math.hypot(e.clientX - pressAt.x, e.clientY - pressAt.y)); });
+stappy.root.addEventListener("click", () => {
+  const moved = (pressAt?.far ?? 0) > 12;
+  pressAt = null;
+  if (!moved) chat.open();   // Enter キーで 押したときも 開く
+});
+
+// ───────── 今日の 予定（スタッピーが 教えてくれる） ─────────
+let reminded = false;    // ホームを 開いてから もう 教えたか（1 回だけ）
+/** 今日の まだ 終わっていない 予定（時刻の 順） */
+function todayPlans() {
+  const today = dayKey(new Date());
+  return plans.filter((p) => p.date === today && !p.done);
+}
+/** 予定が 来たら：はじめの 1 回だけ、今日の 予定を ふきだしで 教える（あいさつが 終わってから） */
+function remindPlans(list) {
+  plans = list;
+  const todays = todayPlans();
+  if (reminded || !todays.length || chatOpen) return;
+  reminded = true;
+  const text = todays.slice(0, 2).map((p) => `${p.time ? `${p.time} ` : ""}${p.title}`).join("\n");
+  setTimeout(() => {
+    if (chatOpen) return;
+    pop($("records-bubble"), `今日の予定だよ！\n${text}${todays.length > 2 ? `\nほか ${todays.length - 2} こ` : ""}`);
+    clearTimeout(greetTimer);
+    greetTimer = setTimeout(() => { greetTimer = 0; drawRecords(); }, 6000);
+  }, greetTimer ? 5600 : 400);   // あいさつ中なら 終わってから
+}
+chat.refreshSchedules();   // はじめに 予定を 読む（ゲスト・DB に つながっていない ときは 何もしない）
 
 // ───────── フレンド詳細を開く（フレンドのページ。だれを開くかは open-friend.js でメモしてわたす） ─────────
 const openFriend = (userId) => { requestFriend(userId); app.open("friends"); };
@@ -392,10 +460,14 @@ const placeBoard = () => {
 window.addEventListener("resize", placeBoard);
 
 // ───────── 掲示板：今週の勉強時間ランキング（その広場の人 ＋ 自分。js/ranking.js。絵は object/board） ─────────
-//   自分は本当の今週の時間（studyTimes）・連続ログイン日数、ほかの人は仮の時間（weekSec）・連続日数（streak）
+//   自分は本当の今週の時間（studyTimes）・連続ログイン日数
+//   ほかの人は データベースの 今週の時間・連続日数（app.studyOf。ホームを 開くときに 読む）。DB に いない人は 仮の時間（weekSec）・連続日数（streak）
 /** ランキングの 人の ならび：list の人 ＋ 自分（ゲストなら 自分は 入らない） */
 function rankRows(list) {
-  const rows = list.map((f) => ({ userId: f.userId, name: f.name, color: f.color, sec: f.weekSec ?? 0, streak: f.streak }));
+  const rows = list.map((f) => {
+    const db = app.studyOf?.(f.userId);   // DB の 時間（なければ null）
+    return { userId: f.userId, name: f.name, color: f.color, sec: db ? db.weekSec : (f.weekSec ?? 0), streak: db ? db.streak : f.streak };
+  });
   const times = studyTimes();   // ゲストなら null
   if (app.user && times) {
     rows.push({
@@ -521,6 +593,21 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight") goPlaza((plazaNow + 1) % 3);
   if (e.key === "ArrowLeft") goPlaza((plazaNow + 2) % 3);
 });
+
+// ───────── ダーク／ホワイトの 切りかえ（名前の帯の 右はしの ボタン） ─────────
+//   この画面の <html data-theme> を かえると、本体（core/frame/bridge.js）が 気づいて、アプリ全体を 円の アニメーションで 切りかえる
+//   ダークに なると 街灯と ビルの まどが 光って、フクロウが 来る（drawOwls）
+const themeBtn = $("theme-toggle");
+const drawThemeBtn = () => {
+  const label = document.documentElement.dataset.theme === "dark" ? "ホワイトモードにする" : "ダークモードにする";
+  themeBtn.setAttribute("aria-label", label);
+  themeBtn.title = label;
+};
+themeBtn.addEventListener("click", () => {
+  document.documentElement.dataset.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+});
+new MutationObserver(() => { drawThemeBtn(); drawOwls(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+drawThemeBtn();
 
 // ───────── はじめに描く・変わったら描き直す ─────────
 const drawAll = () => { drawUser(); drawLogin(); drawRecords(); };

@@ -10,6 +10,11 @@
 //    app.notify({ type, title, message })   … 右上のお知らせ（type：success / info / warning / error）
 //    app.unlock("id") / app.addProgress("id", 数) / app.setProgress("id", 数)   … このアプリのアチーブ
 //    await app.invoke("関数の名前", { 引数 })   … このアプリの rust/main.rs の関数を呼ぶ
+//    await app.sql.query("SELECT …", [値])      … PC の 中の SQLite を 読む → [{ 列名: 値 }, …]（説明書：docs/SQLiteの使い方.md）
+//    await app.sql.run("INSERT …", [値])        … SQLite に 書く → { changes, lastId }
+//    await app.sql.batch([{ sql, params }, …])  … まとめて 書く（ぜんぶ 成功するか、ぜんぶ やめるか）
+//    await app.sql.tables()                     … この アプリの テーブルの 一覧と、rust/sqlite.sql の まちがい
+//                                      テーブルは rust/sqlite.sql に 書く（名前の 頭は アプリの id。自分の テーブルだけ さわれる）
 //    app.open("quiz")                … ほかのページを開く（id は core/page-list.js）
 //    app.openUrl("https://…")        … PC のブラウザで Web ページを開く
 //    app.pages                       … 左に並ぶページの一覧 [{ id, name }]
@@ -27,6 +32,9 @@
 //    app.usage("2026-11-01", "2026-11-30") … その間にアプリを開いていた時間（ゲストなら null）
 //                                      { total: 秒, apps: { quiz: 秒, … }, days, byDay: { 日付: { total, apps } }, byHour: [0〜23 時の { total, apps }] }
 //    app.onUsageChange(関数)         … 使った時間の記録が増えたら呼ぶ（30 秒ごとなど）
+//    app.studyOf("taro")             … ほかの人の 勉強時間と 連続ログイン日数（データベースから。ホームを 開くときに 読む。core/storage/ranking.js）
+//                                      { todaySec, weekSec, lastWeekSec, totalSec, streak }（読んでいない・DB に いない人は null）
+//    ※ 学習の記録（時間・内訳・大事な数）は データベースに 保存する。アプリを 開くときに、ロード画面の あいだに 読む（core/storage/app-data.js）
 //
 //  左のサイドバー（src/system/sidebar/index.html）だけで使えるもの（core/components/SidebarFrame.jsx が足す）
 //    app.sidebar.state()             … { current（開いているページの id）, theme, user, top: [ページ], bottom: [ページ] }
@@ -47,12 +55,14 @@ import { PAGES } from "../page-list";
 import { notify } from "../utils/notify.js";
 import { inTauri } from "../storage/account.js";
 import { cursorMoved, cursorClicked } from "../effects/mouse-effects.js";
+import { notePoint } from "../effects/theme-transition.js";   // ダーク／ホワイトの アニメーションが 広がりはじめる 場所
 import { installScrollbars } from "../effects/scrollbar.js";
 import {
   unlockAchievement, addProgress, setProgress, getUnlocked, getProgress, onAchievementsChange,
 } from "../storage/achievements.js";
 import { getLoginDays, onLoginsChange } from "../storage/logins.js";
 import { getUsage, onUsageChange } from "../storage/usage.js";
+import { getRanking } from "../storage/ranking.js";
 import { addStudyTime, getStat, setStat, addStat, getAllStats, onStatsChange } from "../storage/stats.js";
 import { ALL, RARITIES } from "../../pages/achievements/achievement-list.js";
 
@@ -117,6 +127,14 @@ function invokeApp(appId, name, args = {}) {
   });
 }
 
+/** PC の 中の SQLite（本体の src-tauri/src/appdb.rs）を 呼ぶ。appId で「どの アプリの テーブルか」を 伝える */
+function sqlApp(appId, name, args) {
+  if (!inTauri) {
+    return Promise.reject(new Error("app.sql は、npm run tauri dev で開いたアプリの中でだけ使えます（ブラウザでは使えません）。"));
+  }
+  return tauriInvoke(name, { ...args, appId }).catch((err) => { throw new Error(String(err?.message ?? err)); });
+}
+
 /** 窓の中の index.html が開いたときに呼ばれる（窓の中の window を受け取って、app を返す） */
 function createApp(win) {
   const frame = [...frames.entries()].find(([el]) => el.contentWindow === win);
@@ -168,7 +186,10 @@ function createApp(win) {
     const last = records[records.length - 1]?.attributeName;
     const theme = last === "class" ? (to.classList.contains("dark") ? "dark" : "light") : (to.dataset.theme === "dark" ? "dark" : "light");
     if (theme === mainTheme()) { applyTheme(theme); return; }            // 本体と 同じ（片方だけ 変わった）→ もう片方も そろえる
-    if (Date.now() - lastInput < 1500 && themeHandler) themeHandler(theme);   // アプリの ボタン → 本体を 変える（全部に 広がる）
+    if (Date.now() - lastInput < 1500 && themeHandler) {                 // アプリの ボタン → 本体を 変える（全部に 広がる）
+      applyTheme(mainTheme());   // いったん もどして、画面全体の アニメーション（theme-transition.js）で いっしょに 切りかえる
+      themeHandler(theme);
+    }
     else applyTheme(mainTheme());                                        // アプリが 勝手に 変えた → 本体の モードに もどす
   });
   mine.observe(win.document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
@@ -183,7 +204,7 @@ function createApp(win) {
   const iframe = frame[0];
   const toOuter = (e) => { const r = iframe.getBoundingClientRect(); return [r.left + e.clientX, r.top + e.clientY]; };
   const onMove = (e) => cursorMoved(...toOuter(e));
-  const onDown = (e) => cursorClicked(...toOuter(e));
+  const onDown = (e) => { const [x, y] = toOuter(e); cursorClicked(x, y); notePoint(x, y); };
   win.addEventListener("pointermove", onMove, { passive: true });
   win.addEventListener("pointerdown", onDown, { passive: true });
   stops.push(() => { try { win.removeEventListener("pointermove", onMove); win.removeEventListener("pointerdown", onDown); } catch { /* 窓がもうない */ } });
@@ -238,6 +259,12 @@ function createApp(win) {
     addProgress: (id, n) => addProgress(page.id, id, n),
     setProgress: (id, n) => setProgress(page.id, id, n),
     invoke: (name, args) => invokeApp(page.id, name, args),
+    sql: {
+      query: (sql, params = []) => sqlApp(page.id, "local_query", { sql, params }),
+      run: (sql, params = []) => sqlApp(page.id, "local_run", { sql, params }),
+      batch: (steps = []) => sqlApp(page.id, "local_batch", { steps: steps.map((s) => ({ sql: s.sql, params: s.params ?? [] })) }),
+      tables: () => sqlApp(page.id, "local_tables", {}),
+    },
     open: (id) => info.open(id),
     openUrl: (url) => {
       if (!/^https?:\/\//i.test(String(url))) return Promise.reject(new Error("http:// か https:// の URL だけ開けます"));
@@ -259,6 +286,7 @@ function createApp(win) {
     loginDays: () => getLoginDays(),
     onLoginDaysChange: (fn) => watch(onLoginsChange, fn),
     usage: (from, to) => getUsage(from, to),
+    studyOf: (userId) => getRanking(userId),
     startStudy: (id) => startStudy(id),
     stopStudy: () => stopStudy(),
     addStudyTime: (id, sec) => addStudyTime(page.id, id, sec),

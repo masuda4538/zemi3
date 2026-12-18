@@ -29,7 +29,7 @@ body { padding: 0; overflow: hidden; }
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); box-shadow: 0 6px 20px rgb(15 30 60 / .1);
 }
 .home-hero {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 24px;
   align-self: stretch; padding: 12px 20px;
 }
 .home-user { grid-column: 1; display: flex; align-items: center; gap: 14px; min-width: 0; }
@@ -52,6 +52,18 @@ body { padding: 0; overflow: hidden; }
 .home-hero-login b { margin: 0 2px; font-size: 22px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
 .home-hero-sep { width: 1px; height: 26px; background: var(--border); }
 .home-hero-guest { grid-column: 2; justify-self: end; }
+/* 右はし：ダーク／ホワイトの 切りかえ（ホワイトの ときは 月、ダークの ときは 太陽。くるっと 入れかわる） */
+.home-theme-btn {
+  grid-column: 3; position: relative; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; cursor: pointer;
+  background: var(--surface); border: 1.5px solid color-mix(in srgb, var(--primary) 30%, var(--border)); color: var(--primary);
+  box-shadow: 0 3px 10px rgb(15 30 60 / .12); transition: background .15s, scale .15s;
+}
+.home-theme-btn:hover { background: color-mix(in srgb, var(--primary) 10%, var(--surface)); scale: 1.06; }
+.home-theme-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.home-theme-btn svg { position: absolute; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: opacity .3s, rotate .4s, scale .3s; }
+.home-theme-btn .is-sun { opacity: 0; rotate: -90deg; scale: .6; color: #f59e0b; }
+:root[data-theme="dark"] .home-theme-btn .is-moon { opacity: 0; rotate: 90deg; scale: .6; }
+:root[data-theme="dark"] .home-theme-btn .is-sun { opacity: 1; rotate: 0deg; scale: 1; }
 
 /* ボタンのような文字（ログインすると記録されます） */
 .home-link {
@@ -238,6 +250,8 @@ body { padding: 0; overflow: hidden; }
 @media (max-width: 640px) {
   .home-hero { grid-template-columns: 1fr; justify-items: center; }
   .home-user, .home-hero-login, .home-hero-guest { grid-column: 1; justify-self: center; }
+  .home-hero { position: relative; }
+  .home-theme-btn { position: absolute; right: 10px; top: 10px; }
   .home-plaza-label { left: 12px; right: 12px; bottom: 10px; flex-wrap: wrap; justify-content: center; row-gap: 4px; border-radius: 18px; }
   .home-plaza-label > b, #plaza-count { white-space: nowrap; }
   .home-records-foot .home-records-nums li { width: 92px; padding: 0 6px; }

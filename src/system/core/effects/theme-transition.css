@@ -1,0 +1,57 @@
+/* ═══════════════════════════════════════════════════════════════
+   ダーク／ホワイトを 切りかえるときの アニメーション（theme-transition.js）
+   .theme-wipe … 画面いちばん 上に 重ねる 円（--x --y：広がりはじめる 場所、--r：画面を おおう 大きさ）
+     .is-grow … 円が 広がる　.is-fade … ふわっと 消える
+     .to-dark  … こい 紺に 小さな 星　　.to-light … うすい 空色に やわらかい 光
+   .tw-badge … まん中の 太陽／月の アイコンと「ダークモード」「ホワイトモード」
+   ═══════════════════════════════════════════════════════════════ */
+.theme-wipe {
+  position: fixed; inset: 0; z-index: 2147483000; pointer-events: none;
+  clip-path: circle(0px at var(--x) var(--y));
+  transition: clip-path .46s cubic-bezier(.65, 0, .35, 1), opacity .38s ease;
+}
+.theme-wipe.is-grow { clip-path: circle(var(--r) at var(--x) var(--y)); }
+.theme-wipe.is-fade { opacity: 0; }
+
+/* ダークへ：こい 紺の 夜空に 小さな 星 */
+.theme-wipe.to-dark {
+  background:
+    radial-gradient(1.6px 1.6px at 12% 18%, rgb(255 255 255 / .9), transparent 60%),
+    radial-gradient(1.2px 1.2px at 27% 72%, rgb(255 255 255 / .7), transparent 60%),
+    radial-gradient(1.8px 1.8px at 44% 30%, rgb(191 219 254 / .9), transparent 60%),
+    radial-gradient(1.2px 1.2px at 63% 82%, rgb(255 255 255 / .6), transparent 60%),
+    radial-gradient(1.6px 1.6px at 78% 22%, rgb(255 255 255 / .85), transparent 60%),
+    radial-gradient(1.2px 1.2px at 88% 58%, rgb(191 219 254 / .8), transparent 60%),
+    radial-gradient(1.4px 1.4px at 8% 88%, rgb(255 255 255 / .6), transparent 60%),
+    radial-gradient(1.2px 1.2px at 54% 52%, rgb(255 255 255 / .5), transparent 60%),
+    radial-gradient(60% 50% at 50% 50%, rgb(59 130 246 / .18), transparent 70%),
+    linear-gradient(160deg, #0b1430 0%, #13234d 55%, #1e293b 100%);
+  color: #dbeafe;
+}
+/* ホワイトへ：うすい 空色に、まん中から やわらかい 光 */
+.theme-wipe.to-light {
+  background:
+    radial-gradient(42% 38% at 50% 50%, rgb(255 255 255 / .95), rgb(255 255 255 / 0) 70%),
+    radial-gradient(70% 60% at 50% 50%, rgb(253 230 138 / .35), transparent 72%),
+    linear-gradient(160deg, #f8fbff 0%, #e0efff 60%, #cfe3ff 100%);
+  color: #1e3a8a;
+}
+
+/* まん中の アイコンと 文字：くるっと 回りながら 大きくなって 出る */
+.tw-badge {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  opacity: 0; scale: .6;
+  transition: opacity .22s ease .12s, scale .5s cubic-bezier(.2, 1.5, .4, 1) .12s;
+}
+.theme-wipe.is-grow .tw-badge { opacity: 1; scale: 1; }
+.tw-badge b { font-size: 15px; font-weight: 800; letter-spacing: .24em; text-indent: .24em; }
+.tw-icon {
+  display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%;
+  rotate: -120deg; transition: rotate .7s cubic-bezier(.2, .9, .3, 1) .1s;
+}
+.theme-wipe.is-grow .tw-icon { rotate: 0deg; }
+.tw-icon svg { width: 60px; height: 60px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.to-dark .tw-icon { background: rgb(147 197 253 / .12); box-shadow: 0 0 0 1px rgb(191 219 254 / .25), 0 0 48px rgb(96 165 250 / .45); color: #e0ecff; }
+.to-dark .tw-icon .tw-star { stroke: #fde68a; }
+.to-light .tw-icon { background: rgb(255 255 255 / .8); box-shadow: 0 0 0 1px rgb(37 99 235 / .14), 0 0 52px rgb(251 191 36 / .55); color: #f59e0b; }

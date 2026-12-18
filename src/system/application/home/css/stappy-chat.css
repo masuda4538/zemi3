@@ -1,0 +1,221 @@
+/* ═══════════════════════════════════════════════════════════════
+   ホーム：スタッピーと おしゃべり の 窓（js/stappy-chat.js）★ 自由に書きかえてよい
+   ・index.html の <link rel="stylesheet" href="./css/stappy-chat.css"> で読まれています
+   ・スタッピーの となりに 出る ふきだしの 形の 窓。しっぽ（.sc-tail）が スタッピーの ほうを 向く
+     data-side="right" … スタッピーの 右に 出す（しっぽは 左）／ "left" … 左に 出す（しっぽは 右）／ "none" … しっぽなし
+   ・色は var(--primary) などを使うので、ダークモードにも 自動で 合う
+   ═══════════════════════════════════════════════════════════════ */
+
+.sc {
+  position: fixed; z-index: 45; display: flex; flex-direction: column;
+  border-radius: 20px; background: var(--surface); color: var(--text);
+  border: 1.5px solid color-mix(in srgb, var(--primary) 28%, var(--border));
+  box-shadow: 0 18px 48px rgb(15 30 60 / .26);
+  font-size: 14px; animation: sc-in .24s ease-out;
+}
+.sc[data-side="right"] { transform-origin: 0 var(--tail-y); }
+.sc[data-side="left"] { transform-origin: 100% var(--tail-y); }
+@keyframes sc-in { from { opacity: 0; transform: scale(.92); } }
+.reduce-motion .sc { animation: none; }
+
+/* しっぽ（ふきだしの とがった ところ）。スタッピーが 歩いて はなれたら かくす（.is-away） */
+.sc-tail {
+  position: absolute; top: calc(var(--tail-y, 60px) - 9px); width: 18px; height: 18px;
+  background: var(--surface); border: inherit; pointer-events: none; transition: opacity .2s;
+}
+.sc[data-side="right"] .sc-tail { left: -10px; border-width: 0 0 1.5px 1.5px; rotate: 45deg; }
+.sc[data-side="left"] .sc-tail { right: -10px; border-width: 1.5px 1.5px 0 0; rotate: 45deg; }
+.sc[data-side="none"] .sc-tail, .sc.is-away .sc-tail { opacity: 0; }
+
+.sc-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* ───────── 上：顔・名前・AI の ようす・タブ・閉じる ───────── */
+.sc-head {
+  position: relative; z-index: 1; flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 10px;
+  padding: 12px 10px 0 14px; border-radius: 18px 18px 0 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sky-soft) 75%, var(--surface)), var(--surface));
+}
+.sc-face {
+  display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; overflow: hidden;
+  background: var(--surface); border: 1.5px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+}
+.sc-face img { width: 118%; height: 118%; object-fit: contain; translate: 0 6%; }
+.sc-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 1.3; }
+.sc-title b { font-size: 16px; font-weight: 800; }
+.sc-state { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--text-2); white-space: nowrap; overflow: hidden; }
+.sc-state span { overflow: hidden; text-overflow: ellipsis; }
+.sc-state i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+.sc-state i.is-ok { background: #10b981; box-shadow: 0 0 0 3px color-mix(in srgb, #10b981 22%, transparent); }
+.sc-state i.is-ng { background: #f59e0b; }
+.sc-state i.is-wait { animation: sc-blink 1s ease-in-out infinite; }
+@keyframes sc-blink { 50% { opacity: .3; } }
+.sc-close {
+  grid-row: 1; grid-column: 3; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px;
+  background: none; color: var(--text-3); cursor: pointer;
+}
+.sc-close:hover { background: var(--surface-2); color: var(--text); }
+.sc-tabs { grid-column: 1 / -1; display: flex; gap: 4px; margin-top: 8px; border-bottom: 1px solid var(--border); }
+.sc-tab {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; margin-bottom: -1px;
+  border: 0; border-bottom: 2.5px solid transparent; background: none; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer;
+}
+.sc-tab .sc-icon { width: 16px; height: 16px; }
+.sc-tab:hover { color: var(--text); }
+.sc-tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+.sc-badge {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; background: var(--primary); color: #fff;
+  font-style: normal; font-size: 11px; line-height: 18px; text-align: center;
+}
+
+/* ───────── おしゃべり ───────── */
+.sc-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sc-page[hidden] { display: none; }
+.sc-log { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 12px 6px; display: flex; flex-direction: column; gap: 10px; overscroll-behavior: contain; }
+.sc-day { align-self: center; padding: 2px 10px; border-radius: 99px; background: var(--surface-2); color: var(--text-3); font-size: 11px; font-weight: 800; }
+.sc-msg { display: flex; align-items: flex-end; gap: 8px; max-width: 100%; }
+.sc-msg.is-user { justify-content: flex-end; }
+.sc-msg-face {
+  flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; overflow: hidden;
+  background: var(--sky-soft); border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
+}
+.sc-msg-face img { width: 120%; height: 120%; object-fit: contain; translate: 0 8%; }
+.sc-bubble {
+  max-width: 82%; padding: 9px 13px; border-radius: 16px; line-height: 1.6; overflow-wrap: anywhere;
+}
+.sc-msg.is-stappy .sc-bubble {
+  border-bottom-left-radius: 5px; background: var(--sky-soft); border: 1px solid color-mix(in srgb, var(--primary) 18%, transparent);
+}
+.sc-msg.is-user .sc-bubble { border-bottom-right-radius: 5px; background: var(--primary); color: #fff; }
+.sc-msg.is-error .sc-bubble { background: color-mix(in srgb, #f59e0b 10%, var(--surface)); border-color: color-mix(in srgb, #f59e0b 40%, transparent); }
+.sc-text code {
+  padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .92em;
+}
+.sc-text b { font-weight: 800; }
+.sc-at { display: block; margin-top: 2px; font-size: 10.5px; font-weight: 700; color: var(--text-3); text-align: right; }
+.sc-msg.is-user .sc-at { color: rgb(255 255 255 / .75); }
+.sc-note { margin: 6px 0 0; font-size: 11.5px; font-weight: 700; color: var(--text-2); }
+.sc-note.is-warn { color: #b45309; }
+:root[data-theme="dark"] .sc-note.is-warn { color: #fbbf24; }
+.sc-msg.is-user .sc-note { color: rgb(255 255 255 / .9); }
+
+/* 考え中（点が ぴょこぴょこ） */
+.sc-dots { display: inline-flex; gap: 4px; padding: 6px 2px; }
+.sc-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--primary); opacity: .35; animation: sc-dot 1.1s ease-in-out infinite; }
+.sc-dots i:nth-child(2) { animation-delay: .15s; }
+.sc-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes sc-dot { 30% { opacity: 1; translate: 0 -4px; } 60% { opacity: .35; translate: 0 0; } }
+.reduce-motion .sc-dots i { animation: none; opacity: .7; }
+
+/* AI が 起きていない ときの 案内 */
+.sc-notice {
+  flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 14px;
+  background: color-mix(in srgb, #f59e0b 9%, var(--surface)); border: 1px solid color-mix(in srgb, #f59e0b 38%, transparent);
+}
+.sc-notice-head { display: flex; align-items: center; gap: 8px; color: #b45309; }
+:root[data-theme="dark"] .sc-notice-head { color: #fbbf24; }
+.sc-notice-head b { font-size: 14px; font-weight: 800; }
+.sc-notice-body p { margin: 0; font-size: 12.5px; color: var(--text-2); line-height: 1.6; }
+.sc-steps { margin: 6px 0 0; padding-left: 20px; font-size: 12.5px; line-height: 1.7; color: var(--text); }
+.sc-steps code, .sc-notice code {
+  padding: 1px 6px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; user-select: all; white-space: nowrap;
+}
+.sc-notice .sc-btn { align-self: flex-start; }
+
+/* 話しかけの れい */
+.sc-suggest { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
+.sc-suggest:empty { display: none; }
+.sc-chip {
+  padding: 5px 11px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+  background: var(--surface); color: var(--primary); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.sc-chip:hover { background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
+
+/* 入力らん ＋ 送る（返事の あいだは 止める） */
+.sc-form { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--border); }
+.sc-input {
+  flex: 1; min-height: 40px; max-height: 104px; padding: 9px 12px; resize: none; border-radius: 12px;
+  border: 1.5px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; line-height: 1.45;
+}
+.sc-input:focus { outline: none; border-color: var(--primary); background: var(--surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
+.sc-send {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 12px; cursor: pointer;
+  background: var(--primary); color: #fff; transition: filter .15s, scale .15s;
+}
+.sc-send:hover { filter: brightness(1.08); }
+.sc-send:active { scale: .94; }
+.sc-send.is-stop { background: var(--surface-2); color: var(--text); border: 1.5px solid var(--border); }
+
+/* ボタン（案内・予定） */
+.sc-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 32px; padding: 0 12px; border-radius: 9px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 800; white-space: nowrap;
+}
+.sc-btn .sc-icon { width: 15px; height: 15px; }
+.sc-btn:hover:not(:disabled) { background: var(--surface-2); }
+.sc-btn.is-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.sc-btn.is-primary:hover:not(:disabled) { background: var(--primary); filter: brightness(1.08); }
+.sc-btn.is-danger { background: #e5484d; border-color: #e5484d; color: #fff; }
+.sc-btn.is-danger:hover:not(:disabled) { background: #e5484d; filter: brightness(1.08); }
+.sc-btn:disabled { opacity: .55; cursor: default; }
+
+/* 予定の 提案の カード（スタッピーの 返事の 下） */
+.sc-plan-card {
+  display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding: 10px 12px; border-radius: 12px;
+  background: var(--surface); border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border)); color: var(--text);
+}
+.sc-plan-card-head { font-size: 12px; font-weight: 800; color: var(--primary); }
+.sc-plan-card.is-delete .sc-plan-card-head { color: #e5484d; }
+.sc-plan-card-line { display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 700; color: var(--text-2); }
+.sc-plan-card-line .sc-icon { width: 15px; height: 15px; }
+.sc-plan-card-title { font-size: 14px; font-weight: 800; }
+.sc-plan-card-btns { display: flex; gap: 6px; margin-top: 4px; }
+.sc-plan-card-result { margin: 4px 0 0; font-size: 12px; font-weight: 800; color: #059669; }
+.sc-plan-card-result.is-warn { color: var(--text-3); }
+
+/* ───────── 予定の タブ ───────── */
+.sc-plan { overflow: hidden; }
+.sc-plan-form { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.sc-plan-form[hidden] { display: none; }
+.sc-plan-when { display: flex; gap: 6px; }
+.sc-plan-form input {
+  min-width: 0; height: 36px; padding: 0 10px; border-radius: 10px; border: 1.5px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; color-scheme: light dark;
+}
+.sc-plan-date { flex: 1.3; }
+.sc-plan-time { flex: 1; }
+.sc-plan-form input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
+.sc-plan-form .sc-btn { height: 36px; }
+.sc-plan-list { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px 14px; display: flex; flex-direction: column; gap: 14px; overscroll-behavior: contain; }
+.sc-group h3 { margin: 0 0 6px; font-size: 12.5px; font-weight: 800; color: var(--text-2); }
+.sc-group.is-past h3 { color: #b45309; }
+:root[data-theme="dark"] .sc-group.is-past h3 { color: #fbbf24; }
+.sc-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.sc-item {
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  padding: 7px 8px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border);
+}
+.sc-check {
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 2px solid color-mix(in srgb, var(--primary) 45%, var(--border)); background: none; color: transparent;
+}
+.sc-check .sc-icon { width: 14px; height: 14px; stroke-width: 2.6; }
+.sc-check:hover { color: color-mix(in srgb, var(--primary) 50%, transparent); }
+.sc-item.is-done .sc-check { background: var(--primary); border-color: var(--primary); color: #fff; }
+.sc-item-time { min-width: 44px; font-size: 12.5px; font-weight: 800; color: var(--primary); font-variant-numeric: tabular-nums; }
+.sc-item-title { font-size: 13.5px; font-weight: 700; overflow-wrap: anywhere; }
+.sc-item.is-done .sc-item-title, .sc-item.is-done .sc-item-time { color: var(--text-3); text-decoration: line-through; }
+.sc-del {
+  display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; cursor: pointer;
+  background: none; color: var(--text-3);
+}
+.sc-del .sc-icon { width: 16px; height: 16px; }
+.sc-del:hover { background: var(--surface-2); color: #e5484d; }
+.sc-del.is-confirm { background: #e5484d; color: #fff; }
+.sc-empty { margin: 16px 4px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; color: var(--text-2); font-size: 13px; font-weight: 700; line-height: 1.6; }
+.sc-empty p { margin: 0; }
+.sc-empty.is-warn { color: #b45309; }
+
+/* スタッピーと 話している あいだは、いつもの ふきだしを かくす（窓が スタッピーの ふきだしの かわり） */
+.home-records-walker.is-chatting .home-records-bubble { visibility: hidden; }
