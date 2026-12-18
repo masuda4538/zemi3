@@ -23,6 +23,7 @@
 //    画面の core/storage/usage.js・stats.js・app-data.js が invoke("records_load") のように呼ぶ（「records_」も 下で 先に受け取る）
 //  オフラインでも 動かす … PC の 中の SQLite（src/local.rs。AppData の zemi3_local.db）に まず 書いて・読む
 //    MariaDB に つながったら ためた 分を 送って、最新を もらう（src/sync.rs。画面は invoke("sync_status")・invoke("sync_now")）
+//    各アプリも 使える：rust/sqlite.sql に テーブルを 書く → JS は app.sql.query／run、Rust は crate::local::pool()（src/appdb.rs・docs/SQLiteの使い方.md）
 //
 //  使っているプラグイン
 //    opener … URL やフォルダーを開く（設定画面の「フォルダを開く」、app.openUrl）
@@ -33,6 +34,7 @@ pub mod account;   // アカウント（src/account.rs）
 pub mod records;   // 学習の記録（src/records.rs）
 pub mod local;     // PC の 中の データベース（SQLite。オフラインでも 動かすため：src/local.rs）
 pub mod sync;      // SQLite と MariaDB を そろえる（送る・もらう：src/sync.rs）
+pub mod appdb;     // 各アプリが SQLite を 使う しくみ（rust/sqlite.sql・JS の app.sql：src/appdb.rs）
 
 use tauri::ipc::{Invoke, InvokeBody};
 use tauri::Runtime;
@@ -119,9 +121,22 @@ pub fn run() {
             if invoke.message.command().starts_with("records_") {
                 return records::handler()(invoke);
             }
-            // 本体の関数：sync_… … SQLite と MariaDB を そろえる ようす（src/sync.rs）
-            if invoke.message.command().starts_with("sync_") {
+            // 本体の関数：SQLite と MariaDB を そろえる ようす（src/sync.rs）。名前が ぴったり 同じ ものだけ
+            //   （programming の sync_study_logs のような、各アプリの「sync_」の 関数は そのまま 各アプリへ）
+            if sync::COMMANDS.contains(&invoke.message.command()) {
                 return sync::handler()(invoke);
+            }
+            // 本体の関数：各アプリの SQLite（JS の app.sql。src/appdb.rs）
+            //   appId（どの アプリの テーブルを さわるか）と、呼んだ アプリ（__app）が ちがうときは ことわる
+            if appdb::COMMANDS.contains(&invoke.message.command()) {
+                let asked = match invoke.message.payload() { InvokeBody::Json(v) => v.get("appId").and_then(|a| a.as_str()).map(str::to_owned), _ => None };
+                if let (Some(from), Some(asked)) = (app_of(&invoke), asked) {
+                    if from != asked {
+                        invoke.resolver.reject(format!("{from} の アプリからは {asked} の テーブルを さわれません。"));
+                        return true;
+                    }
+                }
+                return appdb::handler()(invoke);
             }
             match app_of(&invoke) {
                 Some(app) => route(&app, invoke),

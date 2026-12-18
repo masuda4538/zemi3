@@ -13,7 +13,7 @@
 //  オンラインか（online）… MariaDB に つながっていて、さいごに MariaDB を 使ったときに 通信の エラーが 出ていない
 //    通信の エラー（つながらない・時間切れ）が 出たら mark_offline() → 30 秒ごとに たしかめて、もどったら mark_online()
 //
-//  画面（JS）から（lib.rs で「sync_」で はじまる 名前を ここへ わたす）
+//  画面（JS）から（lib.rs で 下の COMMANDS の 名前を ここへ わたす）
 //    invoke("sync_status")            … { online, pending, failed, lastError, pulled, pulledAt, localPath, localError }
 //    invoke("sync_now", { userId })   … 今 使っている 人を 伝えて、つなぎなおし → 送る → もらう を すぐ 行う
 //    invoke("sync_retry_failed", { userId }) ／ invoke("sync_discard_failed") … ことわられた ものを もう一度 送る ／ 消す
@@ -303,6 +303,10 @@ async fn apply(maria: &MySqlPool, op: &str, p: &Value) -> Result<(), Fail> {
                 .bind(s(p, "scheduleId")?).bind(s(p, "userId")?)
                 .execute(maria).await?;
         }
+        // 各アプリの テーブル（sqlite.sql で -- @sync を つけた もの。src/appdb.rs）
+        "row_upsert" | "row_delete" => {
+            crate::appdb::push(maria, op, p).await.map_err(|e| match e { Ok(e) => Fail::from(e), Err(why) => Fail::Data(why) })?;
+        }
         other => return Err(Fail::Data(format!("知らない 変更です：{other}"))),
     }
     Ok(())
@@ -405,6 +409,8 @@ pub async fn pull_user(user_id: &str) -> Result<bool, String> {
          FROM home_schedule WHERE user_id = ?",
     )
     .bind(user_id).fetch_all(maria).await.map_err(check).ok();
+    // 各アプリの MariaDB へ 送る テーブル（-- @sync。src/appdb.rs）
+    let app_rows = crate::appdb::fetch(maria, user_id).await.map_err(e2s)?;
 
     // SQLite を 入れかえる（いちばん はじめに 書いて、ほかが 書けないように してから「まだ 送っていない もの」を もう一度 見る）
     let e = |e: sqlx::Error| e.to_string();
@@ -413,6 +419,10 @@ pub async fn pull_user(user_id: &str) -> Result<bool, String> {
         .bind(format!("pulled_at:{user_id}")).bind(local::now()).bind(local::now()).execute(&mut *tx).await.map_err(e)?;
     let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sync_outbox WHERE user_id = ? AND failed = 0").bind(user_id).fetch_one(&mut *tx).await.map_err(e)?;
     if left > 0 { return Ok(false); }   // もらっている あいだに 書いた（tx を 落として やめる）
+    // 入れかえている あいだは、各アプリの テーブルの トリガー（送る 予定の 箱に 入れる）を 止める（さいごに 消す）
+    sqlx::query("INSERT OR REPLACE INTO sync_state (state_key, state_value, updated_at) VALUES ('pulling', ?, ?)")
+        .bind(user_id).bind(local::now()).execute(&mut *tx).await.map_err(e)?;
+    crate::appdb::replace(&mut tx, user_id, &app_rows).await.map_err(e)?;
 
     for t in ["core_login_history", "records_usage_time", "records_study_time", "records_user_stat"] {
         sqlx::query(&format!("DELETE FROM {t} WHERE user_id = ?")).bind(user_id).execute(&mut *tx).await.map_err(e)?;
@@ -455,6 +465,7 @@ pub async fn pull_user(user_id: &str) -> Result<bool, String> {
                 .execute(&mut *tx).await.map_err(e)?;
         }
     }
+    sqlx::query("DELETE FROM sync_state WHERE state_key = 'pulling'").execute(&mut *tx).await.map_err(e)?;
     tx.commit().await.map_err(e)?;
     *LAST_ERROR.write().unwrap() = None;
     Ok(true)
@@ -569,7 +580,8 @@ pub async fn sync_discard_failed() -> SyncStatus {
     status().await
 }
 
-/// lib.rs から使う：「sync_」で はじまる 関数を ここへ わたす
+/// lib.rs から使う：この 名前の 関数を ここへ わたす（「sync_」で はじまる ほかの 名前は 各アプリの rust/main.rs へ）
+pub const COMMANDS: [&str; 4] = ["sync_status", "sync_now", "sync_retry_failed", "sync_discard_failed"];
 pub fn handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool {
     tauri::generate_handler![sync_status, sync_now, sync_retry_failed, sync_discard_failed]
 }

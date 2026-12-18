@@ -6,6 +6,7 @@
 //  ・起動したときに 1 回だけ 開いて（lib.rs の setup から open）、テーブルが なければ 作る
 //    テーブルの 形は docs/sql/sqlite/01_local_tables.sql（この ファイルが 中身を 読みこんで 流す。手で 流さなくて よい）
 //  ・書くとき・読むときの きまり、MariaDB へ 送る しくみは src/sync.rs
+//  ・各アプリの テーブル（rust/sqlite.sql）・JS の app.sql は src/appdb.rs（説明書：docs/SQLiteの使い方.md）
 //
 //  使い方（account.rs・records.rs・各アプリの rust/ から）
 //    let pool = crate::local::pool()?;                     // PC の 中の DB を 借りる
@@ -88,6 +89,8 @@ pub async fn open_at(file: &Path) -> Result<SqlitePool, String> {
         .foreign_keys(false);                      // FOREIGN KEY は 確かめない（01_local_tables.sql の きまり）
     let pool = SqlitePoolOptions::new().max_connections(4).connect_with(opts).await.map_err(|e| e.to_string())?;
     sqlx::raw_sql(SCHEMA).execute(&pool).await.map_err(|e| format!("テーブルを 作れませんでした：{e}"))?;
+    // 各アプリの rust/sqlite.sql を 流して、テーブルを 登録する（src/appdb.rs。APP_SQL は build.rs が 作る）
+    crate::appdb::setup(&pool, crate::APP_SQL).await;
     Ok(pool)
 }
 

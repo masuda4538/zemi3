@@ -10,6 +10,11 @@
 //    app.notify({ type, title, message })   … 右上のお知らせ（type：success / info / warning / error）
 //    app.unlock("id") / app.addProgress("id", 数) / app.setProgress("id", 数)   … このアプリのアチーブ
 //    await app.invoke("関数の名前", { 引数 })   … このアプリの rust/main.rs の関数を呼ぶ
+//    await app.sql.query("SELECT …", [値])      … PC の 中の SQLite を 読む → [{ 列名: 値 }, …]（説明書：docs/SQLiteの使い方.md）
+//    await app.sql.run("INSERT …", [値])        … SQLite に 書く → { changes, lastId }
+//    await app.sql.batch([{ sql, params }, …])  … まとめて 書く（ぜんぶ 成功するか、ぜんぶ やめるか）
+//    await app.sql.tables()                     … この アプリの テーブルの 一覧と、rust/sqlite.sql の まちがい
+//                                      テーブルは rust/sqlite.sql に 書く（名前の 頭は アプリの id。自分の テーブルだけ さわれる）
 //    app.open("quiz")                … ほかのページを開く（id は core/page-list.js）
 //    app.openUrl("https://…")        … PC のブラウザで Web ページを開く
 //    app.pages                       … 左に並ぶページの一覧 [{ id, name }]
@@ -120,6 +125,14 @@ function invokeApp(appId, name, args = {}) {
     }
     throw err;
   });
+}
+
+/** PC の 中の SQLite（本体の src-tauri/src/appdb.rs）を 呼ぶ。appId で「どの アプリの テーブルか」を 伝える */
+function sqlApp(appId, name, args) {
+  if (!inTauri) {
+    return Promise.reject(new Error("app.sql は、npm run tauri dev で開いたアプリの中でだけ使えます（ブラウザでは使えません）。"));
+  }
+  return tauriInvoke(name, { ...args, appId }).catch((err) => { throw new Error(String(err?.message ?? err)); });
 }
 
 /** 窓の中の index.html が開いたときに呼ばれる（窓の中の window を受け取って、app を返す） */
@@ -246,6 +259,12 @@ function createApp(win) {
     addProgress: (id, n) => addProgress(page.id, id, n),
     setProgress: (id, n) => setProgress(page.id, id, n),
     invoke: (name, args) => invokeApp(page.id, name, args),
+    sql: {
+      query: (sql, params = []) => sqlApp(page.id, "local_query", { sql, params }),
+      run: (sql, params = []) => sqlApp(page.id, "local_run", { sql, params }),
+      batch: (steps = []) => sqlApp(page.id, "local_batch", { steps: steps.map((s) => ({ sql: s.sql, params: s.params ?? [] })) }),
+      tables: () => sqlApp(page.id, "local_tables", {}),
+    },
     open: (id) => info.open(id),
     openUrl: (url) => {
       if (!/^https?:\/\//i.test(String(url))) return Promise.reject(new Error("http:// か https:// の URL だけ開けます"));
