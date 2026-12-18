@@ -41,13 +41,18 @@ const INITIAL_STATE = {
     decks: [
         { id: "deck-1", name: "英単語 Basic", desc: "日常英会話と基本単語", createdAt: "2026-10-20" },
         { id: "deck-2", name: "基本情報技術者試験", desc: "テクノロジ系・ストラテジ系用語", createdAt: "2026-10-22" },
-        { id: "deck-3", name: "計算ドリル", desc: "暗算と公式適用トレーニング", createdAt: "2026-10-23" }
+        { id: "deck-3", name: "計算ドリル", desc: "暗算と公式適用トレーニング", createdAt: "2026-10-23" },
+        { id: "deck-4", name: "基礎力チェックテスト", desc: "一気に解いて最後にまとめて採点するテスト", createdAt: "2026-10-24", type: "test", testHistory: [] }
     ],
     questions: [
         { id: "q-101", deckId: "deck-1", format: "CARD", front: "Meticulous", back: "細部まで行き届いた、極めて細心な", explanation: "Synonym: careful, precise", stage: 2, due: "2026-10-24", notes: ["過去ミス: 細いと聞き間違えがち"] },
         { id: "q-102", deckId: "deck-1", format: "CARD", front: "Reluctant", back: "乗り気でない、気が進まない (to do)", explanation: "be reluctant to do ~", stage: 0, due: "2026-10-23", notes: [] },
         { id: "q-201", deckId: "deck-2", format: "QUIZ_SINGLE", prompt: "リレーショナルデータベースにおける「主キー(Primary Key)」の特性として適切なものはどれか？", options: ["非空かつ一意である", "重複を許容する", "ヌル(NULL)値を保持できる", "暗号化が必須である"], correctIndex: 0, explanation: "主キーはNOT NULLおよびUNIQUE制約を持ちます。", stage: 1, due: "2026-10-23", notes: [] },
-        { id: "q-301", deckId: "deck-3", format: "QUIZ_TEXT", prompt: "12 × 15 の計算結果を入力してください。", textCorrect: "180", explanation: "12×10 + 12×5 = 120 + 60 = 180", stage: 0, due: "2026-10-23", notes: [] }
+        { id: "q-301", deckId: "deck-3", format: "QUIZ_TEXT", prompt: "12 × 15 の計算結果を入力してください。", textCorrect: "180", explanation: "12×10 + 12×5 = 120 + 60 = 180", stage: 0, due: "2026-10-23", notes: [] },
+        { id: "q-401", deckId: "deck-4", format: "QUIZ_SINGLE", prompt: "日本の首都はどこか？", options: ["大阪", "東京", "京都", "名古屋"], correctIndex: 1, explanation: "日本の首都は東京です。", stage: 0, due: "2026-10-24", notes: [] },
+        { id: "q-402", deckId: "deck-4", format: "QUIZ_SINGLE", prompt: "2進数の「1010」を10進数で表すとどれか？", options: ["8", "9", "10", "12"], correctIndex: 2, explanation: "8 + 2 = 10 です。", stage: 0, due: "2026-10-24", notes: [] },
+        { id: "q-403", deckId: "deck-4", format: "QUIZ_TEXT", prompt: "7 × 8 の計算結果を入力してください。", textCorrect: "56", explanation: "7×8 = 56 です。", stage: 0, due: "2026-10-24", notes: [] },
+        { id: "q-404", deckId: "deck-4", format: "QUIZ_TEXT", prompt: "「Hello」を日本語で言うと？（ひらがな3文字）", textCorrect: "こんにちは", explanation: "「こんにちは」です。", stage: 0, due: "2026-10-24", notes: [] }
     ],
     historyLogs: buildDefaultHistoryLogs(),
     studyDetailLogs: {},
@@ -185,6 +190,25 @@ let hasCorrectlyAnsweredCurrentQuestion = false;
 let weeklyOffset = 0; // 0: 最新7日間, 1: 1週間前, 2: 2週間前...
 let calendarMonthOffset = 0; // 0: 今月, 1: 先月, 2: 先々月...
 
+// ---- デッキの種類（学習 / テスト） ----
+const DECK_TYPE_META = {
+    study: { label: '学習デッキ', short: '学習', icon: '📚', badgeClass: 'bg-blue-500/10 text-blue-500 border-blue-500/30', desc: 'カード形式・問題形式に対応。1問ずつ答え合わせしながら復習（SRS）で記憶を定着させます。' },
+    test:  { label: 'テストデッキ', short: 'テスト', icon: '📝', badgeClass: 'bg-amber-500/10 text-amber-500 border-amber-500/40', desc: '択一選択・文字入力の問題のみ。最後に一括採点して、正答率（％）を表示します。' }
+};
+let dashboardMode = 'study';        // ダッシュボードの表示モード: 'study' | 'test'
+let manageDeckTypeFilter = 'ALL';   // デッキ管理の絞り込み: 'ALL' | 'study' | 'test'
+let deckModalType = 'study';
+function getDeckType(deck) { return deck && deck.type === 'test' ? 'test' : 'study'; }
+function getDeckOf(question) { return (state.decks || []).find(d => d.id === question.deckId); }
+function shuffleArray(arr) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+}
+
 function loadPreferences() {
     try {
         const raw = localStorage.getItem(PREFS_STORAGE_KEY);
@@ -192,6 +216,7 @@ function loadPreferences() {
         const prefs = JSON.parse(raw);
         if (typeof prefs.audioSoundEnabled === 'boolean') audioSoundEnabled = prefs.audioSoundEnabled;
         if (typeof prefs.dueOnlyStudyEnabled === 'boolean') dueOnlyStudyEnabled = prefs.dueOnlyStudyEnabled;
+        if (prefs.dashboardMode === 'study' || prefs.dashboardMode === 'test') dashboardMode = prefs.dashboardMode;
         if (Array.isArray(prefs.srsIntervals) && prefs.srsIntervals.length === SRS_DEFAULT_INTERVALS.length) {
             srsIntervals = prefs.srsIntervals.map((v, i) => {
                 const n = Math.round(Number(v));
@@ -216,6 +241,13 @@ function loadPreferences() {
                 }
             });
         }
+        if (prefs.pachinkoEnabledEffects && typeof prefs.pachinkoEnabledEffects === 'object') {
+            PACHINKO_EFFECT_CATALOG.forEach(item => {
+                if (typeof prefs.pachinkoEnabledEffects[item.id] === 'boolean') {
+                    pachinkoEnabledEffects[item.id] = prefs.pachinkoEnabledEffects[item.id];
+                }
+            });
+        }
         if (prefs.dopagakiEffectSpeeds && typeof prefs.dopagakiEffectSpeeds === 'object') {
             DOPAGAKI_EFFECT_CATALOG.forEach(item => {
                 const v = prefs.dopagakiEffectSpeeds[item.id];
@@ -227,17 +259,21 @@ function loadPreferences() {
 
 function savePreferences() {
     try {
-        localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({
+        const prefsJson = JSON.stringify({
             audioSoundEnabled,
             dopagakiSwitchEnabled,
             dopagakiSpeed,
             dopagakiEnabledEffects,
             dopagakiEffectSpeeds,
+            pachinkoEnabledEffects,
             dueOnlyStudyEnabled,
+            dashboardMode,
             srsMode,
             srsIntervals,
             srsGrowthFactor
-        }));
+        });
+        if (window.QuizSync) QuizSync.savePrefs(prefsJson);   // localStorage(バックアップ) + SQLite
+        else localStorage.setItem(PREFS_STORAGE_KEY, prefsJson);
     } catch (e) {}
 }
 
@@ -550,8 +586,10 @@ function applyTheme(theme) {
     }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     initTheme();
+    // 学習データの保存先は SQLite (server.py)。先にサーバーのデータを読み込む（繋がらなければ localStorage のみ）
+    if (window.QuizSync) { try { await QuizSync.boot(); } catch (e) { console.warn('[sqlite-sync] boot failed', e); } }
     loadPreferences();
     syncAudioSoundUI();
     syncDopagakiSwitchUI();
@@ -559,6 +597,8 @@ document.addEventListener('DOMContentLoaded', () => {
     syncDueOnlyToggleUI();
     renderSrsSettingsUI();
     syncDopagakiEffectsUI();
+    syncPachinkoEffectsUI();
+    syncDashboardModeUI();
     setDopagakiSpeed(dopagakiSpeed);
     lucide.createIcons();
     loadState();
@@ -797,22 +837,23 @@ function syncDopagakiSwitchUI() {
 
 
 // パチンコ演出ライブラリ。ファイル名の先頭を2d_/3d_にして形式を明示。
-const PACHINKO_EFFECTS = {
-    correct: [
-        { type: '2d', file: '2d_パチンコ風 正解演出(雷×花火).html', duration: 8400 },
-        { type: '2d', file: '2d_打ち上げ花火_正解演出.html', duration: 9200 },
-        { type: '3d', file: '3d_パチンコ風 正解演出.html', duration: 12100 },
-        { type: '3d', file: '3d_パチンコ風 正解vs不正解 正解勝利演出.html', duration: 12700 }
-    ],
-    incorrect: [
-        { type: '2d', file: '2d_パチンコ風 不正解演出.html', duration: 7200 },
-        { type: '2d', file: '2d_パチンコ風 不正解演出(警告×グリッチ崩壊).html', duration: 7400 },
-        { type: '2d', file: '2d_打ち上げ花火_不正解演出.html', duration: 9200 },
-        { type: '3d', file: '3d_パチンコ風 不正解→正解演出.html', duration: 12100 },
-        { type: '3d', file: '3d_パチンコ風 正解→不正解演出.html', duration: 13600 },
-        { type: '3d', file: '3d_パチンコ風 正解vs不正解 激突演出.html', duration: 12700 }
-    ]
-};
+// result: 'correct' | 'incorrect'（どちらの結果で再生するか）
+const PACHINKO_EFFECT_CATALOG = [
+    { id: 'c2dThunder',   result: 'correct',   type: '2d', code: 'C-01', name: '雷×花火', desc: '2D / 雷と花火の正解演出', file: '2d_パチンコ風 正解演出(雷×花火).html', duration: 8400 },
+    { id: 'c2dFireworks', result: 'correct',   type: '2d', code: 'C-02', name: '打ち上げ花火', desc: '2D / 打ち上げ花火の正解演出', file: '2d_打ち上げ花火_正解演出.html', duration: 9200 },
+    { id: 'c3dBasic',     result: 'correct',   type: '3d', code: 'C-03', name: 'パチンコ風 正解演出', desc: '3D / 王道の正解演出', file: '3d_パチンコ風 正解演出.html', duration: 12100 },
+    { id: 'c3dWin',       result: 'correct',   type: '3d', code: 'C-04', name: '正解勝利演出', desc: '3D / 正解vs不正解の激突で正解が勝利', file: '3d_パチンコ風 正解vs不正解 正解勝利演出.html', duration: 12700 },
+    { id: 'c3dReverse',   result: 'correct',   type: '3d', code: 'C-05', name: '不正解→正解演出', desc: '3D / 不正解から正解へ逆転', file: '3d_パチンコ風 不正解→正解演出.html', duration: 12100 },
+    { id: 'i2dBasic',     result: 'incorrect', type: '2d', code: 'I-01', name: 'パチンコ風 不正解演出', desc: '2D / 王道の不正解演出', file: '2d_パチンコ風 不正解演出.html', duration: 7200 },
+    { id: 'i2dGlitch',    result: 'incorrect', type: '2d', code: 'I-02', name: '警告×グリッチ崩壊', desc: '2D / 警告表示とグリッチ崩壊', file: '2d_パチンコ風 不正解演出(警告×グリッチ崩壊).html', duration: 7400 },
+    { id: 'i2dFireworks', result: 'incorrect', type: '2d', code: 'I-03', name: '打ち上げ花火（不正解）', desc: '2D / 不発の打ち上げ花火', file: '2d_打ち上げ花火_不正解演出.html', duration: 9200 },
+    { id: 'i3dReverse',   result: 'incorrect', type: '3d', code: 'I-04', name: '正解→不正解演出', desc: '3D / 正解から不正解へ転落', file: '3d_パチンコ風 正解→不正解演出.html', duration: 13600 },
+    { id: 'i3dClash',     result: 'incorrect', type: '3d', code: 'I-05', name: '正解vs不正解 激突演出', desc: '3D / 激突して不正解が勝つ', file: '3d_パチンコ風 正解vs不正解 激突演出.html', duration: 12700 }
+];
+let pachinkoEnabledEffects = PACHINKO_EFFECT_CATALOG.reduce((acc, item) => {
+    acc[item.id] = true;
+    return acc;
+}, {});
 let pachinkoOverlayTimer = null;
 function togglePachinkoSwitch() {
     pachinkoSwitchEnabled = !pachinkoSwitchEnabled;
@@ -831,15 +872,24 @@ function syncPachinkoSwitchUI() {
     document.querySelectorAll('.pachinko-toggle-state-label').forEach(label => {
         label.textContent = pachinkoSwitchEnabled ? 'ON' : 'OFF';
     });
+    const subSettingsEl = document.getElementById('pachinko-sub-settings');
+    if (subSettingsEl) subSettingsEl.classList.toggle('hidden', !pachinkoSwitchEnabled);
+    if (!pachinkoSwitchEnabled) closeModal('modal-pachinko-effects');
 }
 function playPachinkoEffect(isCorrect, onComplete) {
     if (!pachinkoSwitchEnabled) { if (onComplete) onComplete(); return; }
-    const pool = PACHINKO_EFFECTS[isCorrect ? 'correct' : 'incorrect'];
-    // 8割2D・2割3D。該当結果の素材がある形式から選ぶ。
-    const use2d = Math.random() < 0.8;
-    const preferredType = use2d ? '2d' : '3d';
-    const candidates = pool.filter(item => item.type === preferredType);
-    const selected = candidates[Math.floor(Math.random() * candidates.length)] || pool[0];
+    // 設定でONになっている演出だけから選ぶ。
+    const pool = PACHINKO_EFFECT_CATALOG.filter(item =>
+        item.result === (isCorrect ? 'correct' : 'incorrect') && pachinkoEnabledEffects[item.id] !== false);
+    if (pool.length === 0) { if (onComplete) onComplete(); return; }
+    // 8割2D・2割3D。選んだ形式にONの演出がなければ、もう一方の形式から選ぶ。
+    const preferredType = Math.random() < 0.8 ? '2d' : '3d';
+    let candidates = pool.filter(item => item.type === preferredType);
+    if (candidates.length === 0) candidates = pool;
+    const selected = candidates[Math.floor(Math.random() * candidates.length)];
+    runPachinkoOverlay(selected, onComplete);
+}
+function runPachinkoOverlay(selected, onComplete) {
     const old = document.getElementById('pachinko-effect-overlay');
     if (old) old.remove();
     clearTimeout(pachinkoOverlayTimer);
@@ -979,6 +1029,99 @@ function setAllDopagakiEffects(enabled) {
     renderDopagakiEffectsModalList();
 }
 
+// ---- パチンコ演出の個別設定 ----
+function syncPachinkoEffectsUI() {
+    const total = PACHINKO_EFFECT_CATALOG.length;
+    const enabledCount = PACHINKO_EFFECT_CATALOG.filter(item => pachinkoEnabledEffects[item.id] !== false).length;
+    const badge = document.getElementById('pachinko-effects-count-badge');
+    if (badge) badge.textContent = `${enabledCount} / ${total} 有効`;
+    const modalCount = document.getElementById('pachinko-effects-modal-count');
+    if (modalCount) {
+        modalCount.textContent = enabledCount === 0
+            ? `0 / ${total} 種類が有効（演出は再生されません）`
+            : `${enabledCount} / ${total} 種類が有効`;
+    }
+}
+
+function renderPachinkoEffectsModalList() {
+    const listEl = document.getElementById('pachinko-effects-modal-list');
+    if (!listEl) return;
+    const sections = [
+        { result: 'correct', title: '正解のときの演出', cls: 'text-emerald-400' },
+        { result: 'incorrect', title: '不正解のときの演出', cls: 'text-rose-400' }
+    ];
+    listEl.innerHTML = sections.map(sec => {
+        const items = PACHINKO_EFFECT_CATALOG.filter(item => item.result === sec.result);
+        const onCount = items.filter(item => pachinkoEnabledEffects[item.id] !== false).length;
+        const rows = items.map(item => {
+            const isEnabled = pachinkoEnabledEffects[item.id] !== false;
+            const secLabel = (item.duration / 1000).toFixed(1) + 's';
+            return `
+            <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-cyber-surface border border-cyber-border">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="px-1.5 py-0.5 rounded bg-cyber-cyan/10 border border-cyber-cyan/30 text-[10px] font-mono font-bold text-cyber-cyan">${escapeHTML(item.code)}</span>
+                        <span class="text-xs font-bold text-white">${escapeHTML(item.name)}</span>
+                        <span class="px-1.5 py-0.5 rounded bg-cyber-bg border border-cyber-border text-[10px] font-mono text-slate-400">${item.type.toUpperCase()}</span>
+                        <span class="px-1.5 py-0.5 rounded bg-cyber-bg border border-cyber-border text-[10px] font-mono text-slate-400">${secLabel}</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-0.5 truncate">${escapeHTML(item.desc)}</p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="previewSinglePachinkoEffect('${item.id}')" title="${escapeHTML(item.name)}をテスト再生" class="px-2.5 py-1.5 rounded-lg border border-cyber-border bg-cyber-bg hover:border-cyber-cyan text-slate-300 hover:text-cyber-cyan text-[11px] font-mono font-semibold flex items-center gap-1 transition-all">
+                        <i data-lucide="play" class="w-3 h-3"></i>
+                        <span>テスト</span>
+                    </button>
+                    <button type="button" role="switch" aria-checked="${isEnabled}" aria-label="${escapeHTML(item.name)}のオン／オフ" data-enabled="${isEnabled}" onclick="toggleSinglePachinkoEffect('${item.id}')" class="dopagaki-toggle shrink-0 flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[11px] font-mono font-bold transition-all">
+                        <span class="min-w-6 text-center">${isEnabled ? 'ON' : 'OFF'}</span>
+                        <span class="dopagaki-switch-track" aria-hidden="true"><span class="dopagaki-switch-thumb"></span></span>
+                    </button>
+                </div>
+            </div>`;
+        }).join('');
+        return `
+        <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2 pt-1">
+                <span class="text-xs font-bold ${sec.cls}">${sec.title}</span>
+                <div class="flex items-center gap-1.5">
+                    <span class="text-[10px] font-mono text-slate-500">${onCount} / ${items.length}</span>
+                    <button type="button" onclick="setPachinkoEffectsByResult('${sec.result}', true)" class="px-2 py-0.5 rounded-md border border-cyber-cyan/40 bg-cyber-cyan/10 hover:bg-cyber-cyan/20 text-cyber-cyan text-[10px] font-mono font-bold transition-all">ON</button>
+                    <button type="button" onclick="setPachinkoEffectsByResult('${sec.result}', false)" class="px-2 py-0.5 rounded-md border border-cyber-border bg-cyber-surface hover:bg-cyber-card text-slate-300 text-[10px] font-mono font-bold transition-all">OFF</button>
+                </div>
+            </div>
+            ${rows}
+        </div>`;
+    }).join('');
+    if (window.lucide) lucide.createIcons();
+    syncPachinkoEffectsUI();
+}
+
+function openPachinkoEffectsModal() {
+    renderPachinkoEffectsModalList();
+    openModal('modal-pachinko-effects');
+    if (window.lucide) lucide.createIcons();
+}
+
+function toggleSinglePachinkoEffect(effectId) {
+    pachinkoEnabledEffects[effectId] = !(pachinkoEnabledEffects[effectId] !== false);
+    savePreferences();
+    renderPachinkoEffectsModalList();
+}
+
+function setPachinkoEffectsByResult(result, enabled) {
+    PACHINKO_EFFECT_CATALOG.forEach(item => {
+        if (result === 'all' || item.result === result) pachinkoEnabledEffects[item.id] = Boolean(enabled);
+    });
+    savePreferences();
+    renderPachinkoEffectsModalList();
+}
+
+function previewSinglePachinkoEffect(effectId) {
+    // テスト再生はON/OFF設定やスイッチ状態に関係なく再生する。
+    const item = PACHINKO_EFFECT_CATALOG.find(e => e.id === effectId);
+    if (item) runPachinkoOverlay(item);
+}
+
 function playKyuinSound() {
     if (!audioSoundEnabled) return;
     try {
@@ -1072,6 +1215,7 @@ function loadState() {
             state = JSON.parse(stored);
             if (!Array.isArray(state.decks)) state.decks = cloneInitialState().decks;
             if (!Array.isArray(state.questions)) state.questions = cloneInitialState().questions;
+            state.decks.forEach(d => { if (d.type !== 'test') d.type = 'study'; if (d.type === 'test' && !Array.isArray(d.testHistory)) d.testHistory = []; });
             if (!Array.isArray(state.historyLogs)) {
                 state.historyLogs = buildDefaultHistoryLogs();
             }
@@ -1088,7 +1232,9 @@ function loadState() {
 }
 
 function saveState() {
-    localStorage.setItem('app_quiz_state_v05', JSON.stringify(state));
+    const json = JSON.stringify(state);
+    if (window.QuizSync) QuizSync.saveState(json);   // localStorage(バックアップ) + SQLite
+    else localStorage.setItem('app_quiz_state_v05', json);
 }
 
 
@@ -1109,6 +1255,7 @@ function switchTab(tabId) {
         hideFinalCorrectResultImmediate();
         isAnsweringLocked = false;
         saveTextNoteToCard();
+        testSession = null;
     }
 
     document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
@@ -1122,6 +1269,7 @@ function switchTab(tabId) {
 
     if (tabId === 'dashboard') renderDashboard();
     if (tabId === 'decks') renderCrudTab();
+    if (tabId === 'json' && typeof renderJsonTab === 'function') renderJsonTab();
     if (tabId === 'analytics') { weeklyOffset = 0; calendarMonthOffset = 0; renderAnalyticsTab(); }
 
     if (window.innerWidth < 1024) closeSidebarMobile();
@@ -1208,11 +1356,47 @@ function renderDashboard() {
         accuracyEl.innerText = `${pct}%`;
     }
 
-    const dueCount = (state.questions || []).filter(isCardDue).length;
+    const dueCount = (state.questions || []).filter(q => getDeckType(getDeckOf(q)) === 'study' && isCardDue(q)).length;
     document.getElementById('stat-due-cards').innerText = dueCount;
     document.getElementById('sidebar-due-badge').innerText = `${dueCount} 復習期日`;
 
+    syncDashboardModeUI();
     renderDecks();
+}
+
+function setDashboardMode(mode) {
+    if (mode !== 'study' && mode !== 'test') return;
+    dashboardMode = mode;
+    savePreferences();
+    syncDashboardModeUI();
+    renderDecks();
+}
+
+function syncDashboardModeUI() {
+    const isTest = dashboardMode === 'test';
+    const base = 'px-4 py-2 rounded-lg text-xs font-bold font-mono transition-all flex items-center gap-1.5 ';
+    const studyBtn = document.getElementById('dashboard-mode-study');
+    const testBtn = document.getElementById('dashboard-mode-test');
+    if (studyBtn) {
+        studyBtn.className = base + (!isTest ? 'bg-cyber-cyan text-black shadow' : 'text-slate-400 hover:text-white');
+        studyBtn.setAttribute('aria-selected', String(!isTest));
+    }
+    if (testBtn) {
+        testBtn.className = base + (isTest ? 'bg-amber-400 text-black shadow' : 'text-slate-400 hover:text-white');
+        testBtn.setAttribute('aria-selected', String(isTest));
+    }
+    const desc = document.getElementById('dashboard-mode-desc');
+    if (desc) desc.textContent = isTest
+        ? 'テストデッキを表示中。全問に答えてから一括採点し、最後に正答率（％）を表示します。'
+        : '学習デッキを表示中。1問ずつ答え合わせしながら、復習スケジュールに沿って学習します。';
+    const heading = document.getElementById('dashboard-deck-heading');
+    if (heading) heading.textContent = isTest ? 'テストデッキ一覧' : '学習デッキ一覧';
+    const sub = document.getElementById('dashboard-deck-subheading');
+    if (sub) sub.textContent = isTest
+        ? '受けたいテストを選んで開始できます（択一選択・文字入力）'
+        : 'カード形式・問題形式を含むデッキを選択して学習を開始できます';
+    const quick = document.getElementById('dashboard-quick-start-btn');
+    if (quick) quick.classList.toggle('hidden', isTest);
 }
 
 function renderDecks() {
@@ -1220,19 +1404,35 @@ function renderDecks() {
     const query = (document.getElementById('deck-search-input').value || '').toLowerCase();
     grid.innerHTML = '';
 
-    const filtered = (state.decks || []).filter(d =>
+    const isTestMode = dashboardMode === 'test';
+    const modeDecks = (state.decks || []).filter(d => getDeckType(d) === dashboardMode);
+    const filtered = modeDecks.filter(d =>
         (d.name || '').toLowerCase().includes(query) || (d.desc || '').toLowerCase().includes(query)
     );
+
+    if (filtered.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'col-span-full text-xs text-slate-400 text-center p-8 rounded-xl border border-dashed border-cyber-border leading-relaxed';
+        empty.textContent = modeDecks.length === 0
+            ? (isTestMode
+                ? 'テストデッキがありません。「デッキ管理」で種類を「テストデッキ」にして作成してください。'
+                : '学習デッキがありません。「デッキ管理」から作成してください。')
+            : '一致するデッキがありません。検索語を変更してください。';
+        grid.appendChild(empty);
+        return;
+    }
 
     filtered.forEach(deck => {
         const deckQuestions = (state.questions || []).filter(q => q.deckId === deck.id);
         const dueCount = deckQuestions.filter(isCardDue).length;
+        const meta = DECK_TYPE_META[getDeckType(deck)];
+        const actionLabel = isTestMode ? 'テスト開始' : '学習開始';
 
         const card = document.createElement('div');
-        card.className = 'group glass-panel p-5 rounded-xl border border-cyber-border hover:border-cyber-cyan/60 hover:shadow-lg hover:shadow-cyan-500/10 active:scale-[0.99] transition-all flex flex-col justify-between space-y-4 cursor-pointer';
+        card.className = 'group glass-panel p-5 rounded-xl border border-cyber-border hover:border-cyber-cyan/60 hover:shadow-lg hover:shadow-cyan-500/10 active:scale-[0.99] transition-all flex flex-col justify-between gap-4 cursor-pointer';
         card.setAttribute('role', 'button');
         card.setAttribute('tabindex', '0');
-        card.setAttribute('aria-label', `${deck.name || '名称未設定'} の学習を開始`);
+        card.setAttribute('aria-label', `${deck.name || '名称未設定'} の${actionLabel}`);
         card.addEventListener('click', () => startSession(deck.id));
         card.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -1247,8 +1447,8 @@ function renderDecks() {
         const metaRow = document.createElement('div');
         metaRow.className = 'flex items-center justify-between';
         const badge = document.createElement('span');
-        badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-blue-500/10 text-blue-500 border border-blue-500/30';
-        badge.textContent = 'DECK';
+        badge.className = `text-[10px] font-mono px-2 py-0.5 rounded border ${meta.badgeClass}`;
+        badge.textContent = `${meta.icon} ${meta.label}`;
         const countSpan = document.createElement('span');
         countSpan.className = 'text-xs text-slate-400 font-mono';
         countSpan.textContent = `${deckQuestions.length} 問登録`;
@@ -1265,23 +1465,32 @@ function renderDecks() {
         topWrap.append(metaRow, titleEl, descEl);
 
         const footer = document.createElement('div');
-        footer.className = 'pt-3 border-t border-cyber-border/50 flex items-center justify-between';
+        footer.className = 'pt-3 border-t border-cyber-border/50 flex items-center justify-between gap-2';
 
-        const dueEl = document.createElement('div');
-        dueEl.className = 'text-[11px] font-mono text-cyber-warning flex items-center gap-1';
-        dueEl.innerHTML = '<i data-lucide="clock" class="w-3.5 h-3.5"></i> ';
-        dueEl.appendChild(document.createTextNode(`復習待ち: ${dueCount}`));
+        const infoEl = document.createElement('div');
+        if (isTestMode) {
+            const hist = Array.isArray(deck.testHistory) ? deck.testHistory : [];
+            infoEl.className = 'text-[11px] font-mono text-amber-500 flex items-center gap-1 min-w-0';
+            infoEl.innerHTML = '<i data-lucide="target" class="w-3.5 h-3.5 shrink-0"></i> ';
+            const last = hist[hist.length - 1];
+            const best = hist.reduce((m, r) => Math.max(m, Number(r.percent) || 0), 0);
+            infoEl.appendChild(document.createTextNode(last ? `前回 ${last.percent}% / 最高 ${best}%` : '未受験'));
+        } else {
+            infoEl.className = 'text-[11px] font-mono text-cyber-warning flex items-center gap-1';
+            infoEl.innerHTML = '<i data-lucide="clock" class="w-3.5 h-3.5"></i> ';
+            infoEl.appendChild(document.createTextNode(`復習待ち: ${dueCount}`));
+        }
 
         const startBtn = document.createElement('button');
         startBtn.type = 'button';
-        startBtn.className = 'deck-start-btn px-3 py-1.5 bg-cyber-surface group-hover:bg-cyber-cyan group-hover:text-black hover:bg-cyber-cyan hover:text-black border border-cyber-cyan/40 text-cyber-cyan rounded-lg text-xs font-bold font-mono flex items-center gap-1 transition-all';
-        startBtn.innerHTML = '学習開始 <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>';
+        startBtn.className = 'deck-start-btn shrink-0 px-3 py-1.5 bg-cyber-surface group-hover:bg-cyber-cyan group-hover:text-black hover:bg-cyber-cyan hover:text-black border border-cyber-cyan/40 text-cyber-cyan rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all';
+        startBtn.innerHTML = `${actionLabel} <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>`;
         startBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             startSession(deck.id);
         });
 
-        footer.append(dueEl, startBtn);
+        footer.append(infoEl, startBtn);
         card.append(topWrap, footer);
         grid.appendChild(card);
     });
@@ -1312,6 +1521,7 @@ function renderManageDeckSelector() {
     const searchInput = document.getElementById('manage-deck-search-input');
     const searchQuery = searchInput ? searchInput.value.trim().toLocaleLowerCase() : '';
     const searchCount = document.getElementById('manage-deck-search-count');
+    syncManageDeckTypeFilterUI();
 
     if (decks.length === 0) {
         if (searchCount) searchCount.textContent = '0 / 0 デッキ';
@@ -1323,6 +1533,7 @@ function renderManageDeckSelector() {
     }
 
     const visibleDecks = decks.filter(deck => {
+        if (manageDeckTypeFilter !== 'ALL' && getDeckType(deck) !== manageDeckTypeFilter) return false;
         if (!searchQuery) return true;
         const searchableText = `${deck.name || ''} ${deck.desc || ''}`.toLocaleLowerCase();
         return searchableText.includes(searchQuery);
@@ -1332,7 +1543,7 @@ function renderManageDeckSelector() {
     if (visibleDecks.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'col-span-full text-xs text-slate-400 text-center p-6 rounded-xl border border-dashed border-cyber-border';
-        empty.textContent = '一致するデッキがありません。検索語を変更してください。';
+        empty.textContent = '一致するデッキがありません。検索語や種類の絞り込みを変更してください。';
         grid.appendChild(empty);
         return;
     }
@@ -1348,8 +1559,9 @@ function renderManageDeckSelector() {
         const top = document.createElement('div');
         top.className = 'flex items-center justify-between w-full gap-2';
         const status = document.createElement('span');
-        status.className = 'text-[10px] font-mono px-2 py-0.5 rounded bg-cyber-surface text-cyber-cyan border border-cyber-cyan/30';
-        status.textContent = 'DECK';
+        const deckMeta = DECK_TYPE_META[getDeckType(deck)];
+        status.className = `text-[10px] font-mono px-2 py-0.5 rounded border ${deckMeta.badgeClass}`;
+        status.textContent = `${deckMeta.icon} ${deckMeta.label}`;
         const count = document.createElement('span');
         count.className = 'text-[11px] font-mono text-slate-400';
         count.textContent = `${qCount} 問`;
@@ -1380,6 +1592,33 @@ function renderManageDeckSelector() {
     if (window.lucide) lucide.createIcons();
 }
 
+function setManageDeckTypeFilter(filter) {
+    if (filter !== 'ALL' && filter !== 'study' && filter !== 'test') return;
+    manageDeckTypeFilter = filter;
+    renderManageDeckSelector();
+}
+
+function syncManageDeckTypeFilterUI() {
+    const decks = Array.isArray(state.decks) ? state.decks : [];
+    const counts = {
+        ALL: decks.length,
+        study: decks.filter(d => getDeckType(d) === 'study').length,
+        test: decks.filter(d => getDeckType(d) === 'test').length
+    };
+    document.querySelectorAll('#manage-deck-type-filter .manage-type-chip').forEach(btn => {
+        const f = btn.dataset.filter;
+        const active = f === manageDeckTypeFilter;
+        const activeCls = f === 'test'
+            ? 'border-amber-400 bg-amber-400/20 text-amber-500'
+            : 'border-cyber-cyan bg-cyber-cyan/20 text-cyber-cyan';
+        btn.className = 'manage-type-chip px-3 py-1.5 rounded-lg border text-[11px] font-mono font-bold transition-all '
+            + (active ? activeCls : 'border-cyber-border bg-cyber-bg text-slate-300 hover:border-cyber-cyan');
+        btn.setAttribute('aria-pressed', String(active));
+        const c = btn.querySelector('.manage-type-count');
+        if (c) c.textContent = String(counts[f] ?? 0);
+    });
+}
+
 function renderManageDeckScreen() {
     const listView = document.getElementById('manage-deck-list-view');
     const detailView = document.getElementById('manage-deck-detail-view');
@@ -1399,6 +1638,12 @@ function renderManageDeckScreen() {
         if (title) title.textContent = selectedDeck.name || '名称未設定';
         if (description) description.textContent = selectedDeck.desc || '説明なし';
         if (count) count.textContent = `${questions.length} 問登録済み`;
+        const typeBadge = document.getElementById('manage-selected-deck-type-badge');
+        if (typeBadge) {
+            const m = DECK_TYPE_META[getDeckType(selectedDeck)];
+            typeBadge.className = `text-[10px] font-mono px-2 py-0.5 rounded border ${m.badgeClass}`;
+            typeBadge.textContent = `${m.icon} ${m.label}`;
+        }
     }
     if (window.lucide) lucide.createIcons();
 }
@@ -1531,9 +1776,14 @@ function renderCrudQuestionList() {
 }
 
 function startSession(deckId) {
+    if (deckId !== 'ALL') {
+        const targetDeck = (state.decks || []).find(d => d.id === deckId);
+        if (getDeckType(targetDeck) === 'test') { startTestSession(deckId); return; }
+    }
     let pool = [];
     if (deckId === 'ALL') {
-        pool = [...(state.questions || [])];
+        // 全デッキ混合は学習デッキの問題だけを対象にする（テストデッキは含めない）
+        pool = (state.questions || []).filter(q => getDeckType(getDeckOf(q)) === 'study');
         document.getElementById('session-deck-title').innerText = "全デッキ混合セッション";
     } else {
         pool = (state.questions || []).filter(q => q.deckId === deckId);
@@ -1542,7 +1792,7 @@ function startSession(deckId) {
     }
 
     if (pool.length === 0) {
-        alert("このデッキにはまだ問題が登録されていません。問題を追加してください。");
+        alert(deckId === 'ALL' ? "学習デッキに問題が登録されていません。問題を追加してください。" : "このデッキにはまだ問題が登録されていません。問題を追加してください。");
         return;
     }
 
@@ -1561,10 +1811,363 @@ function startSession(deckId) {
 
     sessionIndex = 0;
     sessionSeconds = 0;
+    testSession = null;
     document.getElementById('session-timer').innerText = '00:00';
+    setStudyScreenMode('study');
     switchTab('study');
     startSessionTimer();
     loadCurrentStudyCard();
+}
+
+// =====================================================================
+// テストモード: 全問に答えてから一括採点し、最後に正答率(％)を表示する
+// =====================================================================
+let testSession = null;
+let testResultFilter = 'all'; // 'all' | 'wrong'
+
+function setStudyScreenMode(mode) {
+    const isTest = mode === 'test';
+    const show = (id, visible) => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', !visible); };
+    show('test-study-container', isTest);
+    show('test-result-container', false);
+    show('study-notes-panel', !isTest);
+    show('study-dopagaki-toggle-btn', !isTest);
+    show('study-pachinko-toggle-btn', !isTest);
+    if (isTest) {
+        show('card-study-container', false);
+        show('quiz-study-container', false);
+        hideFinalCorrectResultImmediate();
+    }
+}
+
+function startTestSession(deckId) {
+    const deck = (state.decks || []).find(d => d.id === deckId);
+    if (!deck) return;
+    const allQuestions = (state.questions || []).filter(q => q.deckId === deckId);
+    if (allQuestions.length === 0) {
+        alert("このデッキにはまだ問題が登録されていません。問題を追加してください。");
+        return;
+    }
+    const gradable = allQuestions.filter(q => q.format === 'QUIZ_SINGLE' || q.format === 'QUIZ_TEXT');
+    if (gradable.length === 0) {
+        alert("このテストデッキには、自動採点できる問題（択一選択・文字入力）がありません。問題形式の問題を追加してください。");
+        return;
+    }
+
+    const items = shuffleArray(gradable).map(card => {
+        let options = null;
+        if (card.format === 'QUIZ_SINGLE') {
+            const correctIdx = Number.isInteger(card.correctIndex) ? card.correctIndex : 0;
+            options = shuffleArray((card.options || []).map((text, idx) => ({ text, isCorrect: idx === correctIdx })));
+        }
+        return { card, options, selectedIdx: null, textAnswer: '' };
+    });
+
+    testSession = {
+        deckId,
+        deckName: deck.name || '名称未設定',
+        items,
+        index: 0,
+        finished: false,
+        skipped: allQuestions.length - gradable.length,
+        summary: null
+    };
+    testResultFilter = 'all';
+    currentSessionCards = [];
+    sessionIndex = 0;
+    sessionSeconds = 0;
+    stopAllRotatingCorrectEffects();
+    document.getElementById('session-deck-title').innerText = `【テスト】${testSession.deckName}`;
+    document.getElementById('session-timer').innerText = '00:00';
+    setStudyScreenMode('test');
+    switchTab('study');
+    startSessionTimer();
+    renderTestQuestion();
+    if (window.lucide) lucide.createIcons();
+}
+
+function isTestItemAnswered(item) {
+    if (item.card.format === 'QUIZ_SINGLE') return item.selectedIdx !== null;
+    return (item.textAnswer || '').trim() !== '';
+}
+
+function updateTestProgress() {
+    const ts = testSession;
+    if (!ts) return;
+    const total = ts.items.length;
+    const answered = ts.items.filter(isTestItemAnswered).length;
+    const progressEl = document.getElementById('session-progress-text');
+    if (progressEl) progressEl.innerText = `問題 ${ts.index + 1} / ${total}（回答済み ${answered}）`;
+    const summaryEl = document.getElementById('test-answered-summary');
+    if (summaryEl) summaryEl.textContent = `回答済み ${answered} / ${total}`;
+    renderTestNavigator();
+}
+
+function renderTestNavigator() {
+    const ts = testSession;
+    const nav = document.getElementById('test-navigator');
+    if (!ts || !nav) return;
+    nav.innerHTML = '';
+    ts.items.forEach((item, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const answered = isTestItemAnswered(item);
+        btn.className = 'w-8 h-8 rounded-lg text-[11px] font-mono font-bold border transition-all '
+            + (answered ? 'bg-amber-500/20 border-amber-500/60 text-amber-500' : 'bg-cyber-bg border-cyber-border text-slate-400 hover:border-amber-400')
+            + (idx === ts.index ? ' ring-2 ring-cyber-cyan' : '');
+        btn.textContent = String(idx + 1);
+        btn.setAttribute('aria-label', `問題${idx + 1}${answered ? '（回答済み）' : '（未回答）'}`);
+        btn.addEventListener('click', () => jumpToTestQuestion(idx));
+        nav.appendChild(btn);
+    });
+}
+
+function renderTestQuestion() {
+    const ts = testSession;
+    if (!ts) return;
+    const item = ts.items[ts.index];
+    const card = item.card;
+    const total = ts.items.length;
+
+    document.getElementById('test-question-number').textContent = `Q${ts.index + 1} / ${total}`;
+    document.getElementById('test-question-text').textContent = card.prompt || '';
+    document.getElementById('test-type-badge').textContent = card.format === 'QUIZ_SINGLE' ? '択一選択' : '文字入力';
+
+    const optsContainer = document.getElementById('test-options-container');
+    const textWrap = document.getElementById('test-text-input-container');
+    const inputEl = document.getElementById('test-user-input');
+    if (card.format === 'QUIZ_SINGLE') {
+        textWrap.classList.add('hidden');
+        optsContainer.classList.remove('hidden');
+        optsContainer.innerHTML = '';
+        item.options.forEach((opt, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            const selected = item.selectedIdx === idx;
+            btn.className = selected
+                ? 'w-full text-left p-3 rounded-xl bg-amber-500/15 border border-amber-400 ring-2 ring-amber-400/60 text-xs text-white font-mono font-bold transition-all'
+                : 'w-full text-left p-3 rounded-xl bg-cyber-bg border border-cyber-border hover:border-amber-400 text-xs text-slate-200 transition-all font-mono';
+            btn.setAttribute('aria-pressed', String(selected));
+            btn.textContent = `${String.fromCharCode(65 + idx)}. ${opt.text}`;
+            btn.addEventListener('click', () => selectTestOption(idx));
+            optsContainer.appendChild(btn);
+        });
+    } else {
+        optsContainer.classList.add('hidden');
+        optsContainer.innerHTML = '';
+        textWrap.classList.remove('hidden');
+        if (inputEl) inputEl.value = item.textAnswer || '';
+    }
+
+    const prevBtn = document.getElementById('test-prev-btn');
+    const nextBtn = document.getElementById('test-next-btn');
+    if (prevBtn) prevBtn.disabled = ts.index === 0;
+    if (nextBtn) nextBtn.textContent = ts.index === total - 1 ? '採点する ✔' : '次の問題 →';
+    updateTestProgress();
+}
+
+function selectTestOption(idx) {
+    const ts = testSession;
+    if (!ts || ts.finished) return;
+    ts.items[ts.index].selectedIdx = idx;
+    renderTestQuestion();
+}
+
+function onTestTextInput(value) {
+    const ts = testSession;
+    if (!ts || ts.finished) return;
+    ts.items[ts.index].textAnswer = value;
+    updateTestProgress();
+}
+
+function onTestTextKeydown(e) {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    const ts = testSession;
+    if (ts && ts.index < ts.items.length - 1) goTestQuestion(1);
+}
+
+function goTestQuestion(delta) {
+    const ts = testSession;
+    if (!ts || ts.finished) return;
+    jumpToTestQuestion(ts.index + delta);
+}
+
+function jumpToTestQuestion(idx) {
+    const ts = testSession;
+    if (!ts || ts.finished) return;
+    if (idx < 0 || idx >= ts.items.length) return;
+    ts.index = idx;
+    renderTestQuestion();
+}
+
+function onTestNextClick() {
+    const ts = testSession;
+    if (!ts || ts.finished) return;
+    if (ts.index === ts.items.length - 1) requestTestGrading();
+    else goTestQuestion(1);
+}
+
+function requestTestGrading() {
+    const ts = testSession;
+    if (!ts || ts.finished) return;
+    const unanswered = ts.items.filter(item => !isTestItemAnswered(item)).length;
+    const message = unanswered > 0
+        ? `未回答の問題が ${unanswered} 問あります。未回答は不正解として採点します。\n採点しますか？（採点後は答えを変更できません）`
+        : '採点しますか？（採点後は答えを変更できません）';
+    if (!confirm(message)) return;
+    gradeTestSession();
+}
+
+function isTestItemCorrect(item) {
+    if (!isTestItemAnswered(item)) return false;
+    if (item.card.format === 'QUIZ_SINGLE') {
+        const chosen = item.options[item.selectedIdx];
+        return !!(chosen && chosen.isCorrect);
+    }
+    return (item.textAnswer || '').trim().toLowerCase() === (item.card.textCorrect || '').trim().toLowerCase();
+}
+
+function gradeTestSession() {
+    const ts = testSession;
+    if (!ts || ts.finished) return;
+    ts.finished = true;
+    stopSessionTimer();
+
+    let correct = 0;
+    ts.items.forEach(item => {
+        item.isCorrect = isTestItemCorrect(item);
+        if (item.isCorrect) correct++;
+        // 学習記録（連続日数・日別学習数・正答率）には反映する。復習スケジュール(SRS)は変更しない。
+        recordAnswerMetrics(item.isCorrect, item.card);
+    });
+    const total = ts.items.length;
+    const percent = total > 0 ? Math.round((correct / total) * 100) : 0;
+
+    const deck = (state.decks || []).find(d => d.id === ts.deckId);
+    let prev = null;
+    if (deck) {
+        if (!Array.isArray(deck.testHistory)) deck.testHistory = [];
+        prev = deck.testHistory.length ? deck.testHistory[deck.testHistory.length - 1] : null;
+        deck.testHistory.push({ date: getLocalDateStr(), percent, correct, total, seconds: sessionSeconds });
+        if (deck.testHistory.length > 30) deck.testHistory.shift();
+    }
+    const best = deck ? deck.testHistory.reduce((m, r) => Math.max(m, Number(r.percent) || 0), 0) : percent;
+    ts.summary = { correct, total, percent, seconds: sessionSeconds, prev, best };
+    saveState();
+    renderTestResult();
+}
+
+function formatTestDuration(totalSeconds) {
+    const m = Math.floor(totalSeconds / 60);
+    const sec = totalSeconds % 60;
+    return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+}
+
+function setTestResultFilter(filter) {
+    testResultFilter = filter === 'wrong' ? 'wrong' : 'all';
+    renderTestResult();
+}
+
+function renderTestResult() {
+    const ts = testSession;
+    const container = document.getElementById('test-result-container');
+    if (!ts || !ts.summary || !container) return;
+    const { correct, total, percent, seconds, prev, best } = ts.summary;
+
+    document.getElementById('test-study-container').classList.add('hidden');
+    container.classList.remove('hidden');
+    const progressEl = document.getElementById('session-progress-text');
+    if (progressEl) progressEl.innerText = '採点結果';
+
+    const tone = percent >= 80
+        ? { text: 'text-emerald-500', bar: 'bg-emerald-500', border: 'border-emerald-500/40' }
+        : percent >= 60
+            ? { text: 'text-amber-500', bar: 'bg-amber-500', border: 'border-amber-500/40' }
+            : { text: 'text-red-500', bar: 'bg-red-500', border: 'border-red-500/40' };
+    const message = percent === 100 ? 'パーフェクト！'
+        : percent >= 80 ? 'よくできました！'
+        : percent >= 60 ? 'あと一歩です！'
+        : '間違えた問題を見直して、もう一度挑戦しましょう。';
+    let diffHtml = '';
+    if (prev && Number.isFinite(Number(prev.percent))) {
+        const diff = percent - Number(prev.percent);
+        const sign = diff > 0 ? '+' : '';
+        diffHtml = `<span>前回 ${escapeHTML(String(prev.percent))}%（${sign}${diff}pt）</span>`;
+    }
+
+    const wrongCount = total - correct;
+    const rows = ts.items.map((item, idx) => ({ item, idx }))
+        .filter(({ item }) => testResultFilter === 'all' || !item.isCorrect)
+        .map(({ item, idx }) => {
+            const card = item.card;
+            let yourAnswer, correctAnswer;
+            if (card.format === 'QUIZ_SINGLE') {
+                yourAnswer = item.selectedIdx === null ? '未回答' : (item.options[item.selectedIdx] || {}).text;
+                const c = item.options.find(o => o.isCorrect);
+                correctAnswer = c ? c.text : '';
+            } else {
+                yourAnswer = (item.textAnswer || '').trim() || '未回答';
+                correctAnswer = card.textCorrect || '';
+            }
+            const explanation = (card.explanation || '').trim();
+            const mark = item.isCorrect
+                ? '<span class="shrink-0 w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-500 text-xs font-bold flex items-center justify-center">○</span>'
+                : '<span class="shrink-0 w-6 h-6 rounded-full bg-red-500/20 text-red-500 text-xs font-bold flex items-center justify-center">×</span>';
+            return `
+            <div class="p-3.5 rounded-xl bg-cyber-surface border ${item.isCorrect ? 'border-cyber-border' : 'border-red-500/40'} space-y-2">
+                <div class="flex items-start gap-2.5">
+                    ${mark}
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[10px] font-mono text-slate-500">Q${idx + 1}</div>
+                        <div class="text-xs font-bold text-white leading-relaxed whitespace-pre-wrap">${escapeHTML(card.prompt || '')}</div>
+                    </div>
+                </div>
+                <div class="pl-8 space-y-1 text-[11px] font-mono">
+                    <div class="${item.isCorrect ? 'text-emerald-400' : 'text-red-400'}">あなたの答え: ${escapeHTML(String(yourAnswer || ''))}</div>
+                    ${item.isCorrect ? '' : `<div class="text-cyber-cyan">正解: ${escapeHTML(String(correctAnswer))}</div>`}
+                    ${explanation ? `<div class="text-slate-400 whitespace-pre-wrap font-sans leading-relaxed pt-1">解説: ${escapeHTML(explanation)}</div>` : ''}
+                </div>
+            </div>`;
+        }).join('');
+    const emptyRows = rows
+        ? ''
+        : '<div class="text-xs text-slate-400 text-center p-6 rounded-xl border border-dashed border-cyber-border">間違えた問題はありません 🎉</div>';
+
+    const filterBtn = (key, label) => `<button type="button" onclick="setTestResultFilter('${key}')" class="px-2.5 py-1 rounded-md border text-[11px] font-mono font-bold transition-all ${testResultFilter === key ? 'border-amber-400 bg-amber-400/20 text-amber-500' : 'border-cyber-border bg-cyber-bg text-slate-300 hover:border-amber-400'}">${label}</button>`;
+
+    container.innerHTML = `
+        <div class="glass-panel-glow rounded-2xl p-6 sm:p-8 space-y-5 border-2 ${tone.border} text-center">
+            <div class="text-[11px] font-mono text-slate-400">${escapeHTML(ts.deckName)} ／ テスト結果</div>
+            <div class="text-6xl sm:text-7xl font-black font-mono ${tone.text}">${percent}<span class="text-3xl sm:text-4xl">%</span></div>
+            <div class="h-2.5 w-full rounded-full bg-cyber-bg border border-cyber-border overflow-hidden" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100">
+                <div class="h-full ${tone.bar}" style="width:${percent}%"></div>
+            </div>
+            <div class="text-sm font-bold text-white">${message}</div>
+            <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] font-mono text-slate-400">
+                <span>${correct} / ${total} 問正解</span>
+                <span>所要時間 ${formatTestDuration(seconds)}</span>
+                <span>最高 ${best}%</span>
+                ${diffHtml}
+            </div>
+            ${ts.skipped > 0 ? `<div class="text-[11px] text-slate-500">※ カード形式の問題 ${ts.skipped} 問は自動採点できないため、テストから除外しました。</div>` : ''}
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2 pt-1">
+                <button type="button" onclick="startTestSession('${escapeHTML(ts.deckId)}')" class="px-5 py-2.5 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-xs font-bold rounded-xl transition-all"><span class="text-white">もう一度テストする</span></button>
+                <button type="button" onclick="switchTab('dashboard')" class="px-5 py-2.5 bg-cyber-surface hover:bg-cyber-card border border-cyber-border text-slate-200 text-xs font-bold rounded-xl transition-all">ダッシュボードへ戻る</button>
+            </div>
+        </div>
+        <div class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+                <h4 class="text-sm font-bold text-white">問題ごとの結果</h4>
+                <div class="flex items-center gap-1.5">
+                    ${filterBtn('all', `すべて ${total}`)}
+                    ${filterBtn('wrong', `不正解のみ ${wrongCount}`)}
+                </div>
+            </div>
+            ${rows}${emptyRows}
+        </div>`;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (window.lucide) lucide.createIcons();
 }
 
 function showReviewCompleteModal(message) {
@@ -2464,6 +3067,24 @@ function openCalendarDayModal(dateKey) {
 }
 
 // CRUD & Modals
+function setDeckModalType(type) {
+    deckModalType = type === 'test' ? 'test' : 'study';
+    const isTest = deckModalType === 'test';
+    const base = 'py-2.5 rounded-lg border font-bold font-mono transition-all ';
+    const studyBtn = document.getElementById('deck-type-btn-study');
+    const testBtn = document.getElementById('deck-type-btn-test');
+    if (studyBtn) {
+        studyBtn.className = base + (!isTest ? 'border-cyber-cyan bg-cyber-cyan/20 text-cyber-cyan' : 'border-cyber-border bg-cyber-bg text-slate-400');
+        studyBtn.setAttribute('aria-checked', String(!isTest));
+    }
+    if (testBtn) {
+        testBtn.className = base + (isTest ? 'border-amber-400 bg-amber-400/20 text-amber-500' : 'border-cyber-border bg-cyber-bg text-slate-400');
+        testBtn.setAttribute('aria-checked', String(isTest));
+    }
+    const descEl = document.getElementById('deck-type-desc');
+    if (descEl) descEl.textContent = DECK_TYPE_META[deckModalType].desc;
+}
+
 function openDeckModal(deckId = null) {
     editingDeckId = deckId;
     const titleEl = document.getElementById('modal-deck-title-text');
@@ -2480,10 +3101,13 @@ function openDeckModal(deckId = null) {
         if (titleEl) titleEl.textContent = 'デッキの編集';
         nameInput.value = target.name || '';
         descInput.value = target.desc || '';
+        setDeckModalType(getDeckType(target));
     } else {
         if (titleEl) titleEl.textContent = '新規デッキ作成';
         nameInput.value = '';
         descInput.value = '';
+        // 絞り込み中ならその種類を初期値にする
+        setDeckModalType(manageDeckTypeFilter === 'test' ? 'test' : 'study');
     }
     document.getElementById('modal-deck').classList.remove('hidden');
 }
@@ -2491,16 +3115,27 @@ function openDeckModal(deckId = null) {
 function saveDeck() {
     const name = document.getElementById('deck-name-input').value.trim();
     const desc = document.getElementById('deck-desc-input').value.trim();
+    const type = deckModalType === 'test' ? 'test' : 'study';
     if (!name) { alert("デッキ名を入力してください。"); return; }
 
     if (editingDeckId) {
         const idx = (state.decks || []).findIndex(d => d.id === editingDeckId);
         if (idx >= 0) {
-            state.decks[idx] = { ...state.decks[idx], name, desc };
+            if (type === 'test') {
+                const cardCount = (state.questions || []).filter(q => q.deckId === editingDeckId && q.format === 'CARD').length;
+                if (cardCount > 0) {
+                    alert(`このデッキにはカード形式の問題が ${cardCount} 問あります。\nテストデッキは自動採点できる問題形式（択一選択・文字入力）のみ対応のため、種類を変更できません。`);
+                    return;
+                }
+            }
+            const updated = { ...state.decks[idx], name, desc, type };
+            if (type === 'test' && !Array.isArray(updated.testHistory)) updated.testHistory = [];
+            state.decks[idx] = updated;
         }
         editingDeckId = null;
     } else {
-        const newDeck = { id: 'deck-' + Date.now(), name: name, desc: desc, createdAt: getLocalDateStr() };
+        const newDeck = { id: 'deck-' + Date.now(), name: name, desc: desc, type, createdAt: getLocalDateStr() };
+        if (type === 'test') newDeck.testHistory = [];
         state.decks.push(newDeck);
     }
 
@@ -2549,6 +3184,8 @@ function openQuestionModal(questionId = null, presetDeckId = null) {
         modalTargetDeckId = availableDecks[0].id;
     }
 
+    const isTestTarget = getDeckType(availableDecks.find(d => d.id === modalTargetDeckId)) === 'test';
+
     // Reset all fields first to prevent values from a previous modal session leaking in.
     document.getElementById('q-front-input').value = '';
     document.getElementById('q-back-input').value = '';
@@ -2583,8 +3220,18 @@ function openQuestionModal(questionId = null, presetDeckId = null) {
         }
     } else {
         if (modalTitleText) modalTitleText.textContent = '問題の新規登録';
-        switchQuestionFormMode('CARD');
+        switchQuestionFormMode(isTestTarget ? 'QUIZ' : 'CARD');
     }
+    // テストデッキはカード形式を選べない（自動採点できないため）
+    const cardModeBtn = document.getElementById('btn-mode-card');
+    if (cardModeBtn) {
+        const lockCard = isTestTarget && !(target && target.format === 'CARD');
+        cardModeBtn.disabled = lockCard;
+        cardModeBtn.classList.toggle('opacity-40', lockCard);
+        cardModeBtn.classList.toggle('cursor-not-allowed', lockCard);
+    }
+    const testNote = document.getElementById('q-test-deck-note');
+    if (testNote) testNote.classList.toggle('hidden', !isTestTarget);
     document.getElementById('modal-question').classList.remove('hidden');
     lucide.createIcons();
 }
@@ -2706,6 +3353,11 @@ function saveQuestion() {
         notes: existingItem ? (existingItem.notes || []) : []
     };
 
+    const targetDeckForSave = (state.decks || []).find(d => d.id === deckId);
+    if (modalQuestionMode === 'CARD' && getDeckType(targetDeckForSave) === 'test') {
+        alert("テストデッキにはカード形式の問題は登録できません。問題形式（択一選択・文字入力）を選んでください。");
+        return;
+    }
     if (modalQuestionMode === 'CARD') {
         const front = document.getElementById('q-front-input').value.trim();
         const back = document.getElementById('q-back-input').value.trim();
@@ -2798,6 +3450,7 @@ function importDataJSON(event) {
                 alert("データが正常に復元されました！");
                 renderDashboard();
                 renderCrudTab();
+                if (typeof renderJsonTab === 'function') renderJsonTab();
             } else { alert("無効なバックアップファイルフォーマットです。"); }
         } catch(err) { alert("JSONファイルの読み込みエラーが発生しました。"); }
         input.value = '';
