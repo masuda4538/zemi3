@@ -157,22 +157,14 @@ h1, h2, p { margin: 0; }
   transition: opacity .2s var(--ease), visibility 0s .2s;   /* 消えるとき：ふわっと消してから隠す */
 }
 .app-loading.is-on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .15s var(--ease), visibility 0s; }
-/* アプリのアイコンと、そのまわりを回る青い輪 */
-.app-loading-mark { position: relative; display: grid; place-items: center; width: 76px; height: 76px; }
-.app-loading-ring {
-  position: absolute; inset: 0; border-radius: 50%;
-  border: 4px solid var(--sky-soft); border-top-color: var(--primary); border-right-color: var(--sky);
-  animation: app-loading-spin .9s linear infinite;
-}
-.app-loading-icon {
-  display: grid; place-items: center; width: 50px; height: 50px; border-radius: 15px;
-  color: #fff; background: linear-gradient(150deg, var(--sky), var(--primary) 80%);
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--primary) 30%, transparent);
-}
-.app-loading-icon .icon { width: 26px; height: 26px; }
-.app-loading-text { margin: 0; font-size: 14px; font-weight: 800; color: var(--text); }
+/* アプリに 合った スタッピー（core/components/LoadingStappy.jsx・loading-stappy.css） */
+.app-loading-text { margin: 0; display: inline-flex; align-items: baseline; gap: 4px; font-size: 14px; font-weight: 800; color: var(--text); }
+/* 「開いています」の うしろで はねる 3 つの 点 */
+.app-loading-dots { display: inline-flex; gap: 4px; }
+.app-loading-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--primary); animation: app-loading-dot 1s ease-in-out infinite; }
+.app-loading-dots i:nth-child(2) { animation-delay: .15s; } .app-loading-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes app-loading-dot { 0%, 60%, 100% { translate: 0 0; opacity: .45; } 30% { translate: 0 -5px; opacity: 1; } }
 .app-loading-sub { margin: -8px 0 0; font-size: 12.5px; color: var(--text-2); }
-@keyframes app-loading-spin { to { transform: rotate(360deg); } }
 
 /* ═════════ 設定で切り替えるもの（settings.js の applySettings で html に付く） ═════════ */
 /* アニメーションを減らす */
@@ -180,7 +172,7 @@ h1, h2, p { margin: 0; }
   animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important;
 }
 .reduce-motion .spinner { animation-duration: .7s !important; }
-.reduce-motion .app-loading-ring { animation-duration: 1.4s !important; }   /* 読み込み中と分かるように、ゆっくり回す */
+.reduce-motion .app-loading-dots i { animation-duration: 2s !important; }   /* 読み込み中と分かるように、点は ゆっくり 動かす */
 /* サイドバーの文字を隠す（アイコンだけ） */
 :root.compact-sidebar { --side-w: 68px; }   /* :root を付けて、theme.css の --side-w より強くする */
 
@@ -243,3 +235,29 @@ button.toast-main { cursor: pointer; }
 
 /* 画面には出さないで、読み上げだけする文字 */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* ── オフラインの札（core/components/SyncBadge.jsx）。タイマーの札と 同じ 形（上から ぶら下がる）
+     オフライン … 黄色 ／ 送っている … 青 ／ 送れなかった・保存できない … 赤 ── */
+.tb-sync {
+  --tb: #d97706;
+  position: relative; display: flex; align-items: center; height: 30px; margin-left: 6px;
+  border: 1px solid color-mix(in srgb, var(--tb) 45%, var(--border)); border-top: 0; border-radius: 0 0 12px 12px; overflow: hidden;
+  background: var(--surface); color: var(--text-2); white-space: nowrap;
+  box-shadow: 0 4px 10px rgb(15 30 60 / .12);
+  animation: tb-in .25s var(--ease);
+}
+.tb-sync::before { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: var(--tb); }
+.tb-sync button { height: 100%; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tb-sync-main { display: flex; align-items: center; gap: 6px; padding: 0 12px 0 10px; }
+.tb-sync-main:hover, .tb-sync-del:hover { background: var(--hover); }
+.tb-sync-del { display: grid; place-items: center; width: 30px; border-left: 1px solid var(--border) !important; }
+.tb-sync-del svg { stroke: var(--text-3) !important; }
+.tb-sync-del.is-sure { background: #e5484d !important; }
+.tb-sync-del.is-sure svg { stroke: #fff !important; }
+.tb-sync.is-sending { --tb: var(--primary); }
+.tb-sync.is-error { --tb: #e5484d; }
+.tb-sync svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--tb); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tb-sync.is-sending .tb-sync-main svg, .tb-sync.is-busy .tb-sync-main svg { animation: tb-spin 1.2s linear infinite; }
+@keyframes tb-spin { to { rotate: 360deg; } }
+.tb-sync b { font-size: 12px; font-weight: 800; color: var(--tb); }
+.tb-sync span { font-size: 12px; font-weight: 700; }
+:root.reduce-motion .tb-sync svg { animation: none; }

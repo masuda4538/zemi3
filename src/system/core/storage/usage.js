@@ -8,73 +8,100 @@
 //    ・30 秒ごと、ページを切りかえたとき、最小化したときに、ためた時間を記録に足す
 //  呼んでいるところ：core/App.jsx の setUsagePage（開いているページが変わったら）
 //
-//  ★ 保存先：PC の中のファイル（設定の settings.json と同じフォルダーの usage.json）
-//      Windows のアプリ … C:\Users\<名前>\AppData\Roaming\com.nkc-user.tauri-app\usage.json
-//      WSL で開発中     … ~/.local/share/com.nkc-user.tauri-app/usage.json
-//    ファイルの中身：{ "version": 2, "users": { "ログイン ID": { "2026-11-10": { "14": { "quiz": 300 }, "15": { … } } } } }
+//  ★ 保存先：データベース（MariaDB の records_usage_time。人・アプリ・日付・時 ごとの 秒。src-tauri/src/records.rs）
+//    読む … アプリ（ホーム・記録）を 開くときに、ロード画面の あいだに loadUsage() で DB から 読む（core/storage/app-data.js）
+//    書く … 30 秒ごと・ページを 切りかえたとき・最小化したときに、ためた 時間を DB に 足す（invoke("records_add_usage")）
+//    DB に つながっていないとき・ブラウザで 開いたとき（npm run dev）は 記録しない（足せなかった 時間は 捨てる）
+//    ※ 前に 使っていた PC の 中の usage.json は もう 使わない（消しては いない）
+//    読んだ 記録の 形（画面の 中で 持つ 形）：{ "ユーザ ID": { "2026-11-10": { "14": { "quiz": 300 }, "15": { … } } } }
 //                     ↑ 日付ごと・時（0〜23 時）ごと・アプリごとの秒数（ホームの棒グラフで「何時に使ったか」を出すため）
-//                     （前の形 { "2026-11-10": { "quiz": 300 } } も、そのまま読める。何時かは分からないので棒グラフには出ない）
-//    ブラウザで開いたとき（npm run dev）は localStorage に保存します。
-//    あとで DB に保存するときは、この中の initUsage（読む）と writeAll（書く）だけを書きかえます。
-//
 //  窓の中（各アプリの js）からは app.usage("2026-11-01", "2026-11-30") で読めます（core/frame/bridge.js）
 // ═══════════════════════════════════════════════════════════════
-import { load } from "@tauri-apps/plugin-store";
 import { inTauri } from "./account.js";
-import { currentUserId } from "../../log_in/session.js";
+import { currentUserId, callAccount } from "../../log_in/session.js";
 import { PAGES } from "../page-list";
 
-const FILE = "usage.json";
-const FILE_VERSION = 2;
-const LOCAL_KEY = "usage";           // ブラウザのとき
 const FLUSH_MS = 30 * 1000;          // 30 秒ごとに記録に足す
 
 const SKIP = ["home"];               // 計らないアプリ（ホーム）
-const APP_IDS = new Set(PAGES.map((p) => p.id).filter((id) => !SKIP.includes(id)));   // 計るページ（プログラム学習〜問題作成）
-let users = {};                      // { ログイン ID: { "2026-11-10": { home: 秒, … } } }
-let store = null;
-let writing = Promise.resolve();
+/** 計るページ（プログラム学習〜タイマー）。ランキング（ranking.js）でも 使う */
+export const APP_IDS = new Set(PAGES.map((p) => p.id).filter((id) => !SKIP.includes(id)));
+let users = {};                      // DB から 読んだ 記録 { ユーザ ID: { "2026-11-10": { "14": { quiz: 秒 } } } }
+let pending = new Map();             // まだ DB に 足していない 時間 { "人|日付|時|アプリ": 秒（小数も） }
+let queue = Promise.resolve();       // DB との やりとりを 1 つずつ 順に する（読む と 書く が まざらないように）
 const listeners = new Set();
+const notify = () => listeners.forEach((fn) => fn());
 
-/** 今計っているところ { who（ログイン ID）, page, since（はじめた時刻 ms） }（計っていなければ null） */
+/** 今計っているところ { who（ユーザ ID）, page, since（はじめた時刻 ms） }（計っていなければ null） */
 let running = null;
 let page = null;                     // 右に出しているページの id
 
 const pad = (n) => String(n).padStart(2, "0");
 const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-// ───────── 読み込み・保存 ─────────
-/** 起動したときに 1 回だけ呼ぶ（src/main.jsx） */
+// ───────── 読み込み・保存（DB） ─────────
+/** 起動したときに 1 回だけ呼ぶ（src/main.jsx）：計る しくみを 動かす（記録は アプリを 開くときに loadUsage で 読む） */
 export async function initUsage() {
-  if (!inTauri) {
-    try { users = JSON.parse(localStorage.getItem(LOCAL_KEY) ?? "{}").users ?? {}; } catch { users = {}; }
-  } else {
-    try {
-      store = await load(FILE, { autoSave: false, defaults: {} });
-      users = (await store.get("users")) ?? {};
-    } catch (err) {
-      console.warn("使った時間のファイルを読めませんでした。", err);
-      store = null;
-      users = {};
-    }
-  }
   // 最小化したら止める・もどったら再開する。30 秒ごとに記録に足す
   document.addEventListener("visibilitychange", restart);
   setInterval(() => { if (running) restart(); }, FLUSH_MS);
 }
 
+/** ログインしている人の 記録を DB から 読みなおす（ホーム・記録の ページを 開くとき。core/storage/app-data.js）
+ *  DB に つながっていなければ 何もしない（空の まま） */
+export function loadUsage() {
+  const who = currentUserId();
+  if (!who || !inTauri) return Promise.resolve();
+  queue = queue.then(async () => {
+    try {
+      const { usage } = await callAccount("records_load", { userId: who, appId: null, usage: true, study: false });
+      const mine = {};
+      for (const r of usage) {
+        const day = (mine[r.date] ??= {});
+        const h = (day[r.hour] ??= {});
+        h[r.appId] = (h[r.appId] ?? 0) + r.sec;
+      }
+      users = { ...users, [who]: mine };
+      notify();
+    } catch (err) {
+      console.warn("使った時間を データベースから 読めませんでした。", err);
+    }
+  });
+  return queue;
+}
+
+/** たまった 時間を DB に 足す（1 秒に ならない 小数は 次に まわす）。足せたら 画面の 記録にも 入れる。足せなければ 捨てる */
 function writeAll() {
-  if (!store) {
-    try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ version: FILE_VERSION, users })); } catch { /* 保存できなくても動く */ }
-    return;
+  if (!inTauri) { pending.clear(); return; }   // ブラウザ（DB なし）は 記録しない
+  const send = new Map();   // 人 → [{ date, hour, appId, sec }]
+  for (const [key, sec] of pending) {
+    const whole = Math.floor(sec);
+    if (whole < 1) continue;
+    const [who, date, hour, appId] = key.split("|");
+    if (!send.has(who)) send.set(who, []);
+    send.get(who).push({ date, hour: Number(hour), appId, sec: whole });
+    const rest = sec - whole;
+    if (rest > 0) pending.set(key, rest); else pending.delete(key);
   }
-  writing = writing
-    .then(async () => {
-      await store.set("version", FILE_VERSION);
-      await store.set("users", users);
-      await store.save();
-    })
-    .catch((err) => console.warn("使った時間を保存できませんでした。", err));
+  for (const [who, rows] of send) {
+    queue = queue.then(async () => {
+      try {
+        await callAccount("records_add_usage", { userId: who, rows });
+        const mine = { ...(users[who] ?? {}) };
+        for (const r of rows) {
+          const day = { ...(mine[r.date] ?? {}) };
+          const h = { ...(day[r.hour] ?? {}) };
+          h[r.appId] = (h[r.appId] ?? 0) + r.sec;
+          day[r.hour] = h;
+          mine[r.date] = day;
+        }
+        users = { ...users, [who]: mine };
+      } catch (err) {
+        console.warn("使った時間を データベースに 記録できませんでした（記録しません）。", err);
+      }
+      notify();
+    });
+  }
 }
 
 // ───────── 計る ─────────
@@ -90,17 +117,12 @@ function eachHour(from, to, fn) {
   }
 }
 
-/** from〜to（ms）の時間を記録に足す */
+/** from〜to（ms）の時間を、DB に 送る まで ためておく（writeAll で 送る） */
 function addTime(who, id, from, to) {
-  const mine = { ...(users[who] ?? {}) };
   eachHour(from, to, (key, hour, sec) => {
-    const day = { ...(mine[key] ?? {}) };
-    const h = { ...(day[hour] ?? {}) };
-    h[id] = Math.round(((h[id] ?? 0) + sec) * 10) / 10;   // 秒（小数 1 けた）
-    day[hour] = h;
-    mine[key] = day;
+    const k = `${who}|${key}|${hour}|${id}`;
+    pending.set(k, (pending.get(k) ?? 0) + sec);
   });
-  users = { ...users, [who]: mine };
 }
 
 /** 今までの分を記録に足して、条件が合えば計りなおす（ページ・ログイン・最小化が変わったときにも呼ぶ） */
@@ -109,7 +131,7 @@ function restart() {
   if (running && now > running.since) {
     addTime(running.who, running.page, running.since, now);
     writeAll();
-    listeners.forEach((fn) => fn());
+    notify();
   }
   const who = currentUserId();
   running = who && page && APP_IDS.has(page) && document.visibilityState !== "hidden"
@@ -161,7 +183,11 @@ export function getUsage(from, to) {
       else for (const [id, sec] of Object.entries(v)) add(key, Number(k), id, sec);   // 時ごとの形
     }
   }
-  // まだ記録に足していない、今計っている分も入れる
+  // まだ DB に 足していない 分（送っている とちゅう）と、今計っている分も入れる
+  for (const [k, sec] of pending) {
+    const [w, key, hour, id] = k.split("|");
+    if (w === who && key >= from && key <= to) add(key, Number(hour), id, sec);
+  }
   if (running && running.who === who) {
     eachHour(running.since, Date.now(), (key, hour, sec) => { if (key >= from && key <= to) add(key, hour, running.page, sec); });
   }

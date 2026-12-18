@@ -68,12 +68,15 @@ let lastRunState = {
     callerLine: null,
     errorFile: '',
     errorCode: '',
-    errorLine: null
+    errorLine: null,
+    aiReason: '',
+    aiHardcoded: false
 };
 
 let editorPreferences = {
     showLineNumbers: true,
     fontSize: 'medium',
+    fontSizePx: 15,
     fontFamily: 'default',
     autocompleteMode: 'off', // 'off' | 'ghost' | 'popup'
     padding: 'normal',
@@ -90,6 +93,7 @@ let layoutConfig = {
     activeLayoutKey: 'preset:standard',
     taskPos: 'right',
     aiPos: 'right',
+    chatPos: 'right',
     dictPos: 'right'
 };
 
@@ -103,6 +107,7 @@ function resetTargetSessionCounters() {
     if (typeof isAiHintLoading !== 'undefined') isAiHintLoading = false;
     aiChatHistory = [];
     if (typeof renderAiChatMessages === 'function') renderAiChatMessages();
+    if (typeof renderAiValidityMemo === 'function') renderAiValidityMemo(null);
     if (typeof clearConsoleFixedFooter === 'function') clearConsoleFixedFooter();
 }
 

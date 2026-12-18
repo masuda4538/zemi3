@@ -277,7 +277,7 @@ function BasicCard({ user, genders, loadError, onUserChange, onDirty }) {
   return (
     <form className="panel acc-card" onSubmit={submit} noValidate>
       <div className="acc-card-body form-grid">
-        <Field label="ユーザ ID" help="変更できません（メールアドレスの かわりに ログインに 使えます）">
+        <Field label="ユーザ ID" help="変更できません（ログインは メールアドレスで 行います）">
           <input className="input" value={user.userId} disabled />
         </Field>
         <Field label="ニックネーム" required reserve error={errors.name}>

@@ -9,6 +9,7 @@
 //    ただし、最後に使ってから 3 か月以上たったら、もう一度ログインしてもらいます。
 //  ・keepAlive: true のページ（タイマー）は、ほかのページに切りかえても窓を消さずに裏で動かし続けます。
 //    タイマーが動いている・一時停止中なら、いちばん上の帯の まん中に 札を出します（TimerBadge）。
+//    オフライン（データベースに つながらない）ときは、その となりに「オフライン PC に 保存中」の 札を出します（SyncBadge）。
 //    起動したとき（ログインしたとき）に はじまっているタイマーがあれば、タイマーを 裏で読み込んで 動かしはじめます。
 //  ・アプリを押したときに、その画面のプログラムを読み込んで表示します（アニメーションなし）。
 //  ・左のサイドバーは、いちばん下のボタンで隠せます（左下の「»」で出す。保存はしない）。
@@ -22,6 +23,7 @@ import SidebarFrame from "./components/SidebarFrame";   // 左のサイドバー
 import SideReveal from "./components/SideReveal";
 import WindowControls from "./components/WindowControls";
 import TimerBadge from "./components/TimerBadge";   // 上の帯の まん中：動いているタイマー
+import SyncBadge from "./components/SyncBadge";     // 上の帯の まん中：オフライン（PC に 保存中）の 札
 import { timerStatus } from "../application/timer/js/status.js";
 import ConfirmDialog from "./components/ConfirmDialog";
 import Toaster from "./components/Toaster";
@@ -33,14 +35,16 @@ import { findAchievement, ALL } from "../pages/achievements/achievement-list.js"
 import { logout, savedUser, expiredUserId, touchSession } from "../log_in/session.js";
 import { recordLogin } from "./storage/logins.js";
 import { setUsagePage } from "./storage/usage.js";
+import { loadAppData } from "./storage/app-data.js";   // ページを 開く前に、必要な データを データベースから 読む
 import {
   DEFAULTS, loadSettings, saveSettings, applySettings, applyStartup, effectiveTheme, watchSystemTheme,
 } from "../pages/settings/settings.js";
-import { APP_TITLE, START_PAGE, findPage } from "./page-list";
+import { APP_TITLE, START_PAGE, findPage, isHtmlPage } from "./page-list";
 import { comboFromEvent, actionOfCombo } from "./shortcuts.js";
 import { watchExit } from "../start-end/exit-confirm.js";   // 終了画面（閉じる前の確認）
 import { ThemeContext } from "./theme-context.js";   // ダーク／ホワイトの切り替え（上のバーのボタンで使う）
-import { setThemeHandler } from "./frame/bridge.js";   // アプリの中の ボタンで ダーク／ホワイトを 切りかえたとき、全部を そろえる
+import { setThemeHandler } from "./frame/bridge.js";
+import { playThemeTransition } from "./effects/theme-transition.js";   // ダーク／ホワイトを 切りかえるときの アニメーション（円が 広がる）   // アプリの中の ボタンで ダーク／ホワイトを 切りかえたとき、全部を そろえる
 import "./App.css";
 
 // 一度読み込んだ画面は覚えておく（2 回目からはすぐ出る）
@@ -93,8 +97,17 @@ export default function App() {
     return watchSystemTheme(() => { applySettings(settingsRef.current); setTick((n) => n + 1); });
   }, []);
 
-  const changeSettings = useCallback((patch) => setSettings((s) => ({ ...s, ...patch })), []);
-  const resetSettings = useCallback(() => setSettings({ ...DEFAULTS }), []);
+  //  ダーク／ホワイトが 変わるときは、画面を 円（core/effects/theme-transition.js）で おおってから 設定を 変える
+  //  → 上のバーの アイコンや グラフなども、おおわれている あいだに いっしょに 切りかわる（先に チカッと 変わらない）
+  const withThemeTransition = useCallback((make) => {
+    const cur = settingsRef.current;
+    const next = make(cur);
+    const theme = effectiveTheme(next);
+    if (theme !== effectiveTheme(cur)) playThemeTransition(theme, () => setSettings(make));
+    else setSettings(make);
+  }, []);
+  const changeSettings = useCallback((patch) => withThemeTransition((s) => ({ ...s, ...patch })), [withThemeTransition]);
+  const resetSettings = useCallback(() => withThemeTransition(() => ({ ...DEFAULTS })), [withThemeTransition]);
 
   // ───── アプリの中の ボタンで ダーク／ホワイトを 切りかえたら、本体の 設定も 同じにする（→ 全部の アプリに 広がる。core/frame/bridge.js） ─────
   useEffect(() => setThemeHandler((theme) => changeSettings({ theme })), [changeSettings]);
@@ -113,8 +126,9 @@ export default function App() {
     const page = findPage(current);
     const my = ++ticket.current;
     document.title = `${page.name} - ${APP_TITLE}`;
-    loadPage(page)
-      .then((Component) => {
+    // HTML の アプリは AppFrame が ロード画面の あいだに 読む。それ以外（記録の ページなど）は ここで 読んでから 出す
+    Promise.all([loadPage(page), isHtmlPage(page) ? null : loadAppData(page.id)])
+      .then(([Component]) => {
         if (my !== ticket.current) return;
         setError("");
         setShown({ page, Component });
@@ -246,12 +260,14 @@ export default function App() {
           <div className="main-col">
             <WindowControls>
               <TimerBadge onOpen={() => setCurrent("timer")} onWake={() => wake("timer")} />
+              <SyncBadge userId={user.userId} />
             </WindowControls>
             <main className="stage" ref={stageRef} style={{ "--accent": accent }} onScroll={onStageScroll}>
-              {/* 裏で動かし続けるページ（タイマー）。見ていないときは隠すだけで、窓は消さない */}
+              {/* 裏で動かし続けるページ（タイマー）。見ていないときは隠すだけで、窓は消さない
+                  visible … 今 見ているか（開くたびに ロード画面を 出すため。AppFrame.jsx） */}
               {alive.map((id) => (
                 <section key={id} className="page" hidden={id !== current}>
-                  <AppFrame page={findPage(id)} user={user} onOpenPage={setCurrent} />
+                  <AppFrame page={findPage(id)} user={user} onOpenPage={setCurrent} visible={id === current} />
                 </section>
               ))}
               <section className="page" hidden={findPage(current).keepAlive}>

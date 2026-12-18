@@ -73,7 +73,7 @@ async fn 関数の名前(引数: 型) -> Result<返す型, String> {
 #[tauri::command]
 async fn user_name(user_id: String) -> Result<String, String> {
     let pool = crate::db::pool()?;
-    sqlx::query_scalar("SELECT user_name FROM user WHERE user_id = ?")
+    sqlx::query_scalar("SELECT user_name FROM core_user WHERE user_id = ?")
         .bind(&user_id)
         .fetch_one(pool)
         .await
@@ -89,7 +89,7 @@ async fn user_name(user_id: String) -> Result<String, String> {
 #[tauri::command]
 async fn find_name(user_id: String) -> Result<Option<String>, String> {
     let pool = crate::db::pool()?;
-    sqlx::query_scalar("SELECT user_name FROM user WHERE user_id = ?")
+    sqlx::query_scalar("SELECT user_name FROM core_user WHERE user_id = ?")
         .bind(&user_id)
         .fetch_optional(pool)                       // 無ければ None（JS では null）
         .await
@@ -117,7 +117,7 @@ pub struct UserRow {
 async fn user_list() -> Result<Vec<UserRow>, String> {
     let pool = crate::db::pool()?;
     sqlx::query_as::<_, UserRow>(
-        "SELECT user_id, user_name, avatar_url, created_at FROM user WHERE is_deleted = 0 ORDER BY created_at DESC",
+        "SELECT user_id, user_name, avatar_url, created_at FROM core_user WHERE is_deleted = 0 ORDER BY created_at DESC",
     )
     .fetch_all(pool)
     .await
@@ -131,7 +131,7 @@ async fn user_list() -> Result<Vec<UserRow>, String> {
 #[tauri::command]
 async fn add_login(user_id: String) -> Result<u64, String> {
     let pool = crate::db::pool()?;
-    let r = sqlx::query("INSERT INTO login_history (user_id, login_date) VALUES (?, CURDATE())")
+    let r = sqlx::query("INSERT INTO core_login_history (user_id, login_date) VALUES (?, CURDATE())")
         .bind(&user_id)
         .execute(pool)
         .await
@@ -148,7 +148,7 @@ AUTO_INCREMENT で 付いた番号が ほしいときは `r.last_insert_id()`。
 #[tauri::command]
 async fn rename(user_id: String, user_name: String) -> Result<bool, String> {
     let pool = crate::db::pool()?;
-    let r = sqlx::query("UPDATE user SET user_name = ? WHERE user_id = ?")
+    let r = sqlx::query("UPDATE core_user SET user_name = ? WHERE user_id = ?")
         .bind(&user_name)                           // 1 つ目の ?
         .bind(&user_id)                             // 2 つ目の ?
         .execute(pool)
@@ -163,7 +163,7 @@ async fn rename(user_id: String, user_name: String) -> Result<bool, String> {
 ### ⑥ 数える（COUNT）
 
 ```rust
-let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM friend WHERE user_id = ?")
+let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM friends_list WHERE user_id = ?")
     .bind(&user_id)
     .fetch_one(pool)
     .await
@@ -172,14 +172,14 @@ let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM friend WHERE user_id = ?")
 
 ### ⑦ まとめて 全部 成功させる（トランザクション）
 
-フレンド申請を 承認したら「申請を 1 に変える ＋ friend に 2 行 入れる」のように、途中で 失敗したら 全部 やめたいとき。
+フレンド申請を 承認したら「申請を 1 に変える ＋ friends_list に 2 行 入れる」のように、途中で 失敗したら 全部 やめたいとき。
 
 ```rust
 let pool = crate::db::pool()?;
 let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
-sqlx::query("UPDATE friend_request SET status = 1, responded_at = NOW() WHERE request_id = ?")
+sqlx::query("UPDATE friends_request SET status = 1, responded_at = NOW() WHERE request_id = ?")
     .bind(request_id).execute(&mut *tx).await.map_err(|e| e.to_string())?;
-sqlx::query("INSERT INTO friend (user_id, friend_user_id, created_at, updated_at) VALUES (?, ?, NOW(), NOW()), (?, ?, NOW(), NOW())")
+sqlx::query("INSERT INTO friends_list (user_id, friend_user_id, created_at, updated_at) VALUES (?, ?, NOW(), NOW()), (?, ?, NOW(), NOW())")
     .bind(&a).bind(&b).bind(&b).bind(&a).execute(&mut *tx).await.map_err(|e| e.to_string())?;
 tx.commit().await.map_err(|e| e.to_string())?;      // ここで まとめて 決まる（途中で Err なら 何も変わらない）
 ```
@@ -217,16 +217,40 @@ if (st.connected) {
 - ログインしている人の ID は `app.user.userId`。
 - JS の 引数の名前は キャメルケース（Rust の `user_id` → JS では `userId`）。
 
-## 7. 大事なこと
+## 7. テーブルの 名前の きまり
+
+名前の 頭を 見れば、どこの テーブルか わかるように します（小文字と `_` だけ）。
+
+```
+core_〇〇      … システム全体で 使う テーブル（本体の ログイン・ユーザ など。docs/sql/01_create_tables.sql）
+programming_〇〇 … この アプリの テーブル（例：programming_progress）
+friends_〇〇 ・ records_〇〇 ・ achieve_〇〇 … アプリではない 共通の ページの テーブル
+```
+
+今 ある テーブル（システム全体で 使う もの）：
+
+| テーブル | 中身 |
+|---|---|
+| `core_user` | ユーザ（`user_id`・ニックネーム `user_name`・姓名・カタカナ・メール・アイコンの場所 など） |
+| `core_gender` | 性別の 一覧 |
+| `core_language` | 言語・試験の 一覧 |
+| `core_user_language` | ユーザが えらんだ 言語・試験 |
+| `core_login_history` | ログインした日（1 日 1 行） |
+
+- この アプリで テーブルを 作るときは、名前の 頭に **`programming_`** を つける。アプリの id（`core/page-list.js` の id）は 略さない。
+- ユーザを 指す 列は `user_id VARCHAR(16)` にして、`core_user (user_id)` に つなぐ（`FOREIGN KEY`）。
+- `core_` の テーブルには つないで よい。ほかの アプリの テーブルには つながない。`core_` の テーブルの 形（列）は かってに 変えない。
+
+## 8. 大事なこと
 
 - **SQL に 値を 直接 つなげない**。`format!("… WHERE user_id = '{}'", id)` は ダメ（入力しだいで ほかの データを 読まれたり 消されたりする：SQL インジェクション）。
   値は かならず `?` ＋ `.bind(値)`。
-- テーブル名・列名・型は 設計書（`docs/DB_テーブル追加.docx`）と 同じにする。変えたいときは みんなに 相談する。
-- ユーザーを表す列は、どの テーブルも `VARCHAR(16)`（user.user_id と 同じ）。
+- テーブル名・列名・型は 作る SQL（`docs/sql/01_create_tables.sql`）・設計書と 同じにする。変えたいときは みんなに 相談する。
+- ユーザーを表す列は、どの テーブルも `user_id VARCHAR(16)`（`core_user.user_id` と 同じ。新規登録で 自分で 決める ID：半角の 英字・数字・「_」で 3〜16 文字）。
 - 画像は DB に入れない。`images` フォルダーに置いて、DB には 場所（文字）だけ 入れる。
 - テーブルや DB を 消す SQL（DROP・TRUNCATE）は プログラムに 書かない（DB の削除は 手で行う）。
 
-## 8. うまくいかないとき
+## 9. うまくいかないとき
 
 `crate::db::pool()` の Err の 文（`npm run tauri dev` の画面の [DB] にも 同じ文が出ます）：
 
@@ -234,7 +258,8 @@ if (st.connected) {
 |---|---|
 | データベースに つないでいるところです | 起動した直後。少し待って もう一度 |
 | データベースに つながっていません（…） | 起動したときに つながらなかった。（ ）の中が 理由。DB の準備・.env を 確かめて、`npm run tauri dev` を 起動し直す |
-| `Table 'zemi3.〇〇' doesn't exist` | テーブルを まだ 作っていない |
+| `Table 'zemi3.〇〇' doesn't exist` | テーブルを まだ 作っていない（`docs/sql/01_create_tables.sql`）。名前の 頭（`core_`・`programming_`）を わすれていないかも 見る |
+| `Table 'zemi3.core_〇〇' doesn't exist` | システム全体の テーブルが ない。`docs\sql\01_create_tables.sql` → `02_sample_data.sql` を 流す |
 | `Unknown column '〇〇'` | 列名が 設計書と ちがう |
 
 DB・ユーザー・`.env` の 準備のしかたは、チームで共有している 手順を 見てください。
