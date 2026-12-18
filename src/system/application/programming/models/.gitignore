@@ -1,0 +1,8 @@
+# 大容量モデルファイル・ローカル実行状態は Git 追跡から除外
+*.gguf
+*.bin
+*.safetensors
+*.Modelfile.generated
+.generated_*.Modelfile
+Modelfile_codelab_*
+active_model.json

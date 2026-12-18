@@ -108,55 +108,60 @@ function renderProjectCards() {
 
     const newCard = document.createElement('div');
     newCard.onclick = promptNewFolder;
-    newCard.className = 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 cursor-pointer flex flex-col items-center justify-center min-h-[11.5rem] text-center shadow-xs group';
+    newCard.className = 'focus-ring task-card-item bg-white dark:bg-slate-900 p-3 border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center shadow-xs group min-w-0';
     newCard.innerHTML = `
-        <div class="w-10 h-10 rounded-full bg-brand-50 dark:bg-brand-950/70 group-hover:bg-brand-100 dark:group-hover:bg-brand-900/60 flex items-center justify-center text-brand-600 dark:text-brand-400 mb-2 transition-colors">
-            <i data-lucide="plus" class="w-5 h-5"></i>
+        <div class="w-9 h-9 rounded bg-brand-50 dark:bg-brand-950/70 group-hover:bg-brand-100 dark:group-hover:bg-brand-900/60 flex items-center justify-center text-brand-600 dark:text-brand-400 transition-colors">
+            <i data-lucide="plus" class="w-4 h-4"></i>
         </div>
-        <h3 class="font-bold text-xs text-slate-800 dark:text-slate-200">新規プロジェクト</h3>
-        <p class="text-[11px] text-slate-400 mt-1">新しいフォルダを作成して制作を始める</p>
+        <h3 class="font-extrabold text-sm text-slate-800 dark:text-slate-200">新規プロジェクト</h3>
+        <p class="text-xs text-slate-400">新しいフォルダを作成して始める</p>
     `;
     grid.appendChild(newCard);
 
     keys.forEach(key => {
         const proj = projectsData[key];
+        const fileCount = Object.keys(proj.files || {}).length;
+        const hasScenario = Boolean(proj.scenario && proj.scenario.trim());
+        const briefText = (proj.desc && proj.desc.trim())
+            ? proj.desc.trim()
+            : (hasScenario ? proj.scenario.trim().replace(/\s+/g, ' ') : '自由制作プロジェクト');
+
         const card = document.createElement('div');
-        card.className = 'focus-ring card-hover-effect bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200/80 dark:border-slate-800/80 cursor-pointer flex flex-col justify-between min-h-[11.5rem] shadow-xs relative group';
+        card.className = 'focus-ring task-card-item bg-white dark:bg-slate-900 p-3 border border-slate-200/90 dark:border-slate-800/90 cursor-pointer flex flex-col justify-between gap-2.5 shadow-xs group min-w-0';
         card.innerHTML = `
-            <div>
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-xs font-bold text-brand-600 dark:text-brand-400 flex items-center gap-1.5">
-                        <i data-lucide="folder" class="w-4 h-4 fill-brand-500/20"></i> ${escapeHtml(proj.name)}
-                    </span>
-                    <button onclick="event.stopPropagation(); deleteFolder('${escapeHtml(key)}')" class="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-400 hover:text-rose-500 transition-all" title="フォルダを削除">
-                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                    </button>
+            <div class="space-y-1 min-w-0">
+                <div class="flex items-start justify-between gap-2">
+                    <h3 class="font-extrabold text-sm text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors leading-snug truncate flex items-center gap-1.5 min-w-0" title="${escapeHtml(proj.name)}">
+                        <i data-lucide="folder" class="w-4 h-4 text-emerald-500 shrink-0"></i>
+                        <span class="truncate">${escapeHtml(proj.name)}</span>
+                    </h3>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <span class="font-mono text-xs font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 whitespace-nowrap leading-none">${fileCount}件</span>
+                        <button type="button" onclick="event.stopPropagation(); deleteFolder('${escapeHtml(key)}')" class="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-400 hover:text-rose-500 transition-all" title="フォルダを削除">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
                 </div>
-                <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-[1.45] line-clamp-2">${escapeHtml(proj.desc)}</p>
-                <button type="button" onclick="openProjectScenarioPreview('${escapeHtml(key)}', event)" title="クリックしてシナリオ全文を確認・編集" class="mt-2 w-full text-left px-2 py-1 rounded-md border text-[10px] transition-colors flex items-center justify-between gap-1.5 ${
-                    (proj.scenario && proj.scenario.trim())
-                        ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 border-emerald-200/80 dark:border-emerald-800/70 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/60 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
-                }">
-                    <span class="truncate">${(proj.scenario && proj.scenario.trim()) ? `📝 ${escapeHtml(proj.scenario.trim())}` : '📝 シナリオ未設定'}</span>
-                    <span class="shrink-0 font-bold underline text-[9px]">確認</span>
-                </button>
+                <p class="text-xs text-slate-500 dark:text-slate-400 truncate" title="${escapeHtml(briefText)}">${escapeHtml(briefText)}</p>
             </div>
-            <div>
-                <div class="text-[10px] text-slate-400 font-mono mb-2 flex items-center justify-between">
-                    <span>ファイル: ${Object.keys(proj.files).length}件</span>
-                    <span>${escapeHtml(proj.updated)}</span>
-                </div>
-                <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex justify-between items-center gap-1.5 text-xs">
-                    <button type="button" onclick="openProjectScenarioPreview('${escapeHtml(key)}', event)" class="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800 rounded text-[10px] font-bold transition-colors flex items-center gap-1">
-                        <i data-lucide="scroll-text" class="w-3 h-3"></i>
-                        <span>シナリオ確認</span>
-                    </button>
-                    <span class="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 group-hover:bg-brand-500 group-hover:text-white dark:group-hover:bg-brand-600 text-slate-700 dark:text-slate-200 rounded text-[11px] font-bold transition-all flex items-center space-x-0.5">
-                        <span>開く</span>
-                        <i data-lucide="chevron-right" class="w-3 h-3"></i>
-                    </span>
-                </div>
+
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-bold border ${
+                    hasScenario
+                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800'
+                        : 'bg-slate-50 dark:bg-slate-800/70 text-slate-400 border-slate-200/80 dark:border-slate-700'
+                }">${hasScenario ? 'シナリオあり' : 'シナリオ未設定'}</span>
+                <span class="text-[10px] text-slate-400 font-mono truncate">${escapeHtml(proj.updated || '')}</span>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-end gap-2">
+                <button type="button" onclick="openProjectScenarioPreview('${escapeHtml(key)}', event)" class="px-2.5 py-1 rounded text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 transition-colors">
+                    詳細
+                </button>
+                <button type="button" onclick="event.stopPropagation(); openProject('${escapeHtml(key)}')" class="px-3 py-1 bg-brand-600 hover:bg-brand-700 text-white rounded text-xs font-extrabold transition-colors shadow-xs flex items-center gap-0.5">
+                    <span>開く</span>
+                    <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                </button>
             </div>
         `;
         card.onclick = () => openProject(key);

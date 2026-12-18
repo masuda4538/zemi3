@@ -31,6 +31,7 @@ function switchView(view, pushHistory = true) {
     if (view !== 'editor-task' && view !== 'editor-free') {
         if (typeof exitEditorFullscreen === 'function') exitEditorFullscreen(true);
         if (typeof closeProblemPip === 'function') closeProblemPip();
+        if (typeof closeAiChatModal === 'function') closeAiChatModal();
     }
     if (currentVisible !== view && typeof stopInteractiveSessionIfRunning === 'function') {
         stopInteractiveSessionIfRunning();
@@ -171,6 +172,8 @@ function switchView(view, pushHistory = true) {
         projectBanner.classList.add('hidden');
         badge.innerText = '🎯 課題演習モード中';
         badge.className = 'hidden lg:inline-flex items-center px-2.5 py-1 text-[11px] font-bold rounded-lg bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-brand-300 border border-brand-200/70 dark:border-brand-700/50';
+        if (typeof updateAiHintUiLevel === 'function') updateAiHintUiLevel(currentAiHintLevel);
+        if (typeof renderTaskAiUsageBanner === 'function') renderTaskAiUsageBanner();
     } else if (view === 'editor-free') {
         activeMode = 'free';
         document.getElementById('view-editor-container').classList.remove('hidden');
@@ -189,6 +192,8 @@ function switchView(view, pushHistory = true) {
         badge.className = 'hidden lg:inline-flex items-center px-2.5 py-1 text-[11px] font-bold rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/60';
         renderFileTree();
         if (typeof renderFreeScenarioUi === 'function') renderFreeScenarioUi();
+        if (typeof updateAiHintUiLevel === 'function') updateAiHintUiLevel(currentAiHintLevel);
+        if (typeof renderTaskAiUsageBanner === 'function') renderTaskAiUsageBanner();
     } else if (view === 'history') {
         document.getElementById('view-history-container').classList.remove('hidden');
         triggerViewSlideIn('view-history-container');
@@ -277,6 +282,12 @@ window.addEventListener('keydown', (e) => {
             hideAutocomplete();
             return;
         }
+        const aiChatModal = document.getElementById('aiChatModal');
+        if (aiChatModal && !aiChatModal.classList.contains('hidden')) {
+            e.preventDefault();
+            closeAiChatModal();
+            return;
+        }
         const passedModal = document.getElementById('passedTaskChoiceModal');
         if (passedModal && !passedModal.classList.contains('hidden')) {
             e.preventDefault();
@@ -326,6 +337,75 @@ window.addEventListener('keydown', (e) => {
         toggleSidebar();
     }
 });
+
+// エディタ文字サイズ変更ショートカット（capture フェーズで確実に捕捉：JIS/US/テンキー/IME対応）
+window.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (typeof isRecordingFullscreenExitKey !== 'undefined' && isRecordingFullscreenExitKey) return;
+
+    const current = getCurrentVisibleView();
+    if (current !== 'editor-task' && current !== 'editor-free') return;
+
+    const code = e.code || '';
+    const key = e.key || '';
+    const kc = e.keyCode || e.which || 0;
+
+    // 拡大：Ctrl + '+' / Ctrl + ';'（JISの'+'キー・Shift有無問わず）/ Ctrl + '=' / テンキー'+'
+    const isZoomIn =
+        key === '+' ||
+        key === '=' ||
+        key === ';' ||
+        code === 'Equal' ||
+        code === 'NumpadAdd' ||
+        code === 'Semicolon' ||
+        kc === 187 ||
+        kc === 107;
+
+    // 縮小：Ctrl + '-' / テンキー'-'
+    const isZoomOut =
+        key === '-' ||
+        key === '_' ||
+        code === 'Minus' ||
+        code === 'NumpadSubtract' ||
+        kc === 189 ||
+        kc === 109;
+
+    // 標準へリセット：Ctrl + '0' / テンキー'0'
+    const isZoomReset =
+        key === '0' ||
+        code === 'Digit0' ||
+        code === 'Numpad0' ||
+        kc === 48 ||
+        kc === 96;
+
+    if (isZoomIn && typeof adjustEditorFontSizeByStep === 'function') {
+        e.preventDefault();
+        e.stopPropagation();
+        adjustEditorFontSizeByStep(1, true);
+    } else if (isZoomOut && typeof adjustEditorFontSizeByStep === 'function') {
+        e.preventDefault();
+        e.stopPropagation();
+        adjustEditorFontSizeByStep(-1, true);
+    } else if (isZoomReset && typeof resetEditorFontSizeToDefault === 'function') {
+        e.preventDefault();
+        e.stopPropagation();
+        resetEditorFontSizeToDefault(true);
+    }
+}, true);
+
+// エディタ上での Ctrl + マウスホイールでも文字サイズを直感的に変更可能にする
+window.addEventListener('wheel', (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const current = getCurrentVisibleView();
+    if (current !== 'editor-task' && current !== 'editor-free') return;
+    const editorCard = document.getElementById('editorMainCard');
+    if (!editorCard || !editorCard.contains(e.target)) return;
+
+    e.preventDefault();
+    if (typeof adjustEditorFontSizeByStep === 'function') {
+        adjustEditorFontSizeByStep(e.deltaY < 0 ? 1 : -1, true);
+    }
+}, { passive: false });
 
 function setupEditorEvents() {
     const editor = document.getElementById('codeEditor');
@@ -433,8 +513,12 @@ window.onload = () => {
     renderDynamicLayout();
     updateLineNumbers();
 
-    // Ollama 稼働チェック（起動時 + 15秒ごと）
-    checkAiConnectionStatus(false);
+    // Ollama 稼働チェック（起動時 + 15秒ごと）＆専用フォルダの GGUF モデル状態同期
+    if (typeof refreshLocalGgufModels === 'function') {
+        refreshLocalGgufModels(false).then(() => checkAiConnectionStatus(false));
+    } else {
+        checkAiConnectionStatus(false);
+    }
     setInterval(() => checkAiConnectionStatus(false), 15000);
 
     // オンライン回復時に保留中の学習記録キューを自動再送（AC-07）

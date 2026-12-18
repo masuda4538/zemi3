@@ -172,7 +172,41 @@ async function jumpToErrorLine(fileName, lineNum) {
 }
 
 /**
- * 2段階自動採点の内訳バッジHTMLを生成する
+ * AI妥当性メモをAI分析パネル（#aiValidityMemoBox）にのみ表示する（出力タブには出さない）
+ */
+function renderAiValidityMemo(res) {
+    const memoBox = document.getElementById('aiValidityMemoBox');
+    if (!memoBox) return;
+
+    if (!res) {
+        memoBox.classList.add('hidden');
+        memoBox.innerHTML = '';
+        return;
+    }
+
+    const isPendingAi = res?.evaluationStatus === 'pending_ai';
+    const validityScore = res?.evaluationBreakdown?.codeValidity;
+    const scoreSuffix = (validityScore !== null && validityScore !== undefined)
+        ? `（${escapeHtml(validityScore)}/20点）`
+        : '';
+
+    if (isPendingAi) {
+        memoBox.classList.remove('hidden');
+        memoBox.innerHTML = `<span class="font-bold text-indigo-700 dark:text-indigo-300 animate-pulse">🤖 AI妥当性（20点）をバックグラウンドで分析中...</span>`;
+    } else if (res.aiReason) {
+        memoBox.classList.remove('hidden');
+        const hardcodedWarn = res.aiHardcoded
+            ? ' <span class="text-rose-600 dark:text-rose-300 font-bold">（丸暗記出力の疑い）</span>'
+            : '';
+        memoBox.innerHTML = `<div class="font-bold text-[10px] text-indigo-700 dark:text-indigo-300 mb-0.5">🤖 AI妥当性メモ${scoreSuffix}</div><div>${escapeHtml(res.aiReason)}${hardcodedWarn}</div>`;
+    } else {
+        memoBox.classList.add('hidden');
+        memoBox.innerHTML = '';
+    }
+}
+
+/**
+ * 2段階自動採点の内訳バッジHTMLを生成する（出力タブには点数と要件結果のみ表示し、AI妥当性メモは出さない）
  */
 function renderGradeBreakdownHtml(res) {
     const bd = res?.evaluationBreakdown;
@@ -194,14 +228,8 @@ function renderGradeBreakdownHtml(res) {
             r.passed
                 ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-700/50'
                 : 'bg-rose-950/70 text-rose-300 border border-rose-700/50'
-        }">${r.passed ? '✔' : '✖'} ${escapeHtml(r.description)} (${r.earnedPoints}/${r.maxPoints})</span>
+        }">${r.passed ? '✔' : '✖'} ${escapeHtml(r.description)}</span>
     `).join('');
-
-    const aiReasonHtml = isPendingAi
-        ? `<div class="mt-1.5 text-[11px] text-indigo-300 bg-indigo-950/50 border border-indigo-700/40 rounded px-2 py-1 animate-pulse">🤖 ローカルAIがコードの妥当性（20点）をバックグラウンドで採点中...（結果を見ながら次の編集・実行もできます）</div>`
-        : (res.aiReason
-            ? `<div class="mt-1.5 text-[11px] text-indigo-200 bg-indigo-950/50 border border-indigo-700/40 rounded px-2 py-1">🤖 AI妥当性メモ: ${escapeHtml(res.aiReason)}${res.aiHardcoded ? ' <span class="text-rose-300 font-bold">（丸暗記出力の疑い）</span>' : ''}</div>`
-            : '');
 
     return `
         <div class="mt-2 p-2 rounded-lg bg-slate-900/90 border border-slate-700/70 space-y-1.5">
@@ -212,7 +240,6 @@ function renderGradeBreakdownHtml(res) {
                 <span class="text-slate-300">AI妥当性: <strong class="text-indigo-300">${aiScoreLabel}</strong></span>
             </div>
             ${reqItemsHtml ? `<div class="flex flex-wrap gap-1">${reqItemsHtml}</div>` : ''}
-            ${aiReasonHtml}
         </div>
     `;
 }
@@ -235,6 +262,8 @@ function renderTaskGradeConsole(task, entryName, res, elapsedMs = null) {
     const errType = res?.errorType || null;
     const trace = parsePythonTraceback(errMsg, entryName, null);
     const breakdownHtml = renderGradeBreakdownHtml(res);
+    // AI妥当性メモはAI分析パネル側にのみ反映する
+    renderAiValidityMemo(res);
     const aiUsed = typeof getTaskAiUsageCount === 'function' ? getTaskAiUsageCount(task.id) : 0;
     const disqualifiedByAi = evalStatus === 'completed' && !passed && score >= 80 && aiUsed >= 2;
     const aiBtnSuffix = aiUsed >= 2
@@ -272,8 +301,8 @@ function renderTaskGradeConsole(task, entryName, res, elapsedMs = null) {
     } else if (passed) {
         const isPerfect = score === 100;
         consoleBody.innerHTML = `
-            <div class="${isPerfect ? 'text-amber-300' : 'text-emerald-400'} font-bold mb-1">
-                ${isPerfect ? '👑 100点 満点合格！' : `🎉 合格！（${escapeHtml(score)}点）`} 要件・テスト・コード妥当性をクリアしました${speedTag}
+            <div class="${isPerfect ? 'text-emerald-400' : 'text-amber-300'} font-bold mb-1">
+                ${isPerfect ? '✓ 100点 満点合格！' : `🎉 合格！（${escapeHtml(score)}点）`} 要件・テスト・コード妥当性をクリアしました${speedTag}
             </div>
             <pre class="text-slate-200 font-mono whitespace-pre-wrap">${escapeHtml(actualOut || '(出力なし)')}</pre>
             ${breakdownHtml}
@@ -365,6 +394,68 @@ function renderTaskGradeConsole(task, entryName, res, elapsedMs = null) {
     if (window.lucide) lucide.createIcons();
 }
 
+let perfectScoreToastTimer = null;
+let perfectScoreToastHideTimer = null;
+
+/**
+ * 100点満点クリア時に画面右上へスライドイントーストを表示する
+ */
+function showPerfectScoreToast(taskTitle = '') {
+    const toast = document.getElementById('perfectScoreToast');
+    const sub = document.getElementById('perfectScoreToastSub');
+    if (!toast) return;
+
+    if (perfectScoreToastTimer) {
+        clearTimeout(perfectScoreToastTimer);
+        perfectScoreToastTimer = null;
+    }
+    if (perfectScoreToastHideTimer) {
+        clearTimeout(perfectScoreToastHideTimer);
+        perfectScoreToastHideTimer = null;
+    }
+
+    if (sub) {
+        sub.innerText = taskTitle
+            ? `「${taskTitle}」を満点でクリアしました！`
+            : '完璧なコードです！満点でクリアしました！';
+    }
+
+    toast.classList.remove('hidden', 'toast-anim-out', 'toast-anim-in');
+    void toast.offsetWidth;
+    toast.classList.add('toast-anim-in');
+    if (window.lucide) lucide.createIcons();
+
+    perfectScoreToastTimer = setTimeout(() => {
+        hidePerfectScoreToast();
+    }, 4500);
+}
+
+/**
+ * 100点満点トーストをスライドアウトして閉じる
+ */
+function hidePerfectScoreToast() {
+    const toast = document.getElementById('perfectScoreToast');
+    if (!toast || toast.classList.contains('hidden')) return;
+
+    if (perfectScoreToastTimer) {
+        clearTimeout(perfectScoreToastTimer);
+        perfectScoreToastTimer = null;
+    }
+    if (perfectScoreToastHideTimer) {
+        clearTimeout(perfectScoreToastHideTimer);
+        perfectScoreToastHideTimer = null;
+    }
+
+    toast.classList.remove('toast-anim-in');
+    void toast.offsetWidth;
+    toast.classList.add('toast-anim-out');
+    perfectScoreToastHideTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('toast-anim-out');
+        perfectScoreToastHideTimer = null;
+    }, 210);
+}
+
 /**
  * 第2段階（AI妥当性評価：20点）をバックグラウンドで非同期実行し、完了後に最終結果を反映する
  */
@@ -408,6 +499,8 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
         lastRunState.evaluationStatus = merged.evaluationStatus;
         lastRunState.errorType = merged.errorType;
         lastRunState.evaluationBreakdown = merged.evaluationBreakdown;
+        lastRunState.aiReason = merged.aiReason || '';
+        lastRunState.aiHardcoded = Boolean(merged.aiHardcoded);
 
         renderTaskGradeConsole(task, entryName, merged, stage1ElapsedMs);
 
@@ -415,6 +508,9 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
 
         if (merged.isPassed) {
             recordPassedTaskId(task.id, merged.score, code);
+            if (merged.score === 100) {
+                showPerfectScoreToast(task.title);
+            }
             if (typeof resetTaskAiUsageCount === 'function') resetTaskAiUsageCount(task.id);
             runCountForCurrentTarget = 0;
             adviceShownInCurrentRun = false;
@@ -497,6 +593,7 @@ async function runCode() {
     invalidateAsyncRequests();
     const myGradeToken = gradeFinalizeToken;
     resetLastRunState();
+    renderAiValidityMemo(null);
 
     // 実行回数カウント連動の段階解放ルール（再実行でロック解除、3回目以降は制限なし）
     // ※ ヒント段階は未取得(0)のまま維持し、ユーザーがヒントを確認したときに初めて 1/3 から進む
@@ -967,26 +1064,28 @@ async function finalizeFreeInteractiveRun(poll) {
             setConsoleFixedFooter(`
                 <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95">
                     <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                    <span>📝 シナリオに沿ってAIに予測・助言をもらう</span>
+                    <span>📝 シナリオに沿ってAIにサポートしてもらう</span>
                 </button>
                 <button onclick="openPromptReaderModal('free')" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg text-xs font-bold">
                     📄 シナリオを確認・編集
                 </button>
             `);
-            const targetLv = currentAiHintLevel > 0 ? currentAiHintLevel : Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
-            currentAiHintLevel = targetLv;
-            fetchAiHintIntoPanel(ctx.code, buildCurrentAiPrompt(), targetLv);
+            currentAiHintLevel = 3;
+            fetchAiHintIntoPanel(ctx.code, buildCurrentAiPrompt(), 3);
         } else {
             setConsoleFixedFooter(`
+                <button onclick="openAiHelpFromConsole()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    <span>🛠️ AIに改善案・次のアイデアをもらう</span>
+                </button>
                 <button onclick="openPromptReaderModal('free')" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 rounded-lg text-xs font-bold">
-                    ＋ シナリオを書いて AI に結果を予測・助言してもらう
+                    ＋ シナリオを書く
                 </button>
             `);
             if (aiText) {
-                aiText.innerHTML = '正常に実行できたね！シナリオを設定すると、AIが目指す結果を予測して改善アイデアや修正ポイントを助言してくれるよ。';
+                aiText.innerHTML = '正常に実行できたね！下の「AIに手伝ってもらう」ボタンから、改善案や次の機能追加アイデア・コード例をいつでも相談できるよ。';
             }
-            const nextBtn = document.getElementById('btnNextHint');
-            if (nextBtn) nextBtn.classList.add('hidden');
+            updateAiHintUiLevel(0);
         }
 
         const otherFileModules = Object.keys(ctx.filesMap)
@@ -1072,7 +1171,10 @@ async function switchConsoleTab(tab) {
         }
     } else if (tab === 'ai') {
         tabBtnAi.className = 'text-xs font-bold text-indigo-400 border-b-2 border-indigo-500 pb-0.5 flex items-center gap-1';
-        if (currentAiHintLevel <= 0) {
+        const isFree = activeMode === 'free';
+        if (isFree) {
+            currentAiHintLevel = 3;
+        } else if (currentAiHintLevel <= 0) {
             currentAiHintLevel = Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
         }
         const reqToken = ++aiRequestToken;
@@ -1085,13 +1187,21 @@ async function switchConsoleTab(tab) {
         const isErrorAnalysis = currentError.length > 0;
         const hasScenario = (typeof getCurrentFreeScenario === 'function') && Boolean(getCurrentFreeScenario());
         consoleBody.innerHTML = `<div class="text-indigo-400 font-bold animate-pulse">${
-            isCross
-                ? `🔗 AIが2つのファイルを分析中... (ヒント ${currentAiHintLevel}/3)`
-                : isErrorAnalysis
-                    ? `🚨 AIがプログラムエラーを分析中... (ヒント ${currentAiHintLevel}/3)`
-                    : hasScenario
-                        ? `📝 AIがシナリオから結果を予測して助言を作成中... (ヒント ${currentAiHintLevel}/3)`
-                        : `🤖 AIエラー分析（ヒント ${currentAiHintLevel}/3）を取得中...`
+            isFree
+                ? (isCross
+                    ? `🔗 AIが2つのファイルの修正案を作成中...`
+                    : isErrorAnalysis
+                        ? `🚨 AIがエラー原因と修正案を作成中...`
+                        : hasScenario
+                            ? `📝 AIがシナリオ実現のサポートを作成中...`
+                            : `🛠️ AIが制作サポート・改善案を作成中...`)
+                : (isCross
+                    ? `🔗 AIが2つのファイルを分析中... (ヒント ${currentAiHintLevel}/3)`
+                    : isErrorAnalysis
+                        ? `🚨 AIがプログラムエラーを分析中... (ヒント ${currentAiHintLevel}/3)`
+                        : hasScenario
+                            ? `📝 AIがシナリオから結果を予測して助言を作成中... (ヒント ${currentAiHintLevel}/3)`
+                            : `🤖 AIエラー分析（ヒント ${currentAiHintLevel}/3）を取得中...`)
         }</div>`;
 
         const code = document.getElementById('codeEditor').value;
@@ -1107,7 +1217,9 @@ async function switchConsoleTab(tab) {
             const locked = isNextAdviceLocked();
             const unlimited = isAdviceUnlimited();
             let nextActionHtml = '';
-            if (locked) {
+            if (isFree) {
+                nextActionHtml = `<button onclick="nextConsoleAiHintStep()" class="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-bold">🔄 もう一度アドバイスをもらう</button>`;
+            } else if (locked) {
                 // 3回目未満で1回表示したらボタン自体を消す
                 nextActionHtml = '';
             } else if (currentAiHintLevel < 3) {
@@ -1115,14 +1227,21 @@ async function switchConsoleTab(tab) {
             } else if (unlimited) {
                 nextActionHtml = `<button onclick="nextConsoleAiHintStep()" class="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-bold">🔄 もう一度アドバイスをもらう</button>`;
             }
-            const lockNoticeHtml = locked
-                ? `<div class="mb-2 px-2 py-1 rounded bg-amber-950/60 border border-amber-700/50 text-amber-200 text-[10px]">${escapeHtml(getAdviceLockMessage())}</div>`
-                : (unlimited ? `<div class="mb-1.5 text-[10px] text-emerald-400 font-bold">🔓 3回目以降の実行：アドバイス制限なし</div>` : '');
+            const lockNoticeHtml = isFree
+                ? ''
+                : (locked
+                    ? `<div class="mb-2 px-2 py-1 rounded bg-amber-950/60 border border-amber-700/50 text-amber-200 text-[10px]">${escapeHtml(getAdviceLockMessage())}</div>`
+                    : (unlimited ? `<div class="mb-1.5 text-[10px] text-emerald-400 font-bold">🔓 3回目以降の実行：アドバイス制限なし</div>` : ''));
+            const validityMemoHtml = lastRunState.aiReason
+                ? `<div class="mb-2 px-2.5 py-1.5 rounded bg-indigo-950/60 border border-indigo-700/50 text-indigo-200 text-[11px]">🤖 AI妥当性メモ: ${escapeHtml(lastRunState.aiReason)}${lastRunState.aiHardcoded ? ' <span class="text-rose-300 font-bold">（丸暗記出力の疑い）</span>' : ''}</div>`
+                : '';
+            const consoleHeaderLabel = isFree ? 'AI制作サポート' : `AI分析 (ヒント ${currentAiHintLevel}/3)`;
             consoleBody.innerHTML = `
                 <div class="flex items-center justify-between gap-2 mb-1.5">
-                    <span class="text-indigo-400 font-bold flex items-center gap-1"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> AI分析 (ヒント ${currentAiHintLevel}/3)</span>
+                    <span class="text-indigo-400 font-bold flex items-center gap-1"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> ${consoleHeaderLabel}</span>
                     ${nextActionHtml}
                 </div>
+                ${validityMemoHtml}
                 ${lockNoticeHtml}
                 <div class="text-slate-300 leading-relaxed">${renderAiResultHtml(res, currentError)}</div>
             `;

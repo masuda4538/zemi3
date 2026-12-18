@@ -3,28 +3,34 @@
     width: 8px;
     height: 8px;
 }
+
 ::-webkit-scrollbar-track {
     background: rgba(0, 0, 0, 0.03);
 }
+
 .dark ::-webkit-scrollbar-track {
     background: rgba(255, 255, 255, 0.03);
 }
+
 ::-webkit-scrollbar-thumb {
     background: rgba(0, 0, 0, 0.18);
     border-radius: 9999px;
     border: 2px solid transparent;
     background-clip: padding-box;
 }
+
 .dark ::-webkit-scrollbar-thumb {
     background: rgba(255, 255, 255, 0.2);
     border-radius: 9999px;
     border: 2px solid transparent;
     background-clip: padding-box;
 }
+
 ::-webkit-scrollbar-thumb:hover {
     background: rgba(0, 0, 0, 0.35);
     background-clip: padding-box;
 }
+
 .dark ::-webkit-scrollbar-thumb:hover {
     background: rgba(255, 255, 255, 0.4);
     background-clip: padding-box;
@@ -35,6 +41,7 @@
     background: rgba(255, 255, 255, 0.85);
     backdrop-filter: blur(12px);
 }
+
 .dark .glass-header {
     background: rgba(15, 23, 42, 0.85);
     backdrop-filter: blur(12px);
@@ -50,10 +57,12 @@
 .card-hover-effect {
     transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
+
 .card-hover-effect:hover {
     transform: translateY(-2px);
     box-shadow: 0 10px 20px -8px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.04);
 }
+
 .dark .card-hover-effect:hover {
     box-shadow: 0 10px 20px -8px rgba(0, 0, 0, 0.6);
 }
@@ -74,6 +83,7 @@
 #view-editor-container .rounded-xl {
     border-radius: 2px !important;
 }
+
 #view-editor-container .rounded-lg,
 #view-editor-container .rounded-md,
 #view-editor-container .rounded,
@@ -82,9 +92,11 @@
 #view-editor-container .rounded-tl-xs {
     border-radius: 2px !important;
 }
+
 #view-editor-container .rounded-full:not(.w-2):not(.h-2):not(.w-1\.5):not(.h-1\.5) {
     border-radius: 2px !important;
 }
+
 #view-editor-container .shadow-2xl,
 #view-editor-container .shadow-xl,
 #view-editor-container .shadow-lg,
@@ -93,6 +105,7 @@
 #view-editor-container .shadow-xs {
     box-shadow: none !important;
 }
+
 #view-editor-container button:active,
 #view-editor-container .active\:scale-95:active {
     transform: none !important;
@@ -111,6 +124,7 @@
     border-left: 4px solid #3b82f6 !important;
     padding: 6px 12px !important;
 }
+
 #view-editor-container #freeScenarioBanner {
     background: #0f1f1c !important;
     background-image: none !important;
@@ -118,10 +132,12 @@
     border-left: 4px solid #10b981 !important;
     padding: 6px 12px !important;
 }
+
 #view-editor-container #projectNavBanner {
     border-color: #cbd5e1 !important;
     padding: 5px 12px !important;
 }
+
 .dark #view-editor-container #projectNavBanner {
     border-color: #334155 !important;
 }
@@ -131,13 +147,16 @@
     border-radius: 2px !important;
     border: 1px solid #cbd5e1 !important;
 }
+
 .dark #view-editor-container #editorMainCard {
     border-color: #334155 !important;
 }
+
 #view-editor-container #editorMainToolbar {
     padding: 5px 10px !important;
     border-bottom-color: #cbd5e1 !important;
 }
+
 .dark #view-editor-container #editorMainToolbar {
     border-bottom-color: #334155 !important;
 }
@@ -150,29 +169,34 @@
     border-top: 3px solid #4f46e5 !important;
     padding: 10px 12px !important;
 }
+
 .dark #view-editor-container #rightAiBox {
     background: #111827 !important;
     background-image: none !important;
     border: 1px solid #334155 !important;
     border-top: 3px solid #6366f1 !important;
 }
+
 #view-editor-container #rightTaskBox {
     background: #ffffff !important;
     border: 1px solid #cbd5e1 !important;
     border-top: 3px solid #2563eb !important;
     padding: 10px 12px !important;
 }
+
 .dark #view-editor-container #rightTaskBox {
     background: #111827 !important;
     border: 1px solid #334155 !important;
     border-top: 3px solid #3b82f6 !important;
 }
+
 #view-editor-container #rightDictBox {
     background: #ffffff;
     border: 1px solid #cbd5e1;
     border-top: 3px solid #0ea5e9;
     padding: 10px 12px;
 }
+
 .dark #view-editor-container #rightDictBox {
     background: #111827;
     border: 1px solid #334155;
@@ -242,11 +266,13 @@ kbd {
     user-select: none;
     flex-shrink: 0;
 }
+
 .dark .line-numbers {
     color: #475569;
     background: rgba(10, 15, 30, 0.8);
     border-right-color: rgba(51, 65, 85, 0.8);
 }
+
 .line-numbers.hidden-lines {
     display: none !important;
 }
@@ -287,10 +313,12 @@ kbd {
     background: transparent;
     z-index: 2;
 }
+
 .code-ghost-text {
     color: rgba(148, 163, 184, 0.52);
     font-style: normal;
 }
+
 #view-editor-container[data-editor-style="eclipse"] .code-ghost-text {
     color: rgba(100, 116, 139, 0.56);
 }
@@ -308,6 +336,7 @@ kbd {
     user-select: text !important;
     z-index: 3;
 }
+
 #codeEditor::selection {
     background: rgba(59, 130, 246, 0.38);
     color: transparent;
@@ -315,48 +344,58 @@ kbd {
 }
 
 /* Python シンタックスハイライト配色（ダーク系：VS Code Dark+ 風） */
-.tok-keyword   { color: #c586c0; font-weight: 700; }
-.tok-builtin   { color: #4ec9b0; font-weight: 600; }
-.tok-function  { color: #dcdcaa; font-weight: 600; }
-.tok-variable  { color: #9cdcfe; }
-.tok-string    { color: #ce9178; }
-.tok-number    { color: #b5cea8; }
-.tok-comment   { color: #6a9955; font-style: italic; }
-.tok-decorator { color: #d7ba7d; }
-.tok-operator  { color: #d4d4d4; }
+.tok-keyword {
+    color: #c586c0;
+    font-weight: 700;
+}
 
-/* エディタ文字サイズ調整クラス（行番号・ハイライト層・ゴースト層・テキストエリアの完全同期） */
-.editor-font-small,
-#codeEditor.editor-font-small,
-#codeHighlightLayer.editor-font-small,
-#codeGhostLayer.editor-font-small,
-#editorLineNumbers.editor-font-small {
-    font-size: 12px !important;
-    line-height: 1.5 !important;
+.tok-builtin {
+    color: #4ec9b0;
+    font-weight: 600;
 }
-.editor-font-medium,
-#codeEditor.editor-font-medium,
-#codeHighlightLayer.editor-font-medium,
-#codeGhostLayer.editor-font-medium,
-#editorLineNumbers.editor-font-medium {
-    font-size: 14px !important;
-    line-height: 1.625 !important;
+
+.tok-function {
+    color: #dcdcaa;
+    font-weight: 600;
 }
-.editor-font-large,
-#codeEditor.editor-font-large,
-#codeHighlightLayer.editor-font-large,
-#codeGhostLayer.editor-font-large,
-#editorLineNumbers.editor-font-large {
-    font-size: 16px !important;
-    line-height: 1.65 !important;
+
+.tok-variable {
+    color: #9cdcfe;
 }
-.editor-font-xlarge,
-#codeEditor.editor-font-xlarge,
-#codeHighlightLayer.editor-font-xlarge,
-#codeGhostLayer.editor-font-xlarge,
-#editorLineNumbers.editor-font-xlarge {
-    font-size: 18px !important;
-    line-height: 1.7 !important;
+
+.tok-string {
+    color: #ce9178;
+}
+
+.tok-number {
+    color: #b5cea8;
+}
+
+.tok-comment {
+    color: #6a9955;
+    font-style: italic;
+}
+
+.tok-decorator {
+    color: #d7ba7d;
+}
+
+.tok-operator {
+    color: #d4d4d4;
+}
+
+/* エディタ文字サイズ調整（CSS変数で px 単位に完全同期・Ctrl+/-対応） */
+#codeEditor,
+#codeHighlightLayer,
+#codeGhostLayer,
+#editorLineNumbers {
+    font-size: var(--editor-font-size, 15px) !important;
+    line-height: var(--editor-line-height, 1.625) !important;
+}
+
+#editorFontSizeToast {
+    border-radius: 4px !important;
+    transition: opacity 0.18s ease;
 }
 
 /* ツアー用スポットライト（暗幕より上、ガイドカードより下の z-index: 60） */
@@ -385,9 +424,11 @@ header:has(.tour-highlight) {
     background-color: rgba(59, 130, 246, 0.2) !important;
     box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.7);
 }
+
 .layout-draggable-chip {
     cursor: grab;
 }
+
 .layout-draggable-chip:active {
     cursor: grabbing;
 }
@@ -401,66 +442,46 @@ header:has(.tour-highlight) {
     transition: background-color 0.15s ease;
     z-index: 15;
 }
+
 .resizer-v::after {
     content: '';
-    position: absolute;
-    top: 25%;
-    bottom: 25%;
-    left: 2px;
-    width: 2px;
-    border-radius: 9999px;
-    background: rgba(148, 163, 184, 0.35);
-    transition: background-color 0.15s ease, top 0.15s ease, bottom 0.15s ease;
+    display: none;
 }
+
 .resizer-v:hover,
 .resizer-v.resizer-active {
-    background: rgba(59, 130, 246, 0.18);
-}
-.resizer-v:hover::after,
-.resizer-v.resizer-active::after {
-    top: 4px;
-    bottom: 4px;
-    background: #3b82f6;
+    background: transparent;
 }
 
 .resizer-h {
     height: 6px;
     cursor: row-resize;
     position: relative;
-    background: #0f172a;
+    background: transparent;
     transition: background-color 0.15s ease;
     z-index: 15;
 }
+
 .resizer-h::after {
     content: '';
-    position: absolute;
-    left: 40%;
-    right: 40%;
-    top: 2px;
-    height: 2px;
-    border-radius: 9999px;
-    background: rgba(148, 163, 184, 0.4);
-    transition: background-color 0.15s ease, left 0.15s ease, right 0.15s ease;
+    display: none;
 }
+
 .resizer-h:hover,
 .resizer-h.resizer-active {
-    background: rgba(59, 130, 246, 0.28);
-}
-.resizer-h:hover::after,
-.resizer-h.resizer-active::after {
-    left: 16px;
-    right: 16px;
-    background: #3b82f6;
+    background: transparent;
 }
 
 body.is-resizing,
 body.is-resizing * {
     user-select: none !important;
 }
+
 body.is-resizing-col,
 body.is-resizing-col * {
     cursor: col-resize !important;
 }
+
 body.is-resizing-row,
 body.is-resizing-row * {
     cursor: row-resize !important;
@@ -477,6 +498,7 @@ body.is-resizing-row * {
     background: rgba(16, 185, 129, 0.12);
     border: 1px solid rgba(16, 185, 129, 0.45);
 }
+
 .terminal-input-line input {
     background: transparent;
     border: none;
@@ -497,6 +519,7 @@ body.is-resizing-row * {
     padding: 6px 8px !important;
     gap: 6px !important;
 }
+
 #view-editor-container[data-editor-style="simple"] #taskBanner,
 #view-editor-container[data-editor-style="simple"] #freeScenarioBanner {
     border-radius: 2px !important;
@@ -505,17 +528,21 @@ body.is-resizing-row * {
     border-color: #334155 !important;
     box-shadow: none !important;
 }
+
 #view-editor-container[data-editor-style="simple"] #editorMainCard {
     border-radius: 2px !important;
     box-shadow: none !important;
     border-color: #cbd5e1 !important;
 }
+
 .dark #view-editor-container[data-editor-style="simple"] #editorMainCard {
     border-color: #334155 !important;
 }
+
 #view-editor-container[data-editor-style="simple"] .editor-container-inner {
     background: #111827;
 }
+
 #view-editor-container[data-editor-style="simple"] #editorConsolePanel {
     background: #0b1120;
 }
@@ -527,6 +554,7 @@ body.is-resizing-row * {
     background: #1e1e1e !important;
     color: #cccccc;
 }
+
 #view-editor-container[data-editor-style="vscode"] #taskBanner,
 #view-editor-container[data-editor-style="vscode"] #freeScenarioBanner,
 #view-editor-container[data-editor-style="vscode"] #projectNavBanner {
@@ -540,21 +568,25 @@ body.is-resizing-row * {
     box-shadow: none !important;
     padding: 6px 14px !important;
 }
+
 #view-editor-container[data-editor-style="vscode"] #editorWorkspaceRow {
     gap: 0 !important;
 }
+
 #view-editor-container[data-editor-style="vscode"] #editorMainCard {
     border-radius: 0 !important;
     border: 0 !important;
     background: #1e1e1e !important;
     box-shadow: none !important;
 }
+
 #view-editor-container[data-editor-style="vscode"] #editorMainToolbar {
     background: #252526 !important;
     border-bottom: 1px solid #2d2d2d !important;
     padding: 0 10px !important;
     min-height: 35px;
 }
+
 #view-editor-container[data-editor-style="vscode"] #currentEditorFileName {
     background: #1e1e1e;
     color: #ffffff !important;
@@ -563,52 +595,63 @@ body.is-resizing-row * {
     border-right: 1px solid #2d2d2d;
     border-left: 1px solid #2d2d2d;
 }
+
 #view-editor-container[data-editor-style="vscode"] .editor-container-inner {
     background: #1e1e1e !important;
 }
+
 #view-editor-container[data-editor-style="vscode"] .line-numbers {
     background: #1e1e1e !important;
     color: #858585 !important;
     border-right: 1px solid #2d2d2d !important;
 }
+
 #view-editor-container[data-editor-style="vscode"] #resizerConsole {
     background: #2d2d2d !important;
 }
+
 #view-editor-container[data-editor-style="vscode"] #editorConsolePanel {
     background: #1e1e1e !important;
     border-top: 1px solid #3c3c3c !important;
 }
+
 #view-editor-container[data-editor-style="vscode"] #editorConsoleHeader {
     background: #252526 !important;
     border-bottom: 1px solid #2d2d2d !important;
 }
+
 #view-editor-container[data-editor-style="vscode"] #consoleFixedFooter {
     background: #007acc !important;
     border-top: 1px solid #005f9e !important;
 }
+
 #view-editor-container[data-editor-style="vscode"] #editorLeftDock,
 #view-editor-container[data-editor-style="vscode"] #editorRightDock {
     background: #252526 !important;
     padding: 8px !important;
     border-color: #2d2d2d !important;
 }
-#view-editor-container[data-editor-style="vscode"] #editorLeftDock > div,
-#view-editor-container[data-editor-style="vscode"] #editorRightDock > div {
+
+#view-editor-container[data-editor-style="vscode"] #editorLeftDock>div,
+#view-editor-container[data-editor-style="vscode"] #editorRightDock>div {
     border-radius: 4px !important;
     background: #1e1e1e !important;
     border-color: #3c3c3c !important;
     color: #d4d4d4 !important;
 }
+
 #view-editor-container[data-editor-style="vscode"] #rightAiBox {
     background: #1e1e1e !important;
     border-color: #3c3c3c !important;
 }
+
 #view-editor-container[data-editor-style="vscode"] #aiAdviceText,
 #view-editor-container[data-editor-style="vscode"] #aiChatMessages {
     background: #252526 !important;
     border-color: #3c3c3c !important;
     color: #d4d4d4 !important;
 }
+
 #view-editor-container[data-editor-style="vscode"] #rightTaskTitle,
 #view-editor-container[data-editor-style="vscode"] #rightTaskDesc {
     color: #d4d4d4 !important;
@@ -620,9 +663,11 @@ body.is-resizing-row * {
     gap: 6px !important;
     background: #e9edf2 !important;
 }
+
 .dark #view-editor-container[data-editor-style="eclipse"] {
     background: #dbe2ea !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] #taskBanner,
 #view-editor-container[data-editor-style="eclipse"] #freeScenarioBanner {
     border-radius: 4px !important;
@@ -632,26 +677,31 @@ body.is-resizing-row * {
     box-shadow: none !important;
     padding: 6px 12px !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] #taskBannerTitle,
 #view-editor-container[data-editor-style="eclipse"] #freeScenarioBannerText {
     color: #0f172a !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] #taskBanner button {
     background: #ffffff !important;
     color: #1e293b !important;
     border: 1px solid #94a3b8 !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] #editorMainCard {
     border-radius: 4px !important;
     border: 1px solid #a8b7ca !important;
     background: #ffffff !important;
     box-shadow: none !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] #editorMainToolbar {
     background: linear-gradient(to bottom, #f8fafc, #e2e8f0) !important;
     border-bottom: 1px solid #a8b7ca !important;
     color: #1e293b !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] #currentEditorFileName {
     background: #ffffff;
     color: #0f172a !important;
@@ -659,61 +709,106 @@ body.is-resizing-row * {
     border: 1px solid #a8b7ca;
     border-radius: 3px;
 }
+
 #view-editor-container[data-editor-style="eclipse"] .editor-container-inner {
     background: #ffffff !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] .line-numbers {
     background: #f4f6f9 !important;
     color: #64748b !important;
     border-right: 1px solid #cbd5e1 !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] #codeHighlightLayer {
     color: #1e293b !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] #codeEditor {
     caret-color: #0f172a !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] #codeEditor::selection {
     background: rgba(59, 130, 246, 0.24);
 }
+
 /* Eclipse クラシック白背景用シンタックスハイライト配色 */
-#view-editor-container[data-editor-style="eclipse"] .tok-keyword   { color: #7f0055; font-weight: 700; }
-#view-editor-container[data-editor-style="eclipse"] .tok-builtin   { color: #005cc5; font-weight: 700; }
-#view-editor-container[data-editor-style="eclipse"] .tok-function  { color: #795e26; font-weight: 700; }
-#view-editor-container[data-editor-style="eclipse"] .tok-variable  { color: #1f3a60; }
-#view-editor-container[data-editor-style="eclipse"] .tok-string    { color: #2a00ff; }
-#view-editor-container[data-editor-style="eclipse"] .tok-number    { color: #098658; font-weight: 600; }
-#view-editor-container[data-editor-style="eclipse"] .tok-comment   { color: #3f7f5f; font-style: italic; }
-#view-editor-container[data-editor-style="eclipse"] .tok-decorator { color: #646464; font-weight: 600; }
-#view-editor-container[data-editor-style="eclipse"] .tok-operator  { color: #334155; }
+#view-editor-container[data-editor-style="eclipse"] .tok-keyword {
+    color: #7f0055;
+    font-weight: 700;
+}
+
+#view-editor-container[data-editor-style="eclipse"] .tok-builtin {
+    color: #005cc5;
+    font-weight: 700;
+}
+
+#view-editor-container[data-editor-style="eclipse"] .tok-function {
+    color: #795e26;
+    font-weight: 700;
+}
+
+#view-editor-container[data-editor-style="eclipse"] .tok-variable {
+    color: #1f3a60;
+}
+
+#view-editor-container[data-editor-style="eclipse"] .tok-string {
+    color: #2a00ff;
+}
+
+#view-editor-container[data-editor-style="eclipse"] .tok-number {
+    color: #098658;
+    font-weight: 600;
+}
+
+#view-editor-container[data-editor-style="eclipse"] .tok-comment {
+    color: #3f7f5f;
+    font-style: italic;
+}
+
+#view-editor-container[data-editor-style="eclipse"] .tok-decorator {
+    color: #646464;
+    font-weight: 600;
+}
+
+#view-editor-container[data-editor-style="eclipse"] .tok-operator {
+    color: #334155;
+}
 
 #view-editor-container[data-editor-style="eclipse"] #resizerConsole {
     background: #cbd5e1 !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] #editorConsolePanel {
     background: #ffffff !important;
     border-top: 1px solid #a8b7ca !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] #editorConsoleHeader {
     background: linear-gradient(to bottom, #f8fafc, #e2e8f0) !important;
     border-bottom: 1px solid #cbd5e1 !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] #editorConsoleHeader button {
     color: #334155 !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] #consoleBody {
     color: #1e293b !important;
     background: #ffffff !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] #consoleBody pre {
     color: #0f172a !important;
 }
+
 #view-editor-container[data-editor-style="eclipse"] #consoleFixedFooter {
     background: #f1f5f9 !important;
     border-top: 1px solid #cbd5e1 !important;
 }
-#view-editor-container[data-editor-style="eclipse"] #editorLeftDock > div,
-#view-editor-container[data-editor-style="eclipse"] #editorRightDock > div {
+
+#view-editor-container[data-editor-style="eclipse"] #editorLeftDock>div,
+#view-editor-container[data-editor-style="eclipse"] #editorRightDock>div {
     border-radius: 4px !important;
     border: 1px solid #a8b7ca !important;
     background: #ffffff !important;
@@ -727,9 +822,11 @@ body.is-resizing-row * {
     padding: 0 !important;
     gap: 0 !important;
 }
+
 #view-editor-container[data-editor-padding="none"] #editorWorkspaceRow {
     gap: 0 !important;
 }
+
 #view-editor-container[data-editor-padding="none"] #taskBanner,
 #view-editor-container[data-editor-padding="none"] #freeScenarioBanner,
 #view-editor-container[data-editor-padding="none"] #projectNavBanner {
@@ -738,11 +835,13 @@ body.is-resizing-row * {
     border-top: 0 !important;
     border-radius: 0 !important;
 }
+
 #view-editor-container[data-editor-padding="none"] #editorMainCard {
     border-radius: 0 !important;
     border-top: 0 !important;
     border-bottom: 0 !important;
 }
+
 #view-editor-container[data-editor-padding="none"] #editorLeftDock,
 #view-editor-container[data-editor-padding="none"] #editorRightDock {
     padding: 0 !important;
@@ -756,11 +855,13 @@ body.is-resizing-row * {
         opacity: 0;
         transform: translateX(22px);
     }
+
     to {
         opacity: 1;
         transform: translateX(0);
     }
 }
+
 .view-slide-in {
     animation: codelabViewSlideIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -770,11 +871,13 @@ body.is-resizing-row * {
         opacity: 0;
         transform: translateY(16px);
     }
+
     to {
         opacity: 1;
         transform: translateY(0);
     }
 }
+
 .modal-slide-in {
     animation: codelabModalSlideIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -788,6 +891,7 @@ body.editor-fullscreen-mode #resizerSidebar,
 body.editor-fullscreen-mode #sidebarBackdrop {
     display: none !important;
 }
+
 body.editor-fullscreen-mode #view-editor-container {
     width: 100vw !important;
     height: 100vh !important;
@@ -804,35 +908,72 @@ html:not(.dark) #view-editor-container[data-editor-style="simple"] .editor-conta
 html:not(.dark) #view-editor-container[data-editor-style="vscode"] .editor-container-inner {
     background: #ffffff !important;
 }
+
 html:not(.dark) .line-numbers,
 html:not(.dark) #view-editor-container[data-editor-style="vscode"] .line-numbers {
     background: #f8fafc !important;
     color: #94a3b8 !important;
     border-right: 1px solid #e2e8f0 !important;
 }
+
 html:not(.dark) #codeHighlightLayer {
     color: #0f172a !important;
 }
+
 html:not(.dark) #codeEditor {
     caret-color: #0f172a !important;
 }
+
 html:not(.dark) #codeEditor::selection {
     background: rgba(59, 130, 246, 0.24) !important;
 }
+
 html:not(.dark) .code-ghost-text {
     color: rgba(100, 116, 139, 0.56) !important;
 }
 
 /* 白背景用 Python シンタックスハイライト（VS Code Light+ / 高視認性ライト配色） */
-html:not(.dark) .tok-keyword   { color: #af00db; font-weight: 700; }
-html:not(.dark) .tok-builtin   { color: #005cc5; font-weight: 700; }
-html:not(.dark) .tok-function  { color: #795e26; font-weight: 700; }
-html:not(.dark) .tok-variable  { color: #001080; }
-html:not(.dark) .tok-string    { color: #a31515; }
-html:not(.dark) .tok-number    { color: #098658; font-weight: 600; }
-html:not(.dark) .tok-comment   { color: #008000; font-style: italic; }
-html:not(.dark) .tok-decorator { color: #795e26; font-weight: 600; }
-html:not(.dark) .tok-operator  { color: #334155; }
+html:not(.dark) .tok-keyword {
+    color: #af00db;
+    font-weight: 700;
+}
+
+html:not(.dark) .tok-builtin {
+    color: #005cc5;
+    font-weight: 700;
+}
+
+html:not(.dark) .tok-function {
+    color: #795e26;
+    font-weight: 700;
+}
+
+html:not(.dark) .tok-variable {
+    color: #001080;
+}
+
+html:not(.dark) .tok-string {
+    color: #a31515;
+}
+
+html:not(.dark) .tok-number {
+    color: #098658;
+    font-weight: 600;
+}
+
+html:not(.dark) .tok-comment {
+    color: #008000;
+    font-style: italic;
+}
+
+html:not(.dark) .tok-decorator {
+    color: #795e26;
+    font-weight: 600;
+}
+
+html:not(.dark) .tok-operator {
+    color: #334155;
+}
 
 /* 2. お題バナー・シナリオバナー（白基調＋左アクセント線） */
 html:not(.dark) #view-editor-container #taskBanner,
@@ -844,24 +985,29 @@ html:not(.dark) #view-editor-container[data-editor-style="vscode"] #taskBanner {
     border: 1px solid #cbd5e1 !important;
     border-left: 4px solid #2563eb !important;
 }
+
 html:not(.dark) #view-editor-container #taskBannerTitle,
 html:not(.dark) #view-editor-container #taskBanner span.text-slate-300 {
     color: #0f172a !important;
 }
+
 html:not(.dark) #view-editor-container #taskBanner span.text-indigo-200 {
     background: #eff6ff !important;
     color: #1d4ed8 !important;
 }
+
 html:not(.dark) #view-editor-container #taskBannerExpected {
     background: #f1f5f9 !important;
     color: #047857 !important;
     border-color: #cbd5e1 !important;
 }
+
 html:not(.dark) #view-editor-container #taskBanner button {
     background: #f1f5f9 !important;
     color: #1e293b !important;
     border-color: #cbd5e1 !important;
 }
+
 html:not(.dark) #view-editor-container #taskBanner button:hover {
     background: #e2e8f0 !important;
 }
@@ -875,9 +1021,11 @@ html:not(.dark) #view-editor-container[data-editor-style="vscode"] #freeScenario
     border: 1px solid #cbd5e1 !important;
     border-left: 4px solid #10b981 !important;
 }
+
 html:not(.dark) #view-editor-container #freeScenarioBannerText {
     color: #1e293b !important;
 }
+
 html:not(.dark) #view-editor-container #freeScenarioBanner span.text-emerald-200 {
     background: #ecfdf5 !important;
     color: #047857 !important;
@@ -888,14 +1036,17 @@ html:not(.dark) #view-editor-container[data-editor-style="vscode"] {
     background: #f3f3f3 !important;
     color: #1e293b !important;
 }
+
 html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorMainCard {
     background: #ffffff !important;
     border: 1px solid #d4d4d4 !important;
 }
+
 html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorMainToolbar {
     background: #f3f3f3 !important;
     border-bottom: 1px solid #e0e0e0 !important;
 }
+
 html:not(.dark) #view-editor-container[data-editor-style="vscode"] #currentEditorFileName {
     background: #ffffff !important;
     color: #0f172a !important;
@@ -903,12 +1054,14 @@ html:not(.dark) #view-editor-container[data-editor-style="vscode"] #currentEdito
     border-left: 1px solid #e0e0e0 !important;
     border-right: 1px solid #e0e0e0 !important;
 }
+
 html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorLeftDock,
 html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorRightDock {
     background: #f3f3f3 !important;
 }
-html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorLeftDock > div,
-html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorRightDock > div,
+
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorLeftDock>div,
+html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorRightDock>div,
 html:not(.dark) #view-editor-container[data-editor-style="vscode"] #rightAiBox,
 html:not(.dark) #view-editor-container[data-editor-style="vscode"] #aiAdviceText,
 html:not(.dark) #view-editor-container[data-editor-style="vscode"] #aiChatMessages {
@@ -916,10 +1069,12 @@ html:not(.dark) #view-editor-container[data-editor-style="vscode"] #aiChatMessag
     border-color: #d4d4d4 !important;
     color: #1e293b !important;
 }
+
 html:not(.dark) #view-editor-container[data-editor-style="vscode"] #rightTaskTitle,
 html:not(.dark) #view-editor-container[data-editor-style="vscode"] #rightTaskDesc {
     color: #1e293b !important;
 }
+
 html:not(.dark) #view-editor-container[data-editor-style="vscode"] #consoleFixedFooter {
     background: #f3f3f3 !important;
     border-top: 1px solid #d4d4d4 !important;
@@ -930,14 +1085,17 @@ html:not(.dark) #freeStdinBar {
     background: #f8fafc !important;
     border-top-color: #e2e8f0 !important;
 }
+
 html:not(.dark) #freeStdinBar span {
     color: #047857 !important;
 }
+
 html:not(.dark) #freeStdinInput {
     background: #ffffff !important;
     border-color: #cbd5e1 !important;
     color: #0f172a !important;
 }
+
 html:not(.dark) #freeStdinBar button {
     background: #e2e8f0 !important;
     color: #334155 !important;
@@ -954,20 +1112,25 @@ html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorConsol
     background: #ffffff !important;
     border-top-color: #cbd5e1 !important;
 }
+
 html:not(.dark) #editorConsoleHeader,
 html:not(.dark) #view-editor-container[data-editor-style="vscode"] #editorConsoleHeader {
     background: #f8fafc !important;
     border-bottom-color: #e2e8f0 !important;
 }
+
 html:not(.dark) #editorConsoleHeader button {
     color: #475569 !important;
 }
+
 html:not(.dark) #editorConsoleHeader button.border-b-2 {
     color: #0f172a !important;
 }
+
 html:not(.dark) #engineVersionLabel.text-emerald-400 {
     color: #047857 !important;
 }
+
 html:not(.dark) #engineVersionLabel.text-rose-400 {
     color: #be123c !important;
 }
@@ -976,9 +1139,11 @@ html:not(.dark) #consoleBody {
     background: #ffffff !important;
     color: #1e293b !important;
 }
+
 html:not(.dark) #consoleBody pre {
     color: #0f172a !important;
 }
+
 html:not(.dark) #consoleBody .bg-slate-900\/90,
 html:not(.dark) #consoleBody .bg-slate-900,
 html:not(.dark) #consoleBody .bg-slate-800 {
@@ -986,64 +1151,78 @@ html:not(.dark) #consoleBody .bg-slate-800 {
     border-color: #cbd5e1 !important;
     color: #1e293b !important;
 }
+
 html:not(.dark) #consoleBody .bg-emerald-950\/70 {
     background: #ecfdf5 !important;
     border-color: #a7f3d0 !important;
     color: #047857 !important;
 }
+
 html:not(.dark) #consoleBody .bg-rose-950\/70,
 html:not(.dark) #consoleBody .bg-rose-950\/60 {
     background: #fff1f2 !important;
     border-color: #fecdd3 !important;
     color: #be123c !important;
 }
+
 html:not(.dark) #consoleBody .bg-indigo-950\/50 {
     background: #eef2ff !important;
     border-color: #c7d2fe !important;
     color: #3730a3 !important;
 }
+
 html:not(.dark) #consoleBody .bg-amber-950\/60 {
     background: #fffbeb !important;
     border-color: #fde68a !important;
     color: #92400e !important;
 }
+
 html:not(.dark) #consoleBody .text-slate-100,
 html:not(.dark) #consoleBody .text-slate-200,
 html:not(.dark) #consoleBody .text-slate-300 {
     color: #1e293b !important;
 }
+
 html:not(.dark) #consoleBody .text-slate-400 {
     color: #475569 !important;
 }
+
 html:not(.dark) #consoleBody .text-emerald-300,
 html:not(.dark) #consoleBody .text-emerald-400 {
     color: #047857 !important;
 }
+
 html:not(.dark) #consoleBody .text-amber-300,
 html:not(.dark) #consoleBody .text-amber-400 {
     color: #b45309 !important;
 }
+
 html:not(.dark) #consoleBody .text-rose-200,
 html:not(.dark) #consoleBody .text-rose-300,
 html:not(.dark) #consoleBody .text-rose-400 {
     color: #be123c !important;
 }
+
 html:not(.dark) #consoleBody .text-sky-300,
 html:not(.dark) #consoleBody .text-sky-400 {
     color: #0369a1 !important;
 }
+
 html:not(.dark) #consoleBody .text-indigo-200,
 html:not(.dark) #consoleBody .text-indigo-300,
 html:not(.dark) #consoleBody .text-indigo-400 {
     color: #4338ca !important;
 }
+
 html:not(.dark) #consoleBody .text-purple-300 {
     color: #6d28d9 !important;
 }
+
 html:not(.dark) .terminal-input-line {
     background: #ecfdf5 !important;
     border-color: #10b981 !important;
 }
+
 html:not(.dark) .terminal-input-line input {
     color: #0f172a !important;
 }
@@ -1052,14 +1231,17 @@ html:not(.dark) #consoleFixedFooter {
     background: #f8fafc !important;
     border-top-color: #e2e8f0 !important;
 }
+
 html:not(.dark) #consoleFixedFooter button.bg-slate-800 {
     background: #ffffff !important;
     color: #1e293b !important;
     border-color: #cbd5e1 !important;
 }
+
 html:not(.dark) #consoleFixedFooter button.bg-slate-800:hover {
     background: #f1f5f9 !important;
 }
+
 html:not(.dark) #consoleFixedFooter button.bg-rose-900\/80 {
     background: #fff1f2 !important;
     color: #be123c !important;
@@ -1071,17 +1253,21 @@ html:not(.dark) #editorAutocompletePopup {
     background: #ffffff !important;
     border-color: #cbd5e1 !important;
 }
-html:not(.dark) #editorAutocompletePopup > div:last-child {
+
+html:not(.dark) #editorAutocompletePopup>div:last-child {
     background: #f8fafc !important;
     border-top-color: #e2e8f0 !important;
     color: #64748b !important;
 }
+
 html:not(.dark) #editorAutocompleteList {
     border-color: #e2e8f0 !important;
 }
+
 html:not(.dark) #editorAutocompleteList button:not(.bg-brand-600) {
     color: #1e293b !important;
 }
+
 html:not(.dark) #editorAutocompleteList button:not(.bg-brand-600):hover {
     background: #f1f5f9 !important;
 }
@@ -1092,15 +1278,19 @@ html:not(.dark) #resumeTaskSection {
     color: #0f172a !important;
     border-color: #cbd5e1 !important;
 }
+
 html:not(.dark) #resumeTaskTitle {
     color: #0f172a !important;
 }
+
 html:not(.dark) #resumeTaskSection .text-amber-400 {
     color: #d97706 !important;
 }
+
 html:not(.dark) #resumeTaskSection button[aria-label="閉じる"] {
     color: #64748b !important;
 }
+
 html:not(.dark) #fullscreenExitOverlay {
     background: #ffffff !important;
     color: #0f172a !important;
@@ -1118,33 +1308,40 @@ html:not(.dark) #aiChatMessages pre {
     color: #0f172a !important;
     border: 1px solid #cbd5e1 !important;
 }
+
 html:not(.dark) #aiAdviceText .bg-rose-950\/80 {
     background: #fff1f2 !important;
     color: #be123c !important;
     border-color: #fecdd3 !important;
 }
+
 html:not(.dark) #settingFontPreviewCode {
     color: #0f172a !important;
 }
+
 html:not(.dark) #settingsPanel-display .bg-slate-950 {
     background: #f8fafc !important;
     border-color: #cbd5e1 !important;
 }
+
 html:not(.dark) #settingFontStatusBadge {
     background: #e2e8f0 !important;
     color: #334155 !important;
     border-color: #cbd5e1 !important;
 }
-html:not(.dark) #promptReaderModal > div > div:first-child {
+
+html:not(.dark) #promptReaderModal>div>div:first-child {
     background: #f8fafc !important;
     background-image: none !important;
     color: #0f172a !important;
     border-bottom: 1px solid #cbd5e1 !important;
 }
-html:not(.dark) #promptReaderModal > div > div:first-child button {
+
+html:not(.dark) #promptReaderModal>div>div:first-child button {
     background: #e2e8f0 !important;
     color: #334155 !important;
 }
+
 html:not(.dark) #promptReaderMetaBadge {
     color: #475569 !important;
 }
@@ -1154,10 +1351,12 @@ html:not(.dark) #settingsPreviewColumn .bg-slate-900 {
     background: #f1f5f9 !important;
     border-color: #cbd5e1 !important;
 }
+
 html:not(.dark) #settingsPreviewColumn .bg-slate-800 {
     background: #e2e8f0 !important;
     color: #334155 !important;
 }
+
 html:not(.dark) #settingsPreviewColumn .bg-slate-950,
 html:not(.dark) #settingsPreviewColumn .bg-slate-950\/50,
 html:not(.dark) #settingsPreviewColumn .bg-slate-950\/70,
@@ -1166,37 +1365,403 @@ html:not(.dark) #settingsPreviewColumn .bg-slate-950\/40 {
     border-color: #cbd5e1 !important;
     color: #334155 !important;
 }
+
 html:not(.dark) #settingsPreviewColumn .layout-draggable-chip {
     color: #1e293b !important;
 }
 
 /* ===================================================================
-   左右ドックの縦方向配置：
-   上：AI分析（上から詰める）／中：AIチャット（残り隙間を埋める）／下：辞書（下から詰める）
+   左右ドックの縦方向配置（独立パネル化・アイテム間の空白スプリッター・自動伸縮）
    =================================================================== */
 #editorLeftDock:not(.hidden),
 #editorRightDock:not(.hidden) {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    overflow: hidden;
+    gap: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
 }
-#editorLeftDock > #rightAiBox.hidden,
-#editorRightDock > #rightAiBox.hidden,
-#rightPanelContent > #rightAiBox.hidden,
-#editorLeftDock > #rightDictBox.hidden,
-#editorRightDock > #rightDictBox.hidden,
-#rightPanelContent > #rightDictBox.hidden {
+
+#rightPanelContent {
+    gap: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+/* ドック内アイテム同士の「間の空白」がそのまま上下サイズ調整スプリッターになる（見た目はコンパクト 8px・当たり判定は上下拡張で合計 18px） */
+.dock-pair-splitter {
+    min-height: 8px;
+    flex: 0 0 8px !important;
+    background: transparent !important;
+    cursor: row-resize;
+    position: relative;
+    z-index: 25;
+}
+
+.dock-pair-splitter::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -5px;
+    bottom: -5px;
+    background: transparent;
+    cursor: row-resize;
+}
+
+.dock-pair-splitter.splitter-disabled,
+.dock-pair-splitter.splitter-disabled::before {
+    cursor: default;
+    pointer-events: none;
+}
+
+.dock-pair-splitter::after {
     display: none !important;
 }
-/* 辞書が単独でドックに配置された場合は高さを柔軟に広げつつ下から詰める */
-#editorLeftDock > #rightDictBox:only-child,
-#editorRightDock > #rightDictBox:only-child {
-    max-height: 100%;
+
+/* 設定画面プレビュー内のアイテム間の空白スプリッター（当たり判定を上下拡張して掴みやすく） */
+.preview-pair-splitter {
+    min-height: 8px;
+    flex: 0 0 8px;
+    cursor: row-resize;
+    position: relative;
+    background: transparent;
+    border-radius: 2px;
+    transition: background-color 0.12s ease;
 }
+
+.preview-pair-splitter::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -4px;
+    bottom: -4px;
+    background: transparent;
+    cursor: row-resize;
+}
+
+.preview-pair-splitter:hover,
+.preview-pair-splitter.resizer-active {
+    background: rgba(59, 130, 246, 0.28);
+}
+
+#editorLeftDock>#rightAiBox.hidden,
+#editorRightDock>#rightAiBox.hidden,
+#rightPanelContent>#rightAiBox.hidden,
+#editorLeftDock>#rightAiChatBox.hidden,
+#editorRightDock>#rightAiChatBox.hidden,
+#rightPanelContent>#rightAiChatBox.hidden,
+#editorLeftDock>#rightDictBox.hidden,
+#editorRightDock>#rightDictBox.hidden,
+#rightPanelContent>#rightDictBox.hidden {
+    display: none !important;
+}
+
+/* 独立4パネルすべてで枠外はみ出し・隣接パネルへの被りを物理的に防止 */
+#rightTaskBox,
+#rightAiBox,
+#rightAiChatBox,
+#rightDictBox {
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+/* カスタム高さ指定時は各パネル本体へ高さを反映し、max-height 制限を解除 */
+#rightTaskBox.has-custom-height {
+    flex: 0 0 auto !important;
+}
+
+#rightTaskBox.has-custom-height #rightTaskExpectedBadge {
+    max-height: none !important;
+}
+
+#taskBanner.has-custom-height {
+    overflow-y: auto;
+}
+
+#rightAiBox.has-custom-height {
+    flex: 0 0 auto !important;
+}
+
+#rightAiBox.has-custom-height #aiAdviceText {
+    max-height: none !important;
+    flex: 1 1 0%;
+    min-height: 0;
+}
+
+#rightAiChatBox.has-custom-height {
+    flex: 0 0 auto !important;
+}
+
+#rightDictBox.has-custom-height {
+    flex: 0 0 auto !important;
+    max-height: none !important;
+}
+
+/* 辞書が閉じているとき・標準配置時に、上にあるパネルを余白なく下まで詰めて広げる */
+#rightTaskBox.dock-fill-remaining {
+    flex: 1 1 0% !important;
+    height: auto !important;
+    min-height: 180px;
+}
+
+#rightAiBox.dock-fill-remaining {
+    flex: 1 1 0% !important;
+    height: auto !important;
+    min-height: 260px;
+}
+
+#rightAiBox.dock-fill-remaining #aiAdviceText {
+    max-height: none !important;
+    flex: 1 1 0% !important;
+    min-height: 0;
+}
+
+#rightTaskBox.dock-fill-remaining #rightTaskExpectedBadge {
+    max-height: none !important;
+}
+
+/* 辞書アコーディオン（閉状態＝1行コンパクトバー／開状態＝構文カード展開） */
+#rightDictBox.dict-accordion-closed {
+    height: auto !important;
+    max-height: none !important;
+    flex: 0 0 auto !important;
+}
+
+#rightDictBox.dict-accordion-closed #rightDictAccordionBody {
+    display: none !important;
+}
+
+#rightDictBox.dict-accordion-closed #rightDictChevron {
+    transform: rotate(0deg);
+}
+
+#rightDictBox.dict-accordion-open:not(.has-custom-height):not(.dict-dock-solo) {
+    height: 240px;
+    min-height: 200px;
+    max-height: 50%;
+}
+
+#rightDictBox.dict-accordion-open #rightDictAccordionHeader {
+    border-bottom: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+#rightDictBox.dict-accordion-open #rightDictChevron {
+    transform: rotate(180deg);
+}
+
+@keyframes dictAccordionOpen {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+#rightDictBox.dict-accordion-open #rightDictAccordionBody {
+    animation: dictAccordionOpen 0.18s ease-out both;
+}
+
+#rightDictBox.dict-no-auto-push {
+    margin-top: 0 !important;
+}
+
+#rightDictBox.dict-fill-remaining.dict-accordion-open {
+    margin-top: 0 !important;
+    flex: 1 1 0% !important;
+    min-height: 200px;
+    max-height: none !important;
+}
+
+/* 辞書の上に他の可視パネルが無い場合：開いているときは下詰めのまま上端までフル活用して表示 */
+#rightDictBox.dict-dock-solo.dict-accordion-open:not(.has-custom-height) {
+    margin-top: 0 !important;
+    flex: 1 1 0% !important;
+    max-height: 100% !important;
+}
+
+#rightDictBox.dict-dock-solo.dict-accordion-open.has-custom-height {
+    margin-top: auto !important;
+    max-height: 100% !important;
+}
+
+/* ドック内のAIチャットパネル（アコーディオン形式：閉＝送信バー＋拡大ボタンのみ／開＝会話履歴を展開） */
+#rightAiChatBox.chat-accordion-closed {
+    height: auto !important;
+    max-height: none !important;
+    flex: 0 0 auto !important;
+}
+
+#rightAiChatBox.chat-accordion-closed #aiChatSection {
+    gap: 4px;
+}
+
+#rightAiChatBox.chat-accordion-closed #aiChatMessages,
+#rightAiChatBox.chat-accordion-closed .chat-open-only {
+    display: none !important;
+}
+
+#rightAiChatBox.chat-accordion-closed #rightAiChatChevron {
+    transform: rotate(0deg);
+}
+
+#rightAiChatBox.chat-accordion-open:not(.has-custom-height):not(.chat-dock-solo):not(.dock-fill-remaining) {
+    height: 260px;
+    min-height: 240px;
+    flex: 0 0 auto;
+}
+
+#rightAiChatBox.chat-accordion-open #aiChatSection {
+    justify-content: flex-start;
+}
+
+#rightAiChatBox.chat-accordion-open #aiChatMessages {
+    display: block !important;
+    min-height: 110px;
+    animation: dictAccordionOpen 0.18s ease-out both;
+}
+
+#rightAiChatBox.chat-accordion-open #rightAiChatChevron {
+    transform: rotate(180deg);
+}
+
+#rightAiChatBox.chat-accordion-open.dock-fill-remaining,
+#rightAiChatBox.chat-accordion-open.chat-dock-solo:not(.has-custom-height) {
+    flex: 1 1 0% !important;
+    height: auto !important;
+    min-height: 240px;
+}
+
+#rightAiChatBox.chat-accordion-closed.chat-dock-solo:not(.has-custom-height) {
+    flex: 0 0 auto !important;
+}
+
+/* ドック内部の縦リサイズハンドル（エディタ画面では線を見せず透明な境界操作のみ維持） */
+.dock-inner-resizer {
+    height: 5px;
+    margin: -3px 0;
+    background: transparent !important;
+    position: relative;
+    cursor: row-resize;
+}
+
+.dock-inner-resizer::after {
+    display: none !important;
+}
+
+/* AIチャット拡大モーダル表示中の視認性強化（会話履歴を大きく見やすく表示） */
+#aiChatModalBody #aiChatInlineHeader {
+    display: none !important;
+}
+
+#aiChatModalBody #aiChatSection {
+    justify-content: flex-start !important;
+    gap: 10px !important;
+}
+
+#aiChatModalBody #aiChatMessages {
+    display: block !important;
+    padding: 12px !important;
+    font-size: 13px !important;
+}
+
+#aiChatModalBody #aiChatMessages>div>div {
+    font-size: 13px !important;
+    padding: 8px 12px !important;
+    line-height: 1.65 !important;
+}
+
+#aiChatModalBody #aiChatInput {
+    font-size: 13px !important;
+    padding: 8px 12px !important;
+}
+
+#aiChatModalBody #btnSendAiChat {
+    font-size: 13px !important;
+    padding: 8px 14px !important;
+}
+
 /* AI分析ステータス行も上から詰めて縮小されないようにする */
 #aiPanelStatusLine {
     flex-shrink: 0;
+}
+
+/* ===================================================================
+   AI・辞書パネル（左右ドック）開閉アニメーション
+   =================================================================== */
+@keyframes codelabRightDockSlideIn {
+    from {
+        opacity: 0;
+        transform: translateX(28px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes codelabRightDockSlideOut {
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateX(28px);
+    }
+}
+
+@keyframes codelabLeftDockSlideIn {
+    from {
+        opacity: 0;
+        transform: translateX(-28px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+#editorRightDock.dock-slide-in {
+    animation: codelabRightDockSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: transform, opacity;
+}
+
+#editorRightDock.dock-slide-out {
+    animation: codelabRightDockSlideOut 0.19s cubic-bezier(0.4, 0, 1, 1) both;
+    will-change: transform, opacity;
+    pointer-events: none;
+}
+
+#editorLeftDock.dock-slide-in {
+    animation: codelabLeftDockSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: transform, opacity;
+}
+
+@keyframes codelabPanelBtnPulse {
+    0% {
+        transform: scale(1);
+    }
+
+    45% {
+        transform: scale(0.93);
+    }
+
+    100% {
+        transform: scale(1);
+    }
+}
+
+#headerAiPanelBtn.panel-btn-pulse {
+    animation: codelabPanelBtnPulse 0.24s ease-out;
 }
 
 /* ===================================================================
@@ -1206,24 +1771,246 @@ html:not(.dark) #settingsPreviewColumn .layout-draggable-chip {
     display: flex;
     animation: codelabModalSlideIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+#problemPipWindow.pip-is-resizing {
+    animation: none !important;
+    transition: none !important;
+}
+
 #problemPipWindow.pip-collapsed {
     height: auto !important;
 }
+
 #problemPipWindow.pip-collapsed #problemPipBody,
 #problemPipWindow.pip-collapsed #problemPipFooter,
-#problemPipWindow.pip-collapsed #problemPipResizer {
+#problemPipWindow.pip-collapsed .pip-resize-edge,
+#problemPipWindow.pip-collapsed .pip-resize-corner,
+#problemPipWindow.pip-collapsed .pip-resize-handle {
     display: none !important;
 }
+
+.pip-resize-edge {
+    position: absolute;
+    z-index: 20;
+    background: transparent;
+}
+
+.pip-edge-n {
+    top: 0;
+    left: 14px;
+    right: 14px;
+    height: 6px;
+    cursor: ns-resize;
+}
+
+.pip-edge-s {
+    bottom: 0;
+    left: 14px;
+    right: 18px;
+    height: 7px;
+    cursor: ns-resize;
+}
+
+.pip-edge-w {
+    left: 0;
+    top: 14px;
+    bottom: 14px;
+    width: 6px;
+    cursor: ew-resize;
+}
+
+.pip-edge-e {
+    right: 0;
+    top: 14px;
+    bottom: 18px;
+    width: 7px;
+    cursor: ew-resize;
+}
+
+.pip-resize-corner {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    z-index: 25;
+    background: transparent;
+}
+
+.pip-corner-nw {
+    top: 0;
+    left: 0;
+    cursor: nwse-resize;
+}
+
+.pip-corner-ne {
+    top: 0;
+    right: 0;
+    cursor: nesw-resize;
+}
+
+.pip-corner-sw {
+    bottom: 0;
+    left: 0;
+    cursor: nesw-resize;
+}
+
 .pip-resize-handle {
     position: absolute;
     right: 0;
     bottom: 0;
-    width: 14px;
-    height: 14px;
+    width: 20px;
+    height: 20px;
     cursor: nwse-resize;
-    background: linear-gradient(135deg, transparent 50%, rgba(100, 116, 139, 0.55) 50%);
-    z-index: 5;
+    z-index: 30;
+    background:
+    repeating-linear-gradient(135deg,
+    transparent 0px,
+    transparent 2px,
+    rgba(100, 116, 139, 0.72) 2px,
+    rgba(100, 116, 139, 0.72) 4px);
+    clip-path: polygon(100% 0, 100% 100%, 0 100%);
+    transition: background 0.15s ease;
 }
+
 .pip-resize-handle:hover {
-    background: linear-gradient(135deg, transparent 50%, #2563eb 50%);
+    background:
+    repeating-linear-gradient(135deg,
+    transparent 0px,
+    transparent 2px,
+    #2563eb 2px,
+    #2563eb 4px);
+}
+
+/* ===================================================================
+   課題選択カード（鋭めの微角丸＋合格／満点の洗練アクセントデザイン）
+   =================================================================== */
+.task-card-item {
+    position: relative;
+    border-radius: 5px;
+    overflow: hidden;
+    transition: transform 0.16s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.task-card-item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px -10px rgba(15, 23, 42, 0.18), 0 2px 6px -2px rgba(15, 23, 42, 0.06);
+}
+
+.dark .task-card-item:hover {
+    box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.65);
+}
+
+/* 通常合格（80〜99点）：フラット単色＋左3pxイエローライン（グラデーションなし） */
+.task-card-passed {
+    background-color: #fffef7;
+    background-image: none;
+    border-color: rgba(234, 179, 8, 0.42);
+}
+
+.task-card-passed::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background-color: #eab308;
+    pointer-events: none;
+}
+
+.task-card-passed:hover {
+    border-color: rgba(202, 138, 4, 0.65);
+}
+
+.dark .task-card-passed {
+    background-color: #17150d;
+    background-image: none;
+    border-color: rgba(234, 179, 8, 0.35);
+}
+
+.dark .task-card-passed:hover {
+    border-color: rgba(250, 204, 21, 0.58);
+}
+
+/* 100点満点：フラット単色＋左3pxグリーンライン（グラデーションなし） */
+.task-card-perfect {
+    background-color: #f6fdf9;
+    background-image: none;
+    border-color: rgba(16, 185, 129, 0.4);
+}
+
+.task-card-perfect::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background-color: #10b981;
+    pointer-events: none;
+}
+
+.task-card-perfect:hover {
+    border-color: rgba(16, 185, 129, 0.68);
+}
+
+.dark .task-card-perfect {
+    background-color: #0c1914;
+    background-image: none;
+    border-color: rgba(16, 185, 129, 0.36);
+}
+
+.dark .task-card-perfect:hover {
+    border-color: rgba(52, 211, 153, 0.6);
+}
+
+/* ===================================================================
+   100点満点達成時の右上トースト通知（フラット単色・左3px緑ライン）
+   =================================================================== */
+@keyframes codelabPerfectToastIn {
+    from {
+        opacity: 0;
+        transform: translateX(24px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes codelabPerfectToastOut {
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateX(24px);
+    }
+}
+
+.perfect-score-toast {
+    border-radius: 5px;
+    overflow: hidden;
+}
+
+.perfect-score-toast::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background-color: #10b981;
+    pointer-events: none;
+}
+
+.perfect-score-toast.toast-anim-in {
+    animation: codelabPerfectToastIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.perfect-score-toast.toast-anim-out {
+    animation: codelabPerfectToastOut 0.2s cubic-bezier(0.4, 0, 1, 1) both;
+    pointer-events: none;
 }

@@ -25,25 +25,14 @@ function ensureAiStatusUi() {
         aiPanelBtn.parentNode.insertBefore(badge, aiPanelBtn);
     }
 
-    const rightAiBox = document.getElementById('rightAiBox');
-    if (rightAiBox && !document.getElementById('aiPanelStatusLine')) {
-        const line = document.createElement('div');
-        line.id = 'aiPanelStatusLine';
-        line.className = 'flex items-center justify-between text-[10px] px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-indigo-200/70 dark:border-indigo-800/60 text-slate-500';
-        line.innerHTML = '<span>接続先を確認中...</span>';
-        const adviceEl = document.getElementById('aiAdviceText');
-        if (adviceEl) {
-            rightAiBox.insertBefore(line, adviceEl);
-        } else {
-            rightAiBox.appendChild(line);
-        }
-    }
+    // 右のAI分析パネルには接続OK／再確認行を表示しない
+    const legacyPanelLine = document.getElementById('aiPanelStatusLine');
+    if (legacyPanelLine) legacyPanelLine.remove();
 }
 
 async function checkAiConnectionStatus(manual = false) {
     ensureAiStatusUi();
     const badge = document.getElementById('aiStatusBadge');
-    const panelLine = document.getElementById('aiPanelStatusLine');
 
     if (manual && badge) {
         badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span><span>確認中...</span>';
@@ -56,25 +45,16 @@ async function checkAiConnectionStatus(manual = false) {
                 badge.className = 'hidden sm:flex px-2 py-1 rounded-lg text-[11px] font-bold border items-center gap-1.5 transition-colors bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
                 badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>AI稼働中 (${escapeHtml(res.model_name)})</span>`;
             }
-            if (panelLine) {
-                panelLine.innerHTML = `<span class="text-emerald-600 dark:text-emerald-400 font-bold">● Ollama 接続OK (${escapeHtml(res.model_name)})</span><button onclick="checkAiConnectionStatus(true)" class="underline text-slate-400 hover:text-slate-600">再確認</button>`;
-            }
         } else if (res?.running && !res?.model_installed) {
             if (badge) {
                 badge.className = 'hidden sm:flex px-2 py-1 rounded-lg text-[11px] font-bold border items-center gap-1.5 transition-colors bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30';
                 badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500"></span><span>モデル未導入</span>';
-            }
-            if (panelLine) {
-                panelLine.innerHTML = `<span class="text-amber-600 dark:text-amber-400 font-bold">● ${escapeHtml(res.model_name)} 未導入</span><span class="flex items-center gap-2"><button onclick="switchView('settings')" class="underline text-indigo-500 hover:text-indigo-700 font-bold">取得する</button><button onclick="checkAiConnectionStatus(true)" class="underline text-slate-400 hover:text-slate-600">再確認</button></span>`;
             }
             updateAiManagerConnectionLabel('model_missing', res.model_name);
         } else {
             if (badge) {
                 badge.className = 'hidden sm:flex px-2 py-1 rounded-lg text-[11px] font-bold border items-center gap-1.5 transition-colors bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30';
                 badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>AI未接続</span>';
-            }
-            if (panelLine) {
-                panelLine.innerHTML = '<span class="text-rose-500 font-bold">● Ollama 未起動（簡易分析で動作中）</span><button onclick="checkAiConnectionStatus(true)" class="underline text-slate-400 hover:text-slate-600">再確認</button>';
             }
             updateAiManagerConnectionLabel('offline', res?.model_name || 'gemma3:4b');
         }
@@ -153,6 +133,9 @@ function renderAiDownloadProgress(prog) {
         if (barEl) barEl.style.width = '100%';
         stopAiDownloadPolling();
         checkAiConnectionStatus(true);
+        if (typeof refreshLocalGgufModels === 'function') {
+            refreshLocalGgufModels(false);
+        }
     } else if (prog.state === 'cancelled') {
         wrap.classList.remove('hidden');
         if (startBtn) startBtn.classList.remove('hidden');
@@ -217,6 +200,292 @@ async function cancelAiModelDownloadUi() {
     }
 }
 
+// ===================================================================
+// ファインチューニング済み GGUF モデル管理（専用フォルダ models/）
+// ===================================================================
+
+let isRegisteringGgufModel = false;
+
+function showGgufActionStatus(type, message) {
+    const box = document.getElementById('ggufActionStatusBox');
+    if (!box) return;
+    if (!message) {
+        box.classList.add('hidden');
+        box.innerText = '';
+        return;
+    }
+    box.classList.remove('hidden');
+    if (type === 'error') {
+        box.className = 'p-2.5 rounded-lg text-[11px] font-bold bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 whitespace-pre-wrap';
+    } else if (type === 'loading') {
+        box.className = 'p-2.5 rounded-lg text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 animate-pulse';
+    } else {
+        box.className = 'p-2.5 rounded-lg text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300';
+    }
+    box.innerText = message;
+}
+
+function normalizeOllamaModelTagJs(name) {
+    return String(name || '').trim().toLowerCase().replace(/:latest$/, '');
+}
+
+function isSameOllamaModelJs(a, b) {
+    const na = normalizeOllamaModelTagJs(a);
+    const nb = normalizeOllamaModelTagJs(b);
+    return Boolean(na) && na === nb;
+}
+
+function renderLocalGgufModelsOverview(overview) {
+    const dirEl = document.getElementById('ggufModelsDirPath');
+    const activeEl = document.getElementById('ggufActiveModelName');
+    const resetBtn = document.getElementById('btnResetDefaultAiModel');
+    const ollamaListEl = document.getElementById('ollamaInstalledModelListContainer');
+    const listEl = document.getElementById('ggufModelListContainer');
+    if (!overview) return;
+
+    if (dirEl && overview.modelsDir) {
+        dirEl.innerText = overview.modelsDir;
+    }
+    const activeName = overview.activeModelName || overview.defaultModelName || 'gemma3:4b';
+    const defaultName = overview.defaultModelName || 'gemma3:4b';
+    if (activeEl) {
+        activeEl.innerText = activeName;
+    }
+    if (resetBtn) {
+        resetBtn.classList.toggle('hidden', isSameOllamaModelJs(activeName, defaultName));
+    }
+
+    const models = Array.isArray(overview.ggufModels) ? overview.ggufModels : [];
+    const installedOllama = Array.isArray(overview.installedOllamaModels) ? overview.installedOllamaModels : [];
+    const ggufModelNameSet = new Set(models.map(m => normalizeOllamaModelTagJs(m.ollamaModelName)));
+
+    // 1. ローカル Ollama モデル一覧（標準 gemma3:4b ＋ その他ローカル導入済みモデル）
+    if (ollamaListEl) {
+        const defaultInstalled = installedOllama.some(m => isSameOllamaModelJs(m, defaultName));
+        const defaultActive = isSameOllamaModelJs(activeName, defaultName);
+
+        const extraLocalModels = installedOllama.filter(m => {
+            const norm = normalizeOllamaModelTagJs(m);
+            return norm !== normalizeOllamaModelTagJs(defaultName) && !ggufModelNameSet.has(norm);
+        });
+
+        const defaultStatusTag = defaultActive && defaultInstalled
+            ? '<span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold">✓ 使用中</span>'
+            : (defaultInstalled
+                ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-[9px] font-bold">導入済み</span>'
+                : '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 text-[9px] font-bold">未導入</span>');
+
+        const defaultActionHtml = defaultActive && defaultInstalled
+            ? '<span class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 px-2">選択中</span>'
+            : (defaultInstalled
+                ? `<button type="button" data-select-model="${escapeHtml(defaultName)}" onclick="selectActiveAiModelUi(this.dataset.selectModel)" ${isRegisteringGgufModel ? 'disabled' : ''}
+                    class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold shadow-xs transition-colors">
+                    このモデルを使う
+                   </button>`
+                : `<button type="button" onclick="downloadAndUseDefaultModelUi()" ${isRegisteringGgufModel ? 'disabled' : ''}
+                    class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-[11px] font-bold shadow-xs flex items-center gap-1 transition-colors">
+                    <i data-lucide="download" class="w-3 h-3"></i>
+                    <span>取得して使う</span>
+                   </button>`);
+
+        const cards = [`
+            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border ${defaultActive ? 'border-emerald-500 ring-1 ring-emerald-500/30' : 'border-slate-200 dark:border-slate-800'} flex items-center justify-between gap-2 flex-wrap">
+                <div class="min-w-0 flex-1 space-y-0.5">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-mono font-bold text-xs text-slate-900 dark:text-white">${escapeHtml(defaultName)}</span>
+                        <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[9px] font-bold">標準モデル</span>
+                        ${defaultStatusTag}
+                    </div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400">
+                        ローカル Ollama 上の標準モデル（フォルダ外・いつでも切替可能）
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    ${defaultActionHtml}
+                </div>
+            </div>
+        `];
+
+        extraLocalModels.forEach(modelName => {
+            const isAct = isSameOllamaModelJs(activeName, modelName);
+            cards.push(`
+                <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border ${isAct ? 'border-emerald-500 ring-1 ring-emerald-500/30' : 'border-slate-200 dark:border-slate-800'} flex items-center justify-between gap-2 flex-wrap">
+                    <div class="min-w-0 flex-1 space-y-0.5">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="font-mono font-bold text-xs text-slate-900 dark:text-white truncate">${escapeHtml(modelName)}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[9px] font-bold">ローカルOllama</span>
+                            ${isAct ? '<span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold">✓ 使用中</span>' : ''}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        ${isAct
+                            ? '<span class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 px-2">選択中</span>'
+                            : `<button type="button" data-select-model="${escapeHtml(modelName)}" onclick="selectActiveAiModelUi(this.dataset.selectModel)" ${isRegisteringGgufModel ? 'disabled' : ''}
+                                class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold shadow-xs transition-colors">
+                                このモデルを使う
+                               </button>`}
+                    </div>
+                </div>
+            `);
+        });
+
+        ollamaListEl.innerHTML = cards.join('');
+    }
+
+    // 2. 専用フォルダ（models/）の .gguf ファイル一覧
+    if (!listEl) return;
+
+    if (models.length === 0) {
+        listEl.innerHTML = `
+            <div class="p-3 rounded-lg bg-white/80 dark:bg-slate-900/60 border border-dashed border-emerald-300/80 dark:border-emerald-800/70 text-[11px] text-slate-600 dark:text-slate-400 space-y-1">
+                <div class="font-bold text-slate-700 dark:text-slate-200">まだ .gguf ファイルが見つかりません</div>
+                <ol class="list-decimal list-inside space-y-0.5 text-[10px]">
+                    <li>上の「<strong>フォルダを開く</strong>」をクリックして専用フォルダを開きます</li>
+                    <li>ファインチューニング済みの <code class="font-mono">.gguf</code> ファイルをそのフォルダへコピーします</li>
+                    <li>「<strong>再スキャン</strong>」→「<strong>登録して使う</strong>」を押すと、そのAIモデルで動作します</li>
+                </ol>
+            </div>
+        `;
+        if (window.lucide) lucide.createIcons();
+        return;
+    }
+
+    listEl.innerHTML = models.map(m => {
+        const safeFile = escapeHtml(m.fileName);
+        const safeModel = escapeHtml(m.ollamaModelName);
+        const sizeLabel = formatBytesHuman(m.sizeBytes);
+        const customMfTag = m.hasCustomModelfile
+            ? '<span class="px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-950/70 text-sky-700 dark:text-sky-300 text-[9px] font-bold">Modelfile適用</span>'
+            : '';
+
+        let statusTag = '';
+        let actionsHtml = '';
+
+        if (m.isActive && m.isRegistered) {
+            statusTag = '<span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold">✓ 使用中</span>';
+            actionsHtml = `
+                <button type="button" data-gguf-file="${safeFile}" onclick="registerAndUseGgufModelUi(this.dataset.ggufFile)" ${isRegisteringGgufModel ? 'disabled' : ''}
+                    class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-600 dark:text-slate-300 border border-slate-300/70 dark:border-slate-700 text-[10px] font-bold transition-colors"
+                    title="GGUFファイルを差し替えた場合に再登録します">
+                    再登録
+                </button>
+            `;
+        } else if (m.isRegistered) {
+            statusTag = '<span class="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-[9px] font-bold">登録済み</span>';
+            actionsHtml = `
+                <button type="button" data-select-model="${safeModel}" onclick="selectActiveAiModelUi(this.dataset.selectModel)" ${isRegisteringGgufModel ? 'disabled' : ''}
+                    class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold shadow-xs transition-colors">
+                    このモデルを使う
+                </button>
+                <button type="button" data-gguf-file="${safeFile}" onclick="registerAndUseGgufModelUi(this.dataset.ggufFile)" ${isRegisteringGgufModel ? 'disabled' : ''}
+                    class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-600 dark:text-slate-300 border border-slate-300/70 dark:border-slate-700 text-[10px] font-bold transition-colors">
+                    再登録
+                </button>
+            `;
+        } else {
+            statusTag = '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 text-[9px] font-bold">未登録</span>';
+            actionsHtml = `
+                <button type="button" data-gguf-file="${safeFile}" onclick="registerAndUseGgufModelUi(this.dataset.ggufFile)" ${isRegisteringGgufModel ? 'disabled' : ''}
+                    class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-[11px] font-bold shadow-xs flex items-center gap-1 transition-colors">
+                    <i data-lucide="sparkles" class="w-3 h-3"></i>
+                    <span>登録して使う</span>
+                </button>
+            `;
+        }
+
+        return `
+            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border ${m.isActive ? 'border-emerald-500 ring-1 ring-emerald-500/30' : 'border-slate-200 dark:border-slate-800'} flex items-center justify-between gap-2 flex-wrap">
+                <div class="min-w-0 flex-1 space-y-0.5">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-mono font-bold text-xs text-slate-900 dark:text-white truncate">${safeFile}</span>
+                        ${statusTag}
+                        ${customMfTag}
+                    </div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                        登録名: ${safeModel} ／ サイズ: ${sizeLabel}
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    ${actionsHtml}
+                </div>
+            </div>
+        `;
+    }).join('');
+    if (window.lucide) lucide.createIcons();
+}
+
+async function downloadAndUseDefaultModelUi() {
+    await selectActiveAiModelUi('gemma3:4b');
+    await startAiModelDownloadUi();
+}
+
+async function refreshLocalGgufModels(showFeedback = false) {
+    try {
+        const overview = await invokeRust('list_local_gguf_models');
+        renderLocalGgufModelsOverview(overview);
+        if (showFeedback) {
+            const count = overview?.ggufModels?.length || 0;
+            showGgufActionStatus(
+                'success',
+                count > 0
+                    ? `専用フォルダを再スキャンしました（.gguf ファイル ${count} 件を検出）。`
+                    : '専用フォルダを再スキャンしました（.gguf ファイルはまだ配置されていません）。'
+            );
+        }
+    } catch (e) {
+        const listEl = document.getElementById('ggufModelListContainer');
+        if (listEl) {
+            listEl.innerHTML = `<div class="text-[11px] text-slate-500">専用フォルダ情報（src/system/application/programming/models）はデスクトップアプリ実行時に自動で読み込まれます。</div>`;
+        }
+        if (showFeedback) {
+            showGgufActionStatus('error', `フォルダのスキャンに失敗しました: ${e?.message || e}`);
+        }
+    }
+}
+
+async function openAiModelsDirUi() {
+    try {
+        const dirPath = await invokeRust('open_ai_models_dir');
+        const dirEl = document.getElementById('ggufModelsDirPath');
+        if (dirEl && dirPath) dirEl.innerText = dirPath;
+    } catch (e) {
+        showGgufActionStatus('error', `フォルダを開けませんでした: ${e?.message || e}`);
+    }
+}
+
+async function registerAndUseGgufModelUi(fileName) {
+    if (isRegisteringGgufModel) return;
+    isRegisteringGgufModel = true;
+    showGgufActionStatus('loading', `⏳ 「${fileName}」をローカル Ollama へ登録しています（モデルサイズにより数秒〜数十秒かかります）...`);
+    await refreshLocalGgufModels(false);
+
+    try {
+        const overview = await invokeRust('register_and_use_gguf_model', {
+            fileName,
+            customModelName: null
+        });
+        isRegisteringGgufModel = false;
+        renderLocalGgufModelsOverview(overview);
+        showGgufActionStatus('success', `✓ 登録完了！「${overview.activeModelName}」を現在のローカル AI モデルに切り替えました。`);
+        await checkAiConnectionStatus(true);
+    } catch (e) {
+        isRegisteringGgufModel = false;
+        showGgufActionStatus('error', `⚠️ ${e?.message || e}`);
+        await refreshLocalGgufModels(false);
+    }
+}
+
+async function selectActiveAiModelUi(modelName) {
+    try {
+        const overview = await invokeRust('select_active_ai_model', { modelName });
+        renderLocalGgufModelsOverview(overview);
+        showGgufActionStatus('success', `✓ 使用するローカル AI モデルを「${overview.activeModelName}」に切り替えました。`);
+        await checkAiConnectionStatus(true);
+    } catch (e) {
+        showGgufActionStatus('error', `⚠️ モデルの切り替えに失敗しました: ${e?.message || e}`);
+    }
+}
+
 function ensureAiHintControls() {
     const rightAiBox = document.getElementById('rightAiBox');
     if (!rightAiBox) return;
@@ -255,16 +524,19 @@ function resetAiHintLevel() {
 let isAiHintLoading = false;
 
 /**
- * 3回目以降の実行からはアドバイス制限なしになるかを判定する
+ * 3回目以降の実行、または自由制作モードではアドバイス制限なしになるかを判定する
  */
 function isAdviceUnlimited() {
+    if (activeMode === 'free') return true;
     return runCountForCurrentTarget >= 3;
 }
 
 /**
- * 3回目未満の実行で既にアドバイスを1回要求（分析中含む）した場合、次のアドバイスボタンを隠してロックする
+ * 課題演習で3回目未満の実行かつ既にアドバイスを1回要求（分析中含む）した場合、次のアドバイスボタンを隠してロックする
+ * （自由制作モードでは常にロックしない）
  */
 function isNextAdviceLocked() {
+    if (activeMode === 'free') return false;
     return !isAdviceUnlimited() && adviceShownInCurrentRun;
 }
 
@@ -277,7 +549,7 @@ function getAdviceLockMessage() {
 }
 
 /**
- * 課題演習モード時の AI 利用回数インジケータを描画する（2回以上利用で合格対象外）
+ * 課題演習モード時の AI 利用回数インジケータ＆自力再挑戦ボタンを中央エディタツールバーへ描画する（右パネルには入れない）
  */
 function renderTaskAiUsageBanner() {
     const banner = document.getElementById('taskAiUsageBanner');
@@ -285,34 +557,31 @@ function renderTaskAiUsageBanner() {
 
     if (activeMode !== 'task') {
         banner.classList.add('hidden');
+        banner.classList.remove('flex');
         return;
     }
 
     const used = typeof getTaskAiUsageCount === 'function' ? getTaskAiUsageCount(lastWorkedTaskId) : 0;
-    banner.classList.remove('hidden');
 
     if (used >= 2) {
-        banner.className = 'px-2.5 py-2 rounded-lg border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-[10px] font-bold flex items-center justify-between gap-2 flex-wrap';
+        banner.className = 'flex items-center gap-1.5 px-2 py-0.5 rounded-lg border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-[11px] font-bold';
         banner.innerHTML = `
-            <span>🚫 AI利用 ${used}回（2回以上のため今回は合格対象外）</span>
+            <span title="AIを2回以上使用したため今回は合格対象外です">🚫 AI ${used}回（合格対象外）</span>
             <button type="button" onclick="restartTaskWithoutAi(${lastWorkedTaskId})" class="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white rounded text-[10px] font-bold shadow-xs transition-colors">
                 🔄 白紙から自力で再挑戦
             </button>
         `;
     } else if (used === 1) {
-        banner.className = 'px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-[10px] font-bold flex items-center justify-between gap-2 flex-wrap';
+        banner.className = 'flex items-center gap-1.5 px-2 py-0.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[11px] font-bold';
         banner.innerHTML = `
-            <span>⚠️ AI利用 1/1回（次AIを使うとこの挑戦は合格になりません）</span>
-            <button type="button" onclick="restartTaskWithoutAi(${lastWorkedTaskId})" class="underline text-amber-700 dark:text-amber-200 hover:opacity-80 text-[10px]">
-                白紙でリセット
+            <span title="次にAIを使うとこの挑戦は合格対象外になります">⚠️ AI 1/1回</span>
+            <button type="button" onclick="restartTaskWithoutAi(${lastWorkedTaskId})" class="px-1.5 py-0.5 bg-amber-600/15 hover:bg-amber-600/25 text-amber-800 dark:text-amber-200 rounded text-[10px] font-bold transition-colors">
+                白紙から再挑戦
             </button>
         `;
     } else {
-        banner.className = 'px-2.5 py-1.5 rounded-lg border border-indigo-200/80 dark:border-indigo-800/60 bg-white/80 dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 text-[10px] font-bold flex items-center justify-between gap-2';
-        banner.innerHTML = `
-            <span>🤖 この課題のAI利用: 0回（2回以上使うと合格不可）</span>
-            <span class="text-emerald-600 dark:text-emerald-400">合格OK</span>
-        `;
+        banner.className = 'flex items-center gap-1 px-2 py-0.5 rounded-lg border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold';
+        banner.innerHTML = '<span title="AI利用2回以上で合格対象外になります">🤖 AI 0回（合格OK）</span>';
     }
 }
 
@@ -336,11 +605,14 @@ function getCurrentFreeScenario() {
 
 function updateAiHintUiLevel(level) {
     ensureAiHintControls();
+    const titleText = document.getElementById('aiPanelTitleText');
+    const chatSubDesc = document.getElementById('aiChatModalSubDesc');
     const badge = document.getElementById('aiHintLevelBadge');
     const limitBadge = document.getElementById('aiAdviceLimitBadge');
     const stepDesc = document.getElementById('aiHintStepDesc');
     const nextBtn = document.getElementById('btnNextHint');
     const lockNotice = document.getElementById('aiHintLockNotice');
+    const isFree = activeMode === 'free';
     const isCross = isCrossFileErrorState();
     const isErrMode = Boolean((lastRunState.error || '').trim());
     const hasScenario = Boolean(getCurrentFreeScenario());
@@ -348,7 +620,59 @@ function updateAiHintUiLevel(level) {
     const locked = isNextAdviceLocked();
     const startLv = Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
 
-    if (badge) badge.innerText = `ヒント ${level}/3`;
+    if (titleText) {
+        titleText.innerText = isFree ? 'AI制作サポート' : 'ローカルAIエラー分析';
+    }
+    if (chatSubDesc) {
+        chatSubDesc.innerText = isFree
+            ? '作りたいプログラムの実装方法・エラー解決・改善案を具体的に手助けします'
+            : '答えは出さず、重要なポイントだけをわかりやすく伝えます';
+    }
+
+    // 自由制作モード：段階ヒント（1/3〜3/3）や実行回数ロックを撤廃し、いつでも使える実践サポートUIへ切替
+    if (isFree) {
+        if (badge) {
+            badge.className = 'text-[10px] bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-200 px-2 py-0.5 rounded font-bold border border-emerald-300/60 dark:border-emerald-700/60';
+            badge.innerText = '🛠️ サポート';
+        }
+        if (limitBadge) {
+            limitBadge.classList.add('hidden');
+        }
+        if (stepDesc) {
+            stepDesc.innerText = isCross
+                ? '複数ファイル間のエラー原因と修正案を提案します'
+                : isErrMode
+                    ? 'エラーの原因と具体的な修正コードを提案します'
+                    : hasScenario
+                        ? 'シナリオ実現に向けた改善案・コード例を提案します'
+                        : 'コードの改善案や次のアイデアを手助けします';
+        }
+        if (nextBtn) {
+            nextBtn.classList.remove('hidden');
+            if (isAiHintLoading) {
+                nextBtn.disabled = true;
+                nextBtn.className = 'px-2.5 py-1 bg-emerald-400 text-white rounded text-[11px] font-bold flex items-center gap-1 opacity-80 cursor-wait';
+                nextBtn.innerHTML = `<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i><span>サポート作成中...</span>`;
+            } else {
+                nextBtn.disabled = false;
+                nextBtn.className = 'px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-bold flex items-center gap-1 shadow-xs transition-all active:scale-95';
+                nextBtn.innerHTML = adviceShownInCurrentRun
+                    ? `<i data-lucide="refresh-cw" class="w-3 h-3"></i><span>もう一度アドバイスをもらう</span>`
+                    : `<i data-lucide="sparkles" class="w-3 h-3"></i><span>AIに手伝ってもらう</span>`;
+            }
+            if (window.lucide) lucide.createIcons();
+        }
+        if (lockNotice) {
+            lockNotice.classList.add('hidden');
+            lockNotice.innerText = '';
+        }
+        return;
+    }
+
+    if (badge) {
+        badge.className = 'text-[10px] bg-indigo-200 dark:bg-indigo-900/80 text-indigo-800 dark:text-indigo-200 px-2 py-0.5 rounded font-mono font-bold';
+        badge.innerText = `ヒント ${level}/3`;
+    }
 
     if (limitBadge) {
         if (unlimited) {
@@ -455,7 +779,7 @@ function buildAiRequestPayload(userCode, taskPrompt, level) {
     return {
         userCode: effectiveCallerCode,
         taskPrompt,
-        hintLevel: level,
+        hintLevel: activeMode === 'free' ? 3 : level,
         errorMessage: isErrorAnalysis ? currentError : null,
         isKidMode,
         callerFile: lastRunState.callerFile || (activeMode === 'free' ? currentFileKey : `task_${lastWorkedTaskId}.py`),
@@ -464,7 +788,8 @@ function buildAiRequestPayload(userCode, taskPrompt, level) {
         errorCode: isCross ? lastRunState.errorCode : null,
         errorLine: lastRunState.errorLine || null,
         scenario: scenario || null,
-        actualOutput: lastRunState.output || null
+        actualOutput: lastRunState.output || null,
+        isFreeMode: activeMode === 'free'
     };
 }
 
@@ -473,20 +798,23 @@ function renderAiResultHtml(res, currentError) {
     const isOllama = res?.source === 'ollama';
     const isCross = res?.analysis_type === 'cross_file_error' || isCrossFileErrorState();
     const isScenarioReview = res?.analysis_type === 'scenario_review';
+    const isFreeAssist = res?.analysis_type === 'free_assist' || (activeMode === 'free' && !isCross && !isScenarioReview && currentError.length === 0);
     const isErrResult = isCross || res?.analysis_type === 'error' || currentError.length > 0;
     const hasScenario = Boolean(getCurrentFreeScenario());
 
     const sourceBadge = isOllama
-        ? '<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">⚡ Ollama (gemma3:4b)</span>'
-        : '<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 text-[10px] font-bold">📝 簡易分析</span>';
+        ? '<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">⚡ Ollama AI</span>'
+        : '<span class="inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 text-[10px] font-bold">📝 簡易サポート</span>';
 
     const modeBadge = isCross
         ? '<span class="inline-block px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 text-[10px] font-bold">🔗 両コード参照分析</span>'
         : isErrResult
-            ? '<span class="inline-block px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[10px] font-bold">🚨 エラー内容分析</span>'
+            ? '<span class="inline-block px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[10px] font-bold">🚨 エラー解決サポート</span>'
             : isScenarioReview
-                ? '<span class="inline-block px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-teal-300 text-[10px] font-bold">📝 シナリオ予測・助言</span>'
-                : '<span class="inline-block px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 text-[10px] font-bold">🤔 出力の差分分析</span>';
+                ? '<span class="inline-block px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-teal-300 text-[10px] font-bold">📝 シナリオ制作サポート</span>'
+                : isFreeAssist
+                    ? '<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">🛠️ 制作サポート</span>'
+                    : '<span class="inline-block px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 text-[10px] font-bold">🤔 出力の差分分析</span>';
 
     const scenarioSubBadge = (hasScenario && !isScenarioReview)
         ? '<span class="inline-block px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-teal-300 text-[10px] font-bold">📝 シナリオ参照</span>'
@@ -535,6 +863,11 @@ async function nextAiHintStep() {
         return;
     }
     const code = document.getElementById('codeEditor').value;
+    if (activeMode === 'free') {
+        currentAiHintLevel = 3;
+        await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), 3);
+        return;
+    }
     if (currentAiHintLevel <= 0) {
         currentAiHintLevel = Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
         await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), currentAiHintLevel);
@@ -549,6 +882,11 @@ async function nextAiHintStep() {
 async function nextConsoleAiHintStep() {
     if (isAiHintLoading || isNextAdviceLocked()) {
         updateAiHintUiLevel(currentAiHintLevel);
+        return;
+    }
+    if (activeMode === 'free') {
+        currentAiHintLevel = 3;
+        await switchConsoleTab('ai');
         return;
     }
     if (currentAiHintLevel <= 0) {
@@ -583,14 +921,23 @@ async function fetchAiHintIntoPanel(userCode, taskPrompt, level = 1, countAsUsag
     const isErrorAnalysis = currentError.length > 0;
     const hasScenario = Boolean(getCurrentFreeScenario());
 
+    const isFree = activeMode === 'free';
     aiText.innerHTML = `<span class="text-indigo-500 font-bold animate-pulse">${
-        isCross
-            ? `🔗 AIが2つのファイル (${escapeHtml(lastRunState.callerFile)} & ${escapeHtml(lastRunState.errorFile)}) を分析中... (${level}/3)`
-            : isErrorAnalysis
-                ? `🚨 AIがプログラムエラーを分析中... (${level}/3)`
-                : hasScenario
-                    ? `📝 AIがシナリオから結果を予測して助言を作成中... (${level}/3)`
-                    : `AIがヒント(${level}/3)を分析中...`
+        isFree
+            ? (isCross
+                ? `🔗 AIが2つのファイル (${escapeHtml(lastRunState.callerFile)} & ${escapeHtml(lastRunState.errorFile)}) の修正案を作成中...`
+                : isErrorAnalysis
+                    ? `🚨 AIがエラー原因と修正コードを作成中...`
+                    : hasScenario
+                        ? `📝 AIがシナリオ実現に向けたアドバイスを作成中...`
+                        : `🛠️ AIが制作サポート・改善案を作成中...`)
+            : (isCross
+                ? `🔗 AIが2つのファイル (${escapeHtml(lastRunState.callerFile)} & ${escapeHtml(lastRunState.errorFile)}) を分析中... (${level}/3)`
+                : isErrorAnalysis
+                    ? `🚨 AIがプログラムエラーを分析中... (${level}/3)`
+                    : hasScenario
+                        ? `📝 AIがシナリオから結果を予測して助言を作成中... (${level}/3)`
+                        : `AIがヒント(${level}/3)を分析中...`)
     }</span>`;
 
     try {
@@ -634,8 +981,14 @@ function revealAiPanelInCurrentLayout() {
     const rightDock = document.getElementById('editorRightDock');
 
     if (layoutConfig?.aiPos === 'left' && leftDock) {
+        const wasHidden = leftDock.classList.contains('hidden');
         leftDock.classList.remove('hidden');
         document.getElementById('resizerLeftDock')?.classList.remove('hidden');
+        if (wasHidden) {
+            leftDock.classList.remove('dock-slide-in');
+            void leftDock.offsetWidth;
+            leftDock.classList.add('dock-slide-in');
+        }
         if (rightAiBox) {
             rightAiBox.classList.remove('hidden');
             rightAiBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -643,8 +996,13 @@ function revealAiPanelInCurrentLayout() {
         return 'left';
     }
     if (layoutConfig?.aiPos === 'right' && rightDock && window.innerWidth >= 1024) {
-        rightDock.classList.remove('hidden');
-        document.getElementById('resizerRightDock')?.classList.remove('hidden');
+        const wasHidden = rightDock.classList.contains('hidden') || rightDock.classList.contains('dock-slide-out');
+        if (wasHidden && typeof setRightDockVisibleAnimated === 'function') {
+            setRightDockVisibleAnimated(true);
+        } else {
+            rightDock.classList.remove('hidden', 'dock-slide-out');
+            document.getElementById('resizerRightDock')?.classList.remove('hidden');
+        }
         if (rightAiBox) {
             rightAiBox.classList.remove('hidden');
             rightAiBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -672,7 +1030,7 @@ async function openAiScenarioReview() {
     const loc = revealAiPanelInCurrentLayout();
     ensureAiStatusUi();
     ensureAiHintControls();
-    currentAiHintLevel = Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
+    currentAiHintLevel = activeMode === 'free' ? 3 : Math.max(1, Math.min(3, aiPreferences?.defaultHintLevel || 1));
     updateAiHintUiLevel(currentAiHintLevel);
     if (loc !== 'bottom') {
         await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), currentAiHintLevel);
@@ -684,6 +1042,15 @@ async function openAiHelpFromConsole() {
     const loc = revealAiPanelInCurrentLayout();
     ensureAiStatusUi();
     ensureAiHintControls();
+
+    if (activeMode === 'free') {
+        currentAiHintLevel = 3;
+        updateAiHintUiLevel(3);
+        if (loc !== 'bottom') {
+            await fetchAiHintIntoPanel(code, buildCurrentAiPrompt(), 3);
+        }
+        return;
+    }
 
     if (loc !== 'bottom' && (!aiHintFetchedForCurrentRun || isAdviceUnlimited())) {
         if (currentAiHintLevel <= 0) {
@@ -703,13 +1070,118 @@ async function openAiHelpFromConsole() {
 // ===================================================================
 
 let isAiChatSending = false;
+let isAiChatModalOpen = false;
+let isChatAccordionOpen = false;
+
+/**
+ * チャットアコーディオンの見た目（開閉クラス・ARIA属性）を現在の状態へ同期する
+ */
+function syncChatAccordionUi() {
+    const chatBox = document.getElementById('rightAiChatBox');
+    const header = document.getElementById('aiChatInlineHeader');
+    if (!chatBox) return;
+
+    chatBox.classList.toggle('chat-accordion-open', isChatAccordionOpen);
+    chatBox.classList.toggle('chat-accordion-closed', !isChatAccordionOpen);
+    if (header) {
+        header.setAttribute('aria-expanded', isChatAccordionOpen ? 'true' : 'false');
+    }
+}
+
+/**
+ * ドック内AIチャットパネルのアコーディオンを開閉する
+ * @param {boolean|null} forceState true: 開く / false: 閉じる / null: トグル
+ */
+function toggleChatAccordion(forceState = null) {
+    isChatAccordionOpen = (typeof forceState === 'boolean') ? forceState : !isChatAccordionOpen;
+    syncChatAccordionUi();
+    if (isChatAccordionOpen && typeof ensureDockSpaceForOpenedAccordion === 'function') {
+        ensureDockSpaceForOpenedAccordion('chat');
+    }
+    if (typeof applySavedPanelSizes === 'function') {
+        applySavedPanelSizes();
+    } else if (typeof syncDockVerticalFill === 'function') {
+        syncDockVerticalFill();
+    }
+    if (isChatAccordionOpen) {
+        const msgBox = document.getElementById('aiChatMessages');
+        if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+        const chatBox = document.getElementById('rightAiChatBox');
+        if (chatBox) {
+            requestAnimationFrame(() => chatBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+        }
+    }
+    if (window.lucide) lucide.createIcons();
+}
+
+/**
+ * ドック側のAIチャット件数バッジを更新し、モーダルを閉じた後でも会話履歴の有無を分かりやすく示す
+ */
+function updateAiChatCountBadge() {
+    const badge = document.getElementById('aiChatCountBadge');
+    if (!badge) return;
+    const count = Array.isArray(aiChatHistory)
+        ? aiChatHistory.filter(m => m && m.source !== 'pending').length
+        : 0;
+    if (count > 0) {
+        badge.textContent = `${count}件`;
+        badge.classList.remove('hidden');
+    } else {
+        badge.classList.add('hidden');
+    }
+}
+
+/**
+ * AIチャットを広い別モーダルへ移設して見やすく表示する
+ */
+function openAiChatModal() {
+    const modal = document.getElementById('aiChatModal');
+    const modalBody = document.getElementById('aiChatModalBody');
+    const chatSection = document.getElementById('aiChatSection');
+    const placeholder = document.getElementById('aiChatModalPlaceholder');
+    if (!modal || !modalBody || !chatSection) return;
+
+    if (chatSection.parentNode !== modalBody) {
+        modalBody.appendChild(chatSection);
+    }
+    if (placeholder) placeholder.classList.remove('hidden');
+    modal.classList.remove('hidden');
+    isAiChatModalOpen = true;
+
+    const msgBox = document.getElementById('aiChatMessages');
+    if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+    if (window.lucide) lucide.createIcons();
+    setTimeout(() => document.getElementById('aiChatInput')?.focus(), 40);
+}
+
+/**
+ * AIチャット拡大モーダルを閉じ、チャット本体を元のパネルへ戻す
+ */
+function closeAiChatModal() {
+    const modal = document.getElementById('aiChatModal');
+    const rightAiChatBox = document.getElementById('rightAiChatBox');
+    const chatSection = document.getElementById('aiChatSection');
+    const placeholder = document.getElementById('aiChatModalPlaceholder');
+
+    if (rightAiChatBox && chatSection && chatSection.parentNode !== rightAiChatBox) {
+        rightAiChatBox.appendChild(chatSection);
+    }
+    if (placeholder) placeholder.classList.add('hidden');
+    if (modal) modal.classList.add('hidden');
+    isAiChatModalOpen = false;
+    updateAiChatCountBadge();
+
+    const msgBox = document.getElementById('aiChatMessages');
+    if (msgBox) msgBox.scrollTop = msgBox.scrollHeight;
+}
 
 function renderAiChatMessages() {
     const box = document.getElementById('aiChatMessages');
+    updateAiChatCountBadge();
     if (!box) return;
 
     if (!Array.isArray(aiChatHistory) || aiChatHistory.length === 0) {
-        box.innerHTML = '<div class="text-slate-400 text-[10px] text-center py-1">コードやエラーについて気軽に質問できます</div>';
+        box.innerHTML = '<div class="text-slate-400 text-[11px] text-center py-2">メッセージはまだありません</div>';
         return;
     }
 
@@ -752,6 +1224,13 @@ async function sendAiChatMessage(presetText = null) {
     if (!text) return;
 
     if (input && presetText === null) input.value = '';
+
+    // アコーディオンが閉じているときは送信と同時に自動でモーダルを開く
+    // アコーディオンが開いているときはモーダルへ遷移せず、そのまま開いたチャット欄で会話する（拡大ボタンで任意にモーダル化可能）
+    if (!isAiChatModalOpen && !isChatAccordionOpen) {
+        openAiChatModal();
+    }
+
     isAiChatSending = true;
     if (sendBtn) sendBtn.disabled = true;
 
@@ -776,7 +1255,8 @@ async function sendAiChatMessage(presetText = null) {
             errorMessage: (lastRunState.error || '').trim() || null,
             actualOutput: (lastRunState.output || '').trim() || null,
             scenario: getCurrentFreeScenario() || null,
-            isKidMode
+            isKidMode,
+            isFreeMode: activeMode === 'free'
         });
 
         if (chatToken !== aiRequestToken) return;
@@ -793,5 +1273,8 @@ async function sendAiChatMessage(presetText = null) {
         isAiChatSending = false;
         if (sendBtn) sendBtn.disabled = false;
         renderAiChatMessages();
+        if (isAiChatModalOpen || isChatAccordionOpen) {
+            document.getElementById('aiChatInput')?.focus();
+        }
     }
 }
