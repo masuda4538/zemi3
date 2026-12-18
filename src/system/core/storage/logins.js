@@ -101,6 +101,12 @@ async function syncWithDb(userId, today) {
   }
 }
 
+/** ログインした日を DB から 読みなおす（記録は しない。ホーム・記録の ページを 開くとき。core/storage/app-data.js） */
+export async function refreshLoginDays() {
+  const userId = currentUserId();
+  if (userId) await syncWithDb(userId, "");
+}
+
 /** 前の日・次の日の "YYYY-MM-DD" */
 const shift = (key, n) => {
   const [y, m, d] = key.split("-").map(Number);

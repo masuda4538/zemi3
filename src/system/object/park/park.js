@@ -14,16 +14,25 @@
 //                                                … ハト（空から 飛んできて 止まる。つんつん ついばみながら、ときどき とことこ 歩く。
 //                                                　 押すと みんな 飛びちって、しばらくすると 1 羽ずつ もどってくる）
 //                                                　 birds.destroy() … 片づける
-//  見た目と 動き（水が流れる・ハトが つつく・ブランコが ゆれる・夜は 街灯が 光る など）は park.css
-//  時間帯（外がわの data-time）で 色が 変わる。設定の「アニメーションを減らす」では 動かない
+//    const owl = mountOwl(入れる場所, 木の要素)   … フクロウ（夜に 飛んできて 木に とまる。まばたき・首を かしげる。
+//                                                　 押すと「ホー」。owl.setNight(true ／ false) で 来る ／ 帰る）
+//  見た目と 動き（水が流れる・ハトが つつく・ブランコが ゆれる・夜は 街灯と ビルの まどが 光る など）は park.css
+//  時間帯（外がわの data-time）で 色が 変わる。夜（data-time="night"）と ダークモード（data-theme="dark"）では
+//  街灯と ビルの まど（いくつか）が 光る。設定の「アニメーションを減らす」では 動かない
 // ═══════════════════════════════════════════════════════════════
 import "./park.css";
 
 // ───────── 奥の 街なみ（ビル）と 木のならび ─────────
-/** ビル 1 つ [左, 上, はば] と、まどの ならび（ビルの 下は 300 まで） */
-function building(x, top, w, cls) {
+/** ビル 1 つ [左, 上, はば] と、まどの ならび（ビルの 下は 300 まで）。lit … 夜に 光る まど（4 つに 1〜2 こ）を ここに ためる */
+function building(x, top, w, cls, lit) {
   let windows = "";
-  for (let y = top + 10; y < 290; y += 16) for (let i = x + 6; i < x + w - 8; i += 12) windows += `M${i} ${y}h6v8h-6z`;
+  for (let y = top + 10; y < 290; y += 16) {
+    for (let i = x + 6; i < x + w - 8; i += 12) {
+      const win = `M${i} ${y}h6v8h-6z`;
+      windows += win;
+      if ((i * 7 + y * 13 + x) % 10 < 4) lit.push(win);   // ばらばらに 見えるように（毎回 同じ まど）
+    }
+  }
   return `<rect class="${cls}" x="${x}" y="${top}" width="${w}" height="${300 - top}"/><path class="pk-win" d="${windows}"/>`;
 }
 const SKYLINE_BACK = [[20, 120, 70], [150, 60, 60], [230, 140, 90], [380, 90, 70], [520, 40, 80], [690, 110, 60], [800, 70, 90], [960, 130, 70], [1080, 50, 80]];
@@ -37,10 +46,14 @@ export function drawBackdrop(el, { fence = false } = {}) {
     trees.push(`<g class="pk-bgtree"><rect class="pk-trunk" x="${x - 4}" y="${y}" width="8" height="${150 - y}"/><circle class="pk-leaf" cx="${x}" cy="${y}" r="${r}"/><circle class="pk-leaf-2" cx="${x + r * 0.35}" cy="${y + r * 0.3}" r="${r * 0.62}"/></g>`);
   }
   const posts = Array.from({ length: 41 }, (_, i) => `M${i * 30} 112v34`).join("");
+  const lit = [];   // 夜に 光る まど
+  const back = SKYLINE_BACK.map(([x, t, w]) => building(x, t, w, "pk-bld-back", lit)).join("");
+  const front = SKYLINE_FRONT.map(([x, t, w]) => building(x, t, w, "pk-bld", lit)).join("");
+  // 光る まどは 別の 重ね（.pk-lights）：夜・ダークモードで 景色を 暗くしても、まどの あかりは 暗くしない（park.css）
   el.innerHTML = `
-    <svg class="pk-skyline" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-      ${SKYLINE_BACK.map(([x, t, w]) => building(x, t, w, "pk-bld-back")).join("")}
-      ${SKYLINE_FRONT.map(([x, t, w]) => building(x, t, w, "pk-bld")).join("")}
+    <svg class="pk-skyline" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${back}${front}</svg>
+    <svg class="pk-skyline pk-lights" viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path class="pk-win-lit" d="${lit.join("")}"/>
     </svg>
     <svg class="pk-treeline" viewBox="0 0 1200 160" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       ${trees.join("")}
@@ -97,6 +110,7 @@ export function drawGround(el, kind) {
 export const PROPS = {
   // 街灯（夜は 光る）
   lamp: ["0 0 40 150", `
+    <ellipse class="pk-glow-floor" cx="20" cy="149" rx="34" ry="7"/>
     <circle class="pk-glow" cx="20" cy="22" r="20"/>
     <path class="pk-iron" d="M18 40h4v100h-4z"/><path class="pk-iron" d="M12 150l3-12h10l3 12z"/>
     <path class="pk-iron" d="M10 14L20 4l10 10z"/><path class="pk-lamp-glass" d="M12 14h16l-2 20H14z"/><path class="pk-iron" d="M12 34h16v6H12z"/>`],
@@ -296,5 +310,114 @@ export function mountPigeons(el, spots) {
   return {
     scatter,
     destroy() { timers.forEach(clearTimeout); birds.forEach((b) => { clearTimeout(b.walkT); b.anim?.cancel(); b.el.remove(); }); },
+  };
+}
+
+// ───────── フクロウ（夜に 飛んできて 木に とまる） ─────────
+//  スタッピーとは 別の、小さな 平らな イラストの フクロウ。木の 要素（drawProps が 返した 丸い木 ／ 細い木）に とまる
+//    owl.setNight(true)  … 画面の 外から 飛んできて、枝に とまる（とまったら まばたき・ときどき 首を かしげる）
+//    owl.setNight(false) … 飛んでいって 見えなくなる
+//    押すと「ホー ホー」の ふきだしを 出して、羽を ばたつかせる
+//  とまる 場所：木の 形ごとに、木の 箱の 中の 位置（x：左から、y：下から、h：木の 高さに 対する 大きさ。どれも 0〜1）
+const OWL_SPOTS = {
+  tree: { x: 0.25, y: 0.66, h: 0.2 },        // 丸い木：広場の まん中がわの 葉っぱの 上（右はしの 木なら 左がわ、左はしの 木なら 右がわ）
+  pine: { x: 0.5, y: 0.9, h: 0.26 },         // 細い木：てっぺん
+};
+const OWL_SVG = `<svg viewBox="0 0 60 66" aria-hidden="true">
+  <g class="pk-owl-wings-open">
+    <path class="pk-owl-wing" d="M16 30C6 20 -2 22 1 30c2 6 9 10 17 10z"/><path class="pk-owl-wing" d="M44 30c10-10 18-8 15 0-2 6-9 10-17 10z"/>
+  </g>
+  <g class="pk-owl-all">
+    <ellipse class="pk-owl-body" cx="30" cy="40" rx="16" ry="19"/>
+    <path class="pk-owl-belly" d="M30 30c8 0 11 8 11 15s-5 13-11 13-11-6-11-13 3-15 11-15z"/>
+    <path class="pk-owl-mark" d="M25 40l2.5 2 2.5-2M30 40l2.5 2 2.5-2M27.5 46l2.5 2 2.5-2"/>
+    <path class="pk-owl-wing pk-owl-fold" d="M15 34c-3 8-1 17 6 21 1-9 0-16-6-21zM45 34c3 8 1 17-6 21-1-9 0-16 6-21z"/>
+    <g class="pk-owl-head">
+      <path class="pk-owl-body" d="M14 10l5 6h22l5-6-3 12c2 3 3 6 3 9 0 8-7 13-16 13S14 39 14 31c0-3 1-6 3-9z"/>
+      <ellipse class="pk-owl-face" cx="23.5" cy="27" rx="7.5" ry="7.2"/><ellipse class="pk-owl-face" cx="36.5" cy="27" rx="7.5" ry="7.2"/>
+      <circle class="pk-owl-eye" cx="23.5" cy="27" r="4.6"/><circle class="pk-owl-eye" cx="36.5" cy="27" r="4.6"/>
+      <circle class="pk-owl-pupil" cx="24.2" cy="27.4" r="2.4"/><circle class="pk-owl-pupil" cx="35.8" cy="27.4" r="2.4"/>
+      <circle class="pk-owl-shine" cx="25.2" cy="26" r=".9"/><circle class="pk-owl-shine" cx="36.8" cy="26" r=".9"/>
+      <g class="pk-owl-lids"><ellipse class="pk-owl-lid" cx="23.5" cy="27" rx="5" ry="5"/><ellipse class="pk-owl-lid" cx="36.5" cy="27" rx="5" ry="5"/></g>
+      <path class="pk-owl-beak" d="M28 31h4l-2 4.5z"/>
+    </g>
+    <path class="pk-owl-feet" d="M24 58v4M27 58v4M33 58v4M36 58v4"/>
+  </g>
+</svg>`;
+export function mountOwl(el, tree) {
+  const kind = tree.classList.contains("pk-pine") ? "pine" : "tree";
+  const spot = OWL_SPOTS[kind];
+  const owl = document.createElement("div");
+  owl.className = "pk-owl";
+  owl.setAttribute("role", "button");
+  owl.setAttribute("aria-label", "フクロウ（押すと 鳴く）");
+  owl.title = "フクロウ";
+  // 木と 同じ 置き方（--x・--y・--h）から、枝の 場所を 計算する（css の calc。木の はばは 高さ × 形の 横たて比）
+  const [, , vw, vh] = tree.querySelector("svg").getAttribute("viewBox").split(" ").map(Number);
+  const tx = tree.style.getPropertyValue("--x"), ty = tree.style.getPropertyValue("--y"), th = tree.style.getPropertyValue("--h");
+  const ox = Number(tx) > 50 ? spot.x : 1 - spot.x;   // 広場の まん中がわ（画面の 外に 出ないように）
+  const place = `--tx:${tx};--ty:${ty};--th:${th};--ox:${ox - 0.5};--oy:${spot.y};--oh:${spot.h};--ar:${vw / vh}`;
+  owl.style.cssText = `${place};visibility:hidden`;
+  owl.innerHTML = `${OWL_SVG}<span class="pk-owl-say">ホー ホー</span>`;
+  // とまる 枝（木から 広場の まん中がわへ のびる。フクロウが いないときも 木の 一部として 見える）
+  const perch = document.createElement("div");
+  perch.className = "pk-owl-perch";
+  perch.setAttribute("aria-hidden", "true");
+  perch.style.cssText = `${place};--dir:${Number(tx) > 50 ? 1 : -1}`;
+  perch.innerHTML = `<svg viewBox="0 0 100 24"><path class="pk-trunk" d="M100 9C76 10 50 12 22 14 14 14.5 6 14 2 12.5 6 17 16 18.5 24 18.5 52 17 78 15 100 15z"/><path class="pk-trunk" d="M58 13.5c-6-5-12-8-19-9 4 4 8 7 12 9.5z"/><ellipse class="pk-leaf" cx="36" cy="5" rx="7" ry="4" transform="rotate(-18 36 5)"/></svg>`;
+  el.append(perch, owl);
+
+  let here = false, anim = null, timer = 0, hoot = 0;
+  const flyFrom = () => ({ dx: (Math.random() < 0.5 ? -1 : 1) * (420 + Math.random() * 200), dy: -(260 + Math.random() * 120) });
+  function arrive() {
+    if (here) return;
+    here = true;
+    anim?.cancel();
+    owl.style.visibility = "";
+    if (calm()) return;
+    const { dx, dy } = flyFrom();
+    owl.classList.add("is-flying");
+    owl.style.setProperty("--face", dx < 0 ? "1" : "-1");   // 飛んでくる 向きを 向く
+    anim = owl.animate([
+      { translate: `calc(-50% + ${dx}px) ${dy}px`, rotate: `${dx < 0 ? 8 : -8}deg` },
+      { translate: `calc(-50% + ${dx * 0.35}px) ${dy * 0.25 - 30}px`, rotate: "0deg", offset: 0.6 },
+      { translate: "-50% -12px", rotate: "0deg", offset: 0.9 },
+      { translate: "-50% 0", rotate: "0deg" },
+    ], { duration: 2400, easing: "cubic-bezier(.2, .6, .35, 1)" });
+    anim.onfinish = () => {
+      owl.classList.remove("is-flying");
+      owl.style.removeProperty("--face");
+      owl.classList.add("is-landing");
+      setTimeout(() => owl.classList.remove("is-landing"), 500);
+    };
+  }
+  function leave() {
+    if (!here) return;
+    here = false;
+    anim?.cancel();
+    if (calm()) { owl.style.visibility = "hidden"; return; }
+    const { dx, dy } = flyFrom();
+    owl.classList.add("is-flying");
+    owl.style.setProperty("--face", dx < 0 ? "-1" : "1");
+    anim = owl.animate([
+      { translate: "-50% 0", rotate: "0deg" },
+      { translate: `calc(-50% + ${dx * 0.1}px) -20px`, rotate: "0deg", offset: 0.15 },
+      { translate: `calc(-50% + ${dx}px) ${dy}px`, rotate: `${dx < 0 ? -8 : 8}deg` },
+    ], { duration: 1800, easing: "cubic-bezier(.4, 0, .8, .6)", fill: "forwards" });
+    anim.onfinish = () => { owl.style.visibility = "hidden"; owl.classList.remove("is-flying"); owl.style.removeProperty("--face"); anim.cancel(); };
+  }
+  // 押したとき：「ホー ホー」と 鳴いて、羽を ばたつかせる
+  owl.addEventListener("click", () => {
+    if (!here || owl.classList.contains("is-flying")) return;
+    owl.classList.remove("is-hoot");
+    void owl.offsetWidth;
+    owl.classList.add("is-hoot");
+    clearTimeout(hoot);
+    hoot = setTimeout(() => owl.classList.remove("is-hoot"), 1800);
+  });
+  return {
+    /** 夜か（true：飛んでくる ／ false：帰る）。少し 待ってから 動く（切りかえの アニメーションが おわってから 見えるように） */
+    setNight(on) { clearTimeout(timer); timer = setTimeout(() => (on ? arrive() : leave()), on ? 900 : 300); },
+    destroy() { clearTimeout(timer); clearTimeout(hoot); anim?.cancel(); owl.remove(); },
   };
 }

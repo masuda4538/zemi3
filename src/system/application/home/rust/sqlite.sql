@@ -1,0 +1,37 @@
+-- ═══════════════════════════════════════════════════════════════
+--  ホーム：PC の 中の SQLite に 作る テーブル ★ 自由に書きかえてよい（このファイルの 名前と 場所は 変えない）
+--  アプリを 起動すると、本体（src-tauri/src/appdb.rs）が この ファイルを 流して テーブルを 作ります
+--  くわしい 使い方：docs/SQLiteの使い方.md
+--
+--  きまり
+--    ・テーブルの 名前の 頭は home_（ほかの アプリと ぶつからないように）
+--    ・CREATE TABLE IF NOT EXISTS で 書く（2 回目からは 作らない）
+--    ・あとから 列を 足す ときは、いちばん 下に ALTER TABLE home_〇〇 ADD COLUMN 列 型; を 足す
+--    ・消す（DROP）は 書かない（テーブルを 消すのは 自分で 行う）
+--    ・CREATE TABLE の すぐ 上の 行に「-- @sync」と 書くと、MariaDB にも 送る
+--      （user_id の 列と 主キーが いる。MariaDB にも 同じ テーブルを 作る：docs/sql/03_create_app_tables.sql）
+--  JS から：await app.sql.query("SELECT * FROM home_〇〇 WHERE user_id = ?", [app.user.userId])
+--           await app.sql.run("INSERT INTO home_〇〇 (…) VALUES (?, ?)", [値, 値])
+--
+--  ※ スタッピーの 会話・予定（home_stappy_chat・home_schedule）は 本体が 作っている（docs/sql/sqlite/01_local_tables.sql）
+--  ※ 今は 例だけ（-- を 消すと 使える）
+-- ═══════════════════════════════════════════════════════════════
+
+-- 例：ホームの メモ（PC の 中だけ）
+-- CREATE TABLE IF NOT EXISTS home_memo (
+--   memo_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+--   user_id    TEXT    NOT NULL,
+--   body       TEXT    NOT NULL,
+--   created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+-- );
+
+-- 例：MariaDB にも 送る（@sync）。主キーは アプリが 作る 英数字 8 けた（ほかの PC と かぶらないように）
+-- -- @sync
+-- CREATE TABLE IF NOT EXISTS home_goal (
+--   goal_id    TEXT    NOT NULL,
+--   user_id    TEXT    NOT NULL,
+--   title      TEXT    NOT NULL,
+--   done       INTEGER NOT NULL DEFAULT 0,
+--   updated_at TEXT    NOT NULL,
+--   PRIMARY KEY (goal_id)
+-- );

@@ -1,29 +1,33 @@
 // ═══════════════════════════════════════════════════════════════
 //  アカウント：ログインしていないときの画面
-//    ログイン … メールアドレス か ユーザ ID と パスワード（データベースの user テーブルで 確かめる）
-//    新規登録 … ステップごとに進む：① アカウント（メール・パスワード）→ ② プロフィール（ニックネーム・姓名・カタカナ・生年月日・性別）
+//    ログイン … メールアドレスと パスワード（データベースの user テーブルで 確かめる）
+//               あっていたら「この アカウントで 合っていますか？」（アイコン・ニックネーム・ID）を出す → 下の ConfirmAccount
+//               「はい、ログインする」で ログイン、「いいえ」で 入力に もどる（「はい」を 押すまで ログインの 記録は しない）
+//    新規登録 … ステップごとに進む：① アカウント（メール・ユーザ ID・パスワード）→ ② プロフィール（ニックネーム・姓名・カタカナ・生年月日・性別）
 //               → ③ 言語・試験（任意）→ ④ 確認して登録（ステップの名前と項目は register.js の STEPS）
-//               ユーザ ID（英数字 8 けた）は 登録すると アプリが 作る（ようこそ画面に 出す）
+//               ユーザ ID は 自分で 決める。メールアドレスを 入れると、まだ 使われていない ID が 自動で 入る（そのままでも 変えても よい）
+//               入力した ID が 使えるかは、入力を 止めて 少し たつと DB に 聞いて 出す（「使えます」／「もう 使われています」）
 //    いちばん下の「新規登録」「ログイン」で切りかえる（横にすべって入れかわり、枠の高さもなめらかに変わる）
 //    ログイン・登録できたら onLogin(ログインした人, "login" か "register") を呼ぶ → LoginScreen.jsx がようこそ画面を出す
 //    使っているところ：起動したときのログインの画面（LoginScreen.jsx）
-//      initialId … ログインの欄に、はじめから入れておく文字（3 か月使わずにログインし直すとき。ユーザ ID）
+//      initialMail … ログインの欄に、はじめから入れておく メールアドレス（3 か月使わずにログインし直すとき）
 //      notice    … カードの上に出すお知らせ（3 か月たったので、もう一度ログインしてください など）
 //  ログイン・新規登録の関数は session.js、入力のチェックは register.js と core/utils/validate.js
 //  データベースに つながらない エラーの ときは、下に「くわしく見る」「もう一度つなぐ」を 出す（DbHelp.jsx）
 // ═══════════════════════════════════════════════════════════════
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Icon from "../core/components/Icon";
 import LanguagePicker from "../core/components/LanguagePicker";
 import { Field, PasswordInput, GenderPicker, BirthDateSelect, MessageSlot, Spinner } from "../core/components/Form";
 import { getGenders, getLanguages } from "../core/storage/account.js";
-import { login, register } from "./session.js";
+import { checkLogin, login, register, suggestUserId, checkUserIdFree } from "./session.js";
 import { emptyRegister, toRegisterInput, STEPS, stepErrors, firstInvalidStep } from "./register.js";
-import { toKatakana } from "../core/utils/validate.js";
+import { toKatakana, checkUserId } from "../core/utils/validate.js";
 import DbHelp from "./DbHelp";   // DB に つながらないときの「くわしく見る」「もう一度つなぐ」
 import "./login-form.css";
 
-export default function LoginForm({ onLogin, initialId = "", notice = "" }) {
+export default function LoginForm({ onLogin, initialMail = "", notice = "" }) {
   const [mode, setMode] = useState("login");   // "login" か "register"
   const [height, setHeight] = useState(null);  // 中身の高さ（切りかえたときに、なめらかに変えるため）
   const loginRef = useRef(null);
@@ -58,7 +62,7 @@ export default function LoginForm({ onLogin, initialId = "", notice = "" }) {
         {/* 2 つとも置いておき、見えていないほうは隠す（inert：押せない・Tab で入れない）。入力した内容は残る */}
         <div className="acc-login-body" style={{ height: height ?? undefined }}>
           <div ref={loginRef} className={`acc-pane is-login${mode === "login" ? " on" : ""}`} inert={mode !== "login"}>
-            <LoginTab onLogin={onLogin} onRegister={() => setMode("register")} initialId={initialId} />
+            <LoginTab onLogin={onLogin} onRegister={() => setMode("register")} initialMail={initialMail} />
           </div>
           <div ref={registerRef} className={`acc-pane is-register${mode === "register" ? " on" : ""}`} inert={mode !== "register"}>
             <RegisterForm onLogin={onLogin} onSwitch={() => setMode("login")} />
@@ -70,20 +74,24 @@ export default function LoginForm({ onLogin, initialId = "", notice = "" }) {
 }
 
 // ───────── ログイン ─────────
-function LoginTab({ onLogin, onRegister, initialId = "" }) {
-  const [userId, setUserId] = useState(initialId);
+//  ① メールアドレスと パスワードを 確かめる（checkLogin）→ ② 「この アカウントで 合っていますか？」→ ③「はい」で ログイン（login）
+function LoginTab({ onLogin, onRegister, initialMail = "" }) {
+  const [mail, setMail] = useState(initialMail);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");          // 「つながりました」など
   const [busy, setBusy] = useState(false);
+  const [found, setFound] = useState(null);  // 確かめて 見つかった 人 { userId, name, avatar, color }（確認を 出している あいだ）
+  const formRef = useRef(null);
 
+  // ① 確かめる
   const submit = async (e) => {
     e.preventDefault();
-    if (!userId.trim()) { setError("メールアドレス か ユーザ ID を入力してください。"); return; }
+    if (!mail.trim()) { setError("メールアドレスを入力してください。"); return; }
     setBusy(true);
     setError(""); setOk("");
     try {
-      onLogin(await login(userId, password));
+      setFound(await checkLogin(mail, password));
     } catch (err) {
       setError(String(err));
     } finally {
@@ -91,26 +99,77 @@ function LoginTab({ onLogin, onRegister, initialId = "" }) {
     }
   };
 
+  // ③「はい、ログインする」
+  const accept = async () => {
+    setBusy(true);
+    try {
+      onLogin(await login(mail, password));
+    } catch (err) {
+      setFound(null);
+      setError(String(err));
+      setBusy(false);
+    }
+  };
+
+  // 「いいえ」：入力に もどる（パスワードは 消して、メールアドレスの 欄へ）
+  const reject = () => {
+    setFound(null);
+    setPassword("");
+    setOk("ちがう アカウントでした。メールアドレスと パスワードを 確かめてください。");
+    setTimeout(() => formRef.current?.querySelector("input.input")?.focus({ preventScroll: true }), 50);
+  };
+
   return (
-    <form className="form acc-form" onSubmit={submit} noValidate>
+    <form ref={formRef} className="form acc-form" onSubmit={submit} noValidate>
       <div className="acc-head">
         <h2>おかえりなさい</h2>
-        <p>メールアドレス（または ユーザ ID）と パスワードを入力してください。</p>
+        <p>メールアドレスと パスワードを入力してください。</p>
       </div>
-      <Field label="メールアドレス か ユーザ ID">
-        <input className="input" value={userId} onChange={(e) => { setUserId(e.target.value); setError(""); }} autoComplete="username" spellCheck={false} autoFocus placeholder="例：taro@example.com ／ K7QD2M4X" />
+      <Field label="メールアドレス">
+        <input className="input" type="email" value={mail} onChange={(e) => { setMail(e.target.value); setError(""); setOk(""); }} autoComplete="username" spellCheck={false} autoFocus placeholder="例：taro@example.com" />
       </Field>
       <Field label="パスワード">
-        <PasswordInput value={password} onChange={setPassword} />
+        <PasswordInput value={password} onChange={(v) => { setPassword(v); setError(""); }} />
       </Field>
       {/* エラーの場所（空でも高さを取っておく） */}
       <MessageSlot message={error || ok} type={error ? "error" : "ok"} />
       <DbHelp error={error} onFixed={() => { setError(""); setOk("データベースに つながりました。もう一度「ログイン」を 押してください。"); }} />
       <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
-        {busy ? <Spinner /> : "ログイン"}
+        {busy && !found ? <Spinner /> : "ログイン"}
       </button>
       <p className="acc-switch">アカウントをお持ちでない方は <button type="button" onClick={onRegister}>新規登録</button></p>
+      {found && <ConfirmAccount user={found} busy={busy} onYes={accept} onNo={reject} />}
     </form>
+  );
+}
+
+/** 「この アカウントで 合っていますか？」（アイコン・ニックネーム・ユーザ ID）
+ *  はい … ログインする ／ いいえ … 入力に もどる。Enter で「はい」、Esc で「いいえ」
+ *  画面 全体に 重ねて 出す（createPortal で body の すぐ下に 置く。見た目は login-form.css の .acc-confirm） */
+function ConfirmAccount({ user, busy, onYes, onNo }) {
+  const yesRef = useRef(null);
+  useEffect(() => { yesRef.current?.focus({ preventScroll: true }); }, []);
+  const onKey = (e) => {
+    if (e.key === "Escape" && !busy) { e.preventDefault(); e.stopPropagation(); onNo(); }
+  };
+  return createPortal(
+    <div className="acc-confirm" role="dialog" aria-modal="true" aria-labelledby="acc-confirm-title" onKeyDown={onKey}>
+      <div className="acc-confirm-card">
+        <p id="acc-confirm-title" className="acc-confirm-q">この アカウントで 合っていますか？</p>
+        <span className="acc-confirm-avatar" style={user.color ? { "--av": user.color } : undefined}>
+          {user.avatar ? <img src={user.avatar} alt="" /> : <span>{[...user.name][0] ?? "?"}</span>}
+        </span>
+        <b className="acc-confirm-name">{user.name}</b>
+        <span className="acc-confirm-id">ユーザ ID：{user.userId}</span>
+        <div className="acc-confirm-actions">
+          <button type="button" className="btn btn-ghost" onClick={onNo} disabled={busy}>いいえ</button>
+          <button ref={yesRef} type="button" className="btn btn-primary" onClick={onYes} disabled={busy}>
+            {busy ? <><Spinner />ログインしています…</> : "はい、ログインする"}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -149,6 +208,38 @@ function RegisterForm({ onLogin, onSwitch }) {
   }, [step, last]);
 
   const set = (key) => (value) => { setError(""); setOk(""); setForm((f) => ({ ...f, [key]: value })); };
+
+  // ───── ユーザ ID ─────
+  //  idEdited … 自分で ID を 書きかえたか（書きかえるまでは、メールアドレスに 合わせて 自動で 入れなおす）
+  //  idState  … ID の ようす：""（まだ）／"checking"（確かめている）／"ok"（使える）／"ng"（使えない）
+  const [idEdited, setIdEdited] = useState(false);
+  const [idState, setIdState] = useState("");
+  // メールアドレスが 変わったら（自分で 書きかえていなければ）、まだ 使われていない ID を 入れる（入力が 止まって 0.4 秒後）
+  useEffect(() => {
+    if (idEdited || !form.mail.includes("@")) return;
+    const t = setTimeout(() => {
+      suggestUserId(form.mail).then((id) => setForm((f) => ({ ...f, userId: id, idTaken: { id: "", message: "" } }))).catch(() => { /* DB に つながらない ときは 自分で 入れる */ });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [form.mail, idEdited]);
+  // ID が 変わったら、使えるかを DB に 聞く（入力が 止まって 0.4 秒後。形が ちがう ときは 聞かない）
+  useEffect(() => {
+    const id = form.userId.trim();
+    if (!id || checkUserId(id)) { setIdState(""); return; }
+    setIdState("checking");
+    let alive = true;
+    const t = setTimeout(async () => {
+      const message = await checkUserIdFree(id);
+      if (!alive) return;
+      const taken = message.includes("使われて");
+      setIdState(message ? (taken ? "ng" : "") : "ok");
+      setForm((f) => (f.userId.trim() === id ? { ...f, idTaken: taken ? { id, message } : { id: "", message: "" } } : f));
+      if (taken) setTouched((tt) => (tt.includes(0) ? tt : [...tt, 0]));   // もう 使われていたら すぐ エラーを 出す
+    }, 400);
+    return () => { alive = false; clearTimeout(t); };
+  }, [form.userId]);
+  // 「おまかせ」：自分で 書いた ID を やめて、自動の ID に もどす
+  const autoId = () => { setIdEdited(false); suggestUserId(form.mail).then((id) => set("userId")(id)).catch((e) => setError(String(e))); };
   const errors = touched.includes(step) ? stepErrors(form, step) : {};
 
   const go = (next) => {
@@ -160,6 +251,7 @@ function RegisterForm({ onLogin, onSwitch }) {
 
   // 先へ進む：そこまでのステップに入力の足りないところがあれば、そのステップでエラーを出す
   const goForward = (target) => {
+    if (target > 0 && idState === "checking") return;   // ID を 確かめている とちゅう（すぐ 終わるので もう一度 押す）
     const bad = firstInvalidStep(form, target);
     if (bad === -1) { go(target); return; }
     setTouched((t) => (t.includes(bad) ? t : [...t, bad]));
@@ -201,8 +293,18 @@ function RegisterForm({ onLogin, onSwitch }) {
 
           {step === 0 && (
             <div className="reg-fields">
-              <Field label="メールアドレス" help="ログインに 使います（ユーザ ID でも ログインできます）" error={errors.mail}>
+              <Field label="メールアドレス" help="ログインに 使います" error={errors.mail}>
                 <input className="input" type="email" value={form.mail} onChange={(e) => set("mail")(e.target.value)} autoComplete="email" spellCheck={false} />
+              </Field>
+              {/* ユーザ ID：メールアドレスから 自動で 入る（まだ 使われていない ID）。自分で 変えても よい */}
+              <Field label="ユーザ ID" error={errors.userId || (idState === "ng" ? form.idTaken.message : "")}
+                help={idState === "ok" ? <span className="id-ok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>この ID は 使えます</span>
+                  : idState === "checking" ? "使えるか 確かめています…"
+                  : "半角の 英字・数字・「_」で 3〜16 文字。あとから 変えられません"}>
+                <div className="id-input">
+                  <input className="input" value={form.userId} onChange={(e) => { setIdEdited(true); set("userId")(e.target.value.replace(/\s/g, "")); }} spellCheck={false} autoComplete="off" maxLength={16} placeholder="メールアドレスを 入れると 自動で 入ります" />
+                  {idEdited && <button type="button" className="id-auto" onClick={autoId} title="まだ 使われていない ID を 自動で 入れる">おまかせ</button>}
+                </div>
               </Field>
               <Field label="パスワード" help="8〜64 文字" error={errors.password}>
                 <PasswordInput value={form.password} onChange={set("password")} autoComplete="new-password" />
@@ -304,7 +406,7 @@ function Review({ form, genders, languages, onEdit }) {
   const langs = languages.filter((l) => form.languageIds.includes(l.languageId));
   const { year, month, day } = form.birth;
   const groups = [
-    { step: 0, rows: [["メールアドレス", form.mail.trim()], ["パスワード", "●".repeat(Math.min([...form.password].length, 16))], ["ユーザ ID", "登録すると 作られます（英数字 8 けた）"]] },
+    { step: 0, rows: [["メールアドレス", form.mail.trim()], ["パスワード", "●".repeat(Math.min([...form.password].length, 16))], ["ユーザ ID", form.userId.trim()]] },
     { step: 1, rows: [
       ["ニックネーム", form.name.trim()],
       ["名前", `${form.lastName.trim()} ${form.firstName.trim()}`],
