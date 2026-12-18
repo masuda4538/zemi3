@@ -122,6 +122,9 @@
                 <button onclick="switchTab('analytics')" id="nav-analytics" class="nav-tab w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-slate-400 hover:text-white hover:bg-cyber-card transition-all font-medium">
                     <i data-lucide="line-chart" class="w-4 h-4 text-emerald-400"></i> 学習分析
                 </button>
+                <button onclick="switchTab('json')" id="nav-json" class="nav-tab w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-slate-400 hover:text-white hover:bg-cyber-card transition-all font-medium">
+                    <i data-lucide="file-json" class="w-4 h-4 text-sky-400"></i> JSON入出力
+                </button>
                 <button onclick="switchTab('settings')" id="nav-settings" class="nav-tab w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-slate-400 hover:text-white hover:bg-cyber-card transition-all font-medium">
                     <i data-lucide="settings" class="w-4 h-4 text-amber-400"></i> 設定・データ管理
                 </button>
@@ -159,7 +162,7 @@
                             </p>
                         </div>
                         <div class="flex items-center gap-3">
-                            <button onclick="startQuickReview()" class="px-5 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-cyan-500/25 flex items-center gap-2 transition-all active:scale-95">
+                            <button id="dashboard-quick-start-btn" onclick="startQuickReview()" class="px-5 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-xs font-bold rounded-xl shadow-lg shadow-cyan-500/25 flex items-center gap-2 transition-all active:scale-95">
                                 <i data-lucide="play" class="w-4 h-4 fill-white text-white"></i> <span class="text-white">全デッキ学習スタート</span>
                             </button>
                         </div>
@@ -206,10 +209,18 @@
                     </div>
                 </div>
 
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div role="tablist" aria-label="学習モードとテストモードの切り替え" class="inline-flex self-start p-1 rounded-xl bg-cyber-surface border border-cyber-border gap-1">
+                        <button type="button" id="dashboard-mode-study" role="tab" aria-selected="true" onclick="setDashboardMode('study')" class="px-4 py-2 rounded-lg text-xs font-bold font-mono transition-all flex items-center gap-1.5">📚 学習モード</button>
+                        <button type="button" id="dashboard-mode-test" role="tab" aria-selected="false" onclick="setDashboardMode('test')" class="px-4 py-2 rounded-lg text-xs font-bold font-mono transition-all flex items-center gap-1.5">📝 テストモード</button>
+                    </div>
+                    <p id="dashboard-mode-desc" class="text-xs text-slate-400 leading-relaxed"></p>
+                </div>
+
                 <div class="flex items-center justify-between border-l-4 border-cyber-cyan pl-3">
                     <div>
-                        <h3 class="text-lg font-bold text-white">登録中のデッキ一覧</h3>
-                        <p class="text-xs text-slate-400">カード形式・問題形式を含むデッキを選択して学習を開始できます</p>
+                        <h3 id="dashboard-deck-heading" class="text-lg font-bold text-white">登録中のデッキ一覧</h3>
+                        <p id="dashboard-deck-subheading" class="text-xs text-slate-400">カード形式・問題形式を含むデッキを選択して学習を開始できます</p>
                     </div>
                     <div class="relative w-48 sm:w-64">
                         <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-500"></i>
@@ -232,9 +243,14 @@
                             <p class="text-xs text-slate-400 mt-0.5">デッキを選択すると、そのデッキ専用の管理画面に切り替わります</p>
                         </div>
                     </div>
-                    <button onclick="openDeckModal()" class="self-start sm:self-auto px-4 py-2 bg-cyber-cyan hover:bg-cyan-400 text-black text-xs font-bold rounded-xl flex items-center gap-2 transition-all">
-                        <i data-lucide="folder-plus" class="w-4 h-4"></i> 新規デッキ作成
-                    </button>
+                    <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                        <button type="button" onclick="openImportDeckModal()" class="px-4 py-2 bg-cyber-surface hover:bg-cyber-card border border-cyber-cyan/50 text-cyber-cyan text-xs font-bold rounded-xl flex items-center gap-2 transition-all">
+                            <i data-lucide="download" class="w-4 h-4"></i> デッキを取り込む
+                        </button>
+                        <button onclick="openDeckModal()" class="px-4 py-2 bg-cyber-cyan hover:bg-cyan-400 text-black text-xs font-bold rounded-xl flex items-center gap-2 transition-all">
+                            <i data-lucide="folder-plus" class="w-4 h-4"></i> 新規デッキ作成
+                        </button>
+                    </div>
                 </div>
 
                 <!-- デッキ一覧画面 -->
@@ -253,6 +269,12 @@
                         </div>
                         <div id="manage-deck-search-count" class="text-[11px] text-slate-400 font-mono whitespace-nowrap" aria-live="polite"></div>
                     </div>
+                    <div id="manage-deck-type-filter" role="group" aria-label="デッキの種類で絞り込み" class="flex flex-wrap items-center gap-2">
+                        <span class="text-[11px] font-mono text-slate-400">種類:</span>
+                        <button type="button" data-filter="ALL" onclick="setManageDeckTypeFilter('ALL')" class="manage-type-chip px-3 py-1.5 rounded-lg border text-[11px] font-mono font-bold transition-all">すべて <span class="manage-type-count" data-count-for="ALL">0</span></button>
+                        <button type="button" data-filter="study" onclick="setManageDeckTypeFilter('study')" class="manage-type-chip px-3 py-1.5 rounded-lg border text-[11px] font-mono font-bold transition-all">📚 学習 <span class="manage-type-count" data-count-for="study">0</span></button>
+                        <button type="button" data-filter="test" onclick="setManageDeckTypeFilter('test')" class="manage-type-chip px-3 py-1.5 rounded-lg border text-[11px] font-mono font-bold transition-all">📝 テスト <span class="manage-type-count" data-count-for="test">0</span></button>
+                    </div>
                     <div id="manage-deck-selector-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
                 </div>
 
@@ -264,13 +286,16 @@
                                 <i data-lucide="arrow-left" class="w-4 h-4"></i>
                             </button>
                             <div class="min-w-0">
-                                <div class="text-[10px] font-mono text-cyber-cyan mb-1">DECK DETAIL</div>
+                                <div class="flex items-center gap-2 mb-1"><span class="text-[10px] font-mono text-cyber-cyan">DECK DETAIL</span><span id="manage-selected-deck-type-badge" class="text-[10px] font-mono px-2 py-0.5 rounded border"></span></div>
                                 <h3 id="manage-selected-deck-title" class="text-lg font-bold text-white truncate">デッキ名</h3>
                                 <p id="manage-selected-deck-description" class="text-xs text-slate-400 mt-0.5">デッキの説明</p>
                                 <p id="manage-selected-deck-count" class="text-[11px] text-slate-400 font-mono mt-1">0 問</p>
                             </div>
                         </div>
                         <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            <button type="button" onclick="openShareDeckModal(selectedDeckIdForManage)" class="px-3 py-2 bg-cyber-cyan/10 hover:bg-cyber-cyan/20 border border-cyber-cyan/40 text-cyber-cyan text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors">
+                                <i data-lucide="share-2" class="w-3.5 h-3.5"></i> 共有
+                            </button>
                             <button type="button" onclick="openDeckModal(selectedDeckIdForManage)" class="px-3 py-2 bg-cyber-bg hover:bg-cyber-card border border-cyber-border text-slate-300 hover:text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors">
                                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i> デッキ編集
                             </button>
@@ -442,7 +467,36 @@
                         </div>
                     </div>
 
-                    <div class="glass-panel rounded-xl overflow-hidden border border-cyber-border">
+                    <div id="test-study-container" class="hidden space-y-4">
+                        <div class="glass-panel rounded-2xl p-6 sm:p-8 space-y-6 border-2 border-amber-500/40">
+                            <div class="flex items-center justify-between text-xs font-mono">
+                                <span class="px-2.5 py-1 rounded bg-amber-500/10 border border-amber-500/40 text-amber-500">📋 テストモード</span>
+                                <span id="test-type-badge" class="text-slate-400">択一選択</span>
+                            </div>
+                            <div id="test-question-number" class="text-[11px] font-mono text-amber-500"></div>
+                            <div id="test-question-text" class="text-lg font-bold text-white leading-relaxed whitespace-pre-wrap"></div>
+                            <div id="test-options-container" class="space-y-2.5"></div>
+                            <div id="test-text-input-container" class="hidden">
+                                <input type="text" id="test-user-input" oninput="onTestTextInput(this.value)" onkeydown="onTestTextKeydown(event)" placeholder="解答を入力してください..." autocomplete="off" class="w-full bg-cyber-bg border border-cyber-border rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-amber-400">
+                            </div>
+                            <p class="text-[11px] text-slate-500">テストモードでは、採点するまで正解・不正解は表示されません。前後の問題へ移動して答えを見直せます。</p>
+                            <div class="flex items-center justify-between gap-3 pt-3 border-t border-cyber-border/50">
+                                <button type="button" id="test-prev-btn" onclick="goTestQuestion(-1)" class="px-4 py-2 rounded-lg border border-cyber-border bg-cyber-surface hover:bg-cyber-card text-slate-300 text-xs font-mono font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed">← 前の問題</button>
+                                <button type="button" id="test-next-btn" onclick="onTestNextClick()" class="px-4 py-2 rounded-lg border border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20 text-amber-500 text-xs font-mono font-bold transition-all">次の問題 →</button>
+                            </div>
+                        </div>
+                        <div class="glass-panel rounded-xl p-4 space-y-3 border border-cyber-border">
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="font-mono text-slate-300">問題ナビ</span>
+                                <span id="test-answered-summary" class="text-[11px] font-mono text-slate-400"></span>
+                            </div>
+                            <div id="test-navigator" class="flex flex-wrap gap-1.5"></div>
+                            <button type="button" id="test-grade-btn" onclick="requestTestGrading()" class="w-full py-2.5 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white font-bold text-xs rounded-xl transition-all"><span class="text-white">まとめて採点する</span></button>
+                        </div>
+                    </div>
+                    <div id="test-result-container" class="hidden space-y-4"></div>
+
+                    <div id="study-notes-panel" class="glass-panel rounded-xl overflow-hidden border border-cyber-border">
                         <div class="px-4 py-3 bg-cyber-surface border-b border-cyber-border flex items-center justify-between">
                             <div class="flex items-center space-x-2 text-xs font-mono text-slate-300">
                                 <i data-lucide="pen-tool" class="w-4 h-4 text-cyber-cyan"></i>
@@ -578,6 +632,75 @@
 
             </section>
 
+            <!-- ================= TAB: JSON IMPORT / EXPORT ================= -->
+            <section id="tab-json" class="tab-content hidden">
+              <div class="max-w-4xl space-y-6">
+                <div class="glass-panel rounded-2xl p-5 flex items-center gap-3.5">
+                    <div class="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="file-json" class="w-5 h-5 text-sky-400"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-lg font-bold text-white tracking-tight">JSON入出力</h2>
+                        <p class="text-xs text-slate-400 mt-0.5">デッキ単位でJSONファイルに書き出し・取り込みができます</p>
+                    </div>
+                </div>
+
+                <div class="glass-panel rounded-2xl overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-cyber-border/50 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="file-down" class="w-4 h-4 text-cyber-cyan"></i>
+                            <h3 class="text-sm font-bold text-white">デッキをJSONに書き出す</h3>
+                        </div>
+                        <label class="px-3 py-1.5 bg-cyber-surface hover:bg-cyber-card border border-cyber-cyan/50 text-cyber-cyan rounded-lg text-xs font-mono font-bold flex items-center gap-2 cursor-pointer transition-all">
+                            <i data-lucide="file-up" class="w-4 h-4"></i> デッキJSONを取り込む
+                            <input type="file" accept=".json,application/json" onchange="importDeckJsonFromTab(event)" class="hidden">
+                        </label>
+                    </div>
+                    <p class="px-5 pt-3 text-[11px] text-slate-500 leading-relaxed">デッキ名・説明・種類・問題の内容のみを書き出します。学習の進み具合、メモ、学習履歴は含まれません。</p>
+                    <div class="px-4 pt-3 space-y-2">
+                        <div class="relative">
+                            <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"></i>
+                            <input type="search" id="json-deck-search" oninput="setJsonDeckSearch(this.value)" placeholder="デッキ名・説明で検索" aria-label="デッキを検索" class="w-full bg-cyber-bg border border-cyber-border rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyber-cyan">
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div id="json-deck-type-filter" role="group" aria-label="デッキの種類で絞り込み" class="flex flex-wrap items-center gap-2">
+                                <span class="text-[11px] font-mono text-slate-400">種類:</span>
+                                <button type="button" data-filter="ALL" onclick="setJsonDeckTypeFilter('ALL')" class="json-type-chip px-3 py-1.5 rounded-lg border text-[11px] font-mono font-bold transition-all">すべて <span data-count-for="ALL">0</span></button>
+                                <button type="button" data-filter="study" onclick="setJsonDeckTypeFilter('study')" class="json-type-chip px-3 py-1.5 rounded-lg border text-[11px] font-mono font-bold transition-all">📚 学習 <span data-count-for="study">0</span></button>
+                                <button type="button" data-filter="test" onclick="setJsonDeckTypeFilter('test')" class="json-type-chip px-3 py-1.5 rounded-lg border text-[11px] font-mono font-bold transition-all">📝 テスト <span data-count-for="test">0</span></button>
+                            </div>
+                            <div id="json-deck-count" class="text-[11px] text-slate-400 font-mono whitespace-nowrap" aria-live="polite"></div>
+                        </div>
+                    </div>
+                    <div id="json-deck-list" class="p-4 grid grid-cols-1 md:grid-cols-2 gap-2"></div>
+                </div>
+
+                <div class="glass-panel rounded-2xl overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-cyber-border/50 flex items-center gap-2">
+                        <i data-lucide="database" class="w-4 h-4 text-cyber-cyan"></i>
+                        <h3 class="text-sm font-bold text-white">全データのバックアップと復元</h3>
+                    </div>
+                    <div class="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <div class="text-sm font-bold text-white">バックアップと復元</div>
+                            <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                                デッキ・問題・学習履歴・メモをJSONファイルで保存、または保存したファイルから復元します。復元すると現在のデータは置き換えられます。
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap gap-2 shrink-0">
+                            <button onclick="exportDataJSON()" class="px-3.5 py-2 bg-cyber-surface hover:bg-cyber-card border border-cyber-cyan/50 text-cyber-cyan rounded-lg text-xs font-mono font-bold flex items-center gap-2 transition-all">
+                                <i data-lucide="download" class="w-4 h-4"></i> 保存する
+                            </button>
+                            <label class="px-3.5 py-2 bg-cyber-surface hover:bg-cyber-card border border-cyber-border text-slate-300 rounded-lg text-xs font-mono font-bold flex items-center gap-2 cursor-pointer transition-all">
+                                <i data-lucide="upload" class="w-4 h-4"></i> 復元する
+                                <input type="file" onchange="importDataJSON(event)" class="hidden" accept=".json">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+              </div>
+            </section>
+
             <!-- ================= TAB 5: SETTINGS & DATA MANAGEMENT ================= -->
             <section id="tab-settings" class="tab-content hidden">
               <div class="max-w-4xl space-y-6">
@@ -658,12 +781,29 @@
                         <div class="px-5 py-4 flex items-center justify-between gap-4">
                             <div class="min-w-0">
                                 <div class="text-sm font-bold text-white">パチンコ演出</div>
-                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">ONにすると正解・不正解時に演出を再生します。2Dが約80％、3Dが約20％で選ばれます。ドパガキ演出とは同時にONになりません。</p>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">ONにすると正解・不正解時に演出を再生します。2Dが約80％、3Dが約20％で選ばれます。再生する演出は下の設定で選べます。ドパガキ演出とは同時にONになりません。</p>
                             </div>
                             <button type="button" id="pachinko-toggle-btn" role="switch" aria-checked="false" aria-label="パチンコ演出のオン／オフ" data-enabled="false" onclick="togglePachinkoSwitch()" class="dopagaki-toggle pachinko-toggle-sync shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-mono font-bold transition-all" title="パチンコ演出のオン／オフ">
                                 <span class="pachinko-toggle-state-label min-w-7 text-center">OFF</span>
                                 <span class="dopagaki-switch-track" aria-hidden="true"><span class="dopagaki-switch-thumb"></span></span>
                             </button>
+                        </div>
+                        <div id="pachinko-sub-settings" class="hidden bg-cyber-bg/50 divide-y divide-cyber-border/40">
+                            <div class="pl-8 pr-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="text-sm font-bold text-white flex items-center gap-2">
+                                        <span>個別演出のON / OFF</span>
+                                        <span id="pachinko-effects-count-badge" class="px-2 py-0.5 rounded-full bg-cyber-bg border border-cyber-cyan/40 text-cyber-cyan text-[10px] font-mono font-bold">10 / 10 有効</span>
+                                    </div>
+                                    <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+                                        正解・不正解それぞれで再生する演出を選べます。ONの演出の中からランダムに再生されます。
+                                    </p>
+                                </div>
+                                <button type="button" onclick="openPachinkoEffectsModal()" class="self-start sm:self-auto shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-lg border border-cyber-cyan/40 bg-cyber-cyan/10 hover:bg-cyber-cyan/20 text-cyber-cyan text-xs font-mono font-bold transition-all">
+                                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                                    <span>演出を個別に設定</span>
+                                </button>
+                            </div>
                         </div>
                         <div class="px-5 py-4 flex items-center justify-between gap-4">
                             <div class="min-w-0">
@@ -758,19 +898,11 @@
                         <div class="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div class="min-w-0">
                                 <div class="text-sm font-bold text-white">バックアップと復元</div>
-                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">
-                                    デッキ・問題・学習履歴・メモをJSONファイルで保存、または保存したファイルから復元します。
-                                </p>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">JSONの保存・復元は「JSON入出力」に移動しました。</p>
                             </div>
-                            <div class="flex flex-wrap gap-2 shrink-0">
-                                <button onclick="exportDataJSON()" class="px-3.5 py-2 bg-cyber-surface hover:bg-cyber-card border border-cyber-cyan/50 text-cyber-cyan rounded-lg text-xs font-mono font-bold flex items-center gap-2 transition-all">
-                                    <i data-lucide="download" class="w-4 h-4"></i> 保存する
-                                </button>
-                                <label class="px-3.5 py-2 bg-cyber-surface hover:bg-cyber-card border border-cyber-border text-slate-300 rounded-lg text-xs font-mono font-bold flex items-center gap-2 cursor-pointer transition-all">
-                                    <i data-lucide="upload" class="w-4 h-4"></i> 復元する
-                                    <input type="file" onchange="importDataJSON(event)" class="hidden" accept=".json">
-                                </label>
-                            </div>
+                            <button type="button" onclick="switchTab('json')" class="shrink-0 px-3.5 py-2 bg-cyber-surface hover:bg-cyber-card border border-cyber-border text-slate-300 rounded-lg text-xs font-mono font-bold flex items-center gap-2 transition-all">
+                                <i data-lucide="file-json" class="w-4 h-4"></i> 開く
+                            </button>
                         </div>
                         <div class="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div class="min-w-0">
@@ -806,6 +938,14 @@
                     <input type="text" id="deck-name-input" placeholder="例: 英単語 上級" class="w-full bg-cyber-bg border border-cyber-border rounded-lg p-2.5 text-white focus:outline-none focus:border-cyber-cyan">
                 </div>
                 <div>
+                    <label class="block text-slate-400 font-mono mb-1">デッキの種類 *</label>
+                    <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="デッキの種類">
+                        <button type="button" id="deck-type-btn-study" role="radio" aria-checked="true" onclick="setDeckModalType('study')" class="py-2.5 rounded-lg border font-bold font-mono transition-all">📚 学習デッキ</button>
+                        <button type="button" id="deck-type-btn-test" role="radio" aria-checked="false" onclick="setDeckModalType('test')" class="py-2.5 rounded-lg border font-bold font-mono transition-all">📝 テストデッキ</button>
+                    </div>
+                    <p id="deck-type-desc" class="mt-1.5 text-[11px] text-slate-400 leading-relaxed"></p>
+                </div>
+                <div>
                     <label class="block text-slate-400 font-mono mb-1">説明 / 概要</label>
                     <textarea id="deck-desc-input" rows="2" placeholder="例: TOEIC 800点レベルの重要語句" class="w-full bg-cyber-bg border border-cyber-border rounded-lg p-2.5 text-white focus:outline-none focus:border-cyber-cyan"></textarea>
                 </div>
@@ -813,6 +953,87 @@
             <div class="flex items-center justify-end gap-2 pt-2">
                 <button onclick="closeModal('modal-deck')" class="px-4 py-2 bg-cyber-surface hover:bg-cyber-border text-slate-300 rounded-lg text-xs font-medium">キャンセル</button>
                 <button onclick="saveDeck()" class="px-4 py-2 bg-cyber-cyan hover:bg-cyan-400 text-black rounded-lg text-xs font-bold">保存する</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-share-deck" role="dialog" aria-modal="true" aria-labelledby="share-deck-title" onclick="if(event.target===this) closeModal('modal-share-deck')" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="glass-panel-glow w-full max-w-md rounded-2xl p-6 space-y-4 relative max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-cyber-border pb-3">
+                <h3 id="share-deck-title" class="text-base font-bold text-white flex items-center gap-2">
+                    <i data-lucide="share-2" class="w-5 h-5 text-cyber-cyan"></i> デッキを共有
+                </h3>
+                <button type="button" onclick="closeModal('modal-share-deck')" aria-label="閉じる" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="rounded-lg border border-cyber-border bg-cyber-bg p-3 text-xs">
+                <div id="share-deck-name" class="font-bold text-white truncate"></div>
+                <div id="share-deck-count" class="text-slate-400 font-mono mt-0.5"></div>
+            </div>
+            <div class="space-y-2 text-xs">
+                <label for="share-link-input" class="block text-slate-400 font-mono">共有リンク</label>
+                <div class="flex gap-2">
+                    <input type="text" id="share-link-input" readonly onclick="this.select()" class="flex-1 min-w-0 bg-cyber-bg border border-cyber-border rounded-lg p-2.5 text-slate-300 font-mono text-[11px] focus:outline-none focus:border-cyber-cyan">
+                    <button type="button" onclick="copyShareLink()" class="shrink-0 px-3 py-2 bg-cyber-cyan hover:bg-cyan-400 text-black text-xs font-bold rounded-lg flex items-center gap-1.5"><i data-lucide="copy" class="w-3.5 h-3.5"></i> コピー</button>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" id="share-native-btn" onclick="nativeShareDeck()" class="hidden px-3 py-2 bg-cyber-surface hover:bg-cyber-card border border-cyber-border text-slate-200 text-xs font-semibold rounded-lg items-center gap-1.5"><i data-lucide="send" class="w-3.5 h-3.5"></i> アプリで送る</button>
+                    <button type="button" onclick="downloadDeckFile()" class="px-3 py-2 bg-cyber-surface hover:bg-cyber-card border border-cyber-border text-slate-200 text-xs font-semibold rounded-lg flex items-center gap-1.5"><i data-lucide="file-down" class="w-3.5 h-3.5"></i> ファイルで共有</button>
+                </div>
+                <div id="share-library-section" class="hidden rounded-lg border border-cyber-cyan/30 bg-cyber-cyan/5 p-3 space-y-2">
+                    <div class="text-[10px] font-mono text-cyber-cyan">ローカル共有ライブラリ</div>
+                    <p class="text-[11px] text-slate-400 leading-relaxed">同じネットワークでこのアプリを開いている人が、一覧から取り込めるようになります。</p>
+                    <div class="flex gap-2">
+                        <input type="text" id="share-publisher-input" maxlength="30" placeholder="公開者名 (任意)" class="flex-1 min-w-0 bg-cyber-bg border border-cyber-border rounded-lg p-2 text-white text-xs focus:outline-none focus:border-cyber-cyan">
+                        <button type="button" id="share-publish-btn" onclick="publishDeckToLibrary()" class="shrink-0 px-3 py-2 bg-cyber-cyan hover:bg-cyan-400 text-black text-xs font-bold rounded-lg flex items-center gap-1.5"><i data-lucide="upload" class="w-3.5 h-3.5"></i> 公開する</button>
+                    </div>
+                </div>
+                <p id="share-status" class="text-[11px] leading-relaxed min-h-[1rem]" aria-live="polite"></p>
+                <p class="text-[11px] text-slate-500 leading-relaxed">共有されるのは、デッキ名・説明・問題の内容のみです。学習の進み具合、メモ、学習履歴は含まれません。リンクを知っている人は誰でも内容を見られるので、送り先にご注意ください。</p>
+            </div>
+            <div class="flex justify-end pt-2">
+                <button type="button" onclick="closeModal('modal-share-deck')" class="px-4 py-2 bg-cyber-surface hover:bg-cyber-border text-slate-300 rounded-lg text-xs font-medium">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-import-deck" role="dialog" aria-modal="true" aria-labelledby="import-deck-title" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="glass-panel-glow w-full max-w-md rounded-2xl p-6 space-y-4 relative max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-cyber-border pb-3">
+                <h3 id="import-deck-title" class="text-base font-bold text-white flex items-center gap-2">
+                    <i data-lucide="download" class="w-5 h-5 text-cyber-cyan"></i> 共有されたデッキを取り込む
+                </h3>
+                <button type="button" onclick="closeModal('modal-import-deck')" aria-label="閉じる" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="space-y-3 text-xs">
+                <div id="import-library-section" class="hidden space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-400 font-mono">ローカル共有ライブラリ</span>
+                        <button type="button" onclick="refreshSharedLibrary()" class="text-[11px] text-cyber-cyan hover:underline flex items-center gap-1"><i data-lucide="refresh-cw" class="w-3 h-3"></i> 更新</button>
+                    </div>
+                    <div id="import-library-list" class="max-h-48 overflow-y-auto space-y-1.5 pr-1"></div>
+                    <div class="flex items-center gap-2 text-slate-500 text-[11px]"><span class="flex-1 border-t border-cyber-border"></span>または<span class="flex-1 border-t border-cyber-border"></span></div>
+                </div>
+                <div>
+                    <label for="import-code-input" class="block text-slate-400 font-mono mb-1">共有リンク / 共有コード</label>
+                    <textarea id="import-code-input" rows="3" placeholder="受け取ったリンクをここに貼り付け" class="w-full bg-cyber-bg border border-cyber-border rounded-lg p-2.5 text-white font-mono text-[11px] focus:outline-none focus:border-cyber-cyan"></textarea>
+                </div>
+                <div class="flex items-center gap-2 text-slate-500 text-[11px]"><span class="flex-1 border-t border-cyber-border"></span>または<span class="flex-1 border-t border-cyber-border"></span></div>
+                <label class="w-full px-3 py-2.5 bg-cyber-surface hover:bg-cyber-card border border-cyber-border text-slate-200 text-xs font-semibold rounded-lg flex items-center justify-center gap-2 cursor-pointer">
+                    <i data-lucide="file-up" class="w-3.5 h-3.5"></i> ファイルを選択 (.json)
+                    <input type="file" accept=".json,application/json" onchange="importDeckFromFile(event)" class="hidden">
+                </label>
+                <p id="import-status" class="text-[11px] leading-relaxed min-h-[1rem]" aria-live="polite"></p>
+                <div id="import-preview" class="hidden rounded-lg border border-cyber-cyan/30 bg-cyber-cyan/5 p-3 space-y-1">
+                    <div class="text-[10px] font-mono text-cyber-cyan">取り込み内容</div>
+                    <div id="import-preview-name" class="font-bold text-white text-sm break-words"></div>
+                    <div id="import-preview-desc" class="text-slate-400 break-words"></div>
+                    <div id="import-preview-meta" class="text-slate-300 font-mono text-[11px]"></div>
+                    <p class="text-[11px] text-slate-500 pt-1">新しいデッキとして追加されます。既存のデッキは変更されません。</p>
+                </div>
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button type="button" onclick="closeModal('modal-import-deck')" class="px-4 py-2 bg-cyber-surface hover:bg-cyber-border text-slate-300 rounded-lg text-xs font-medium">キャンセル</button>
+                <button type="button" id="import-confirm-btn" onclick="confirmImportDeck()" disabled class="px-4 py-2 bg-cyber-cyan hover:bg-cyan-400 text-black rounded-lg text-xs font-bold opacity-40 cursor-not-allowed">取り込む</button>
             </div>
         </div>
     </div>
@@ -832,6 +1053,7 @@
                         <button type="button" onclick="switchQuestionFormMode('CARD')" id="btn-mode-card" class="py-2 rounded-lg border border-cyber-cyan bg-cyber-cyan/20 text-cyber-cyan font-bold font-mono">🎴 カード形式</button>
                         <button type="button" onclick="switchQuestionFormMode('QUIZ')" id="btn-mode-quiz" class="py-2 rounded-lg border border-cyber-border bg-cyber-bg text-slate-400 font-mono">📝 問題形式</button>
                     </div>
+                    <p id="q-test-deck-note" class="hidden mt-1.5 text-[11px] text-amber-500 leading-relaxed">📝 テストデッキは自動採点のため、問題形式（択一選択・文字入力）のみ登録できます。</p>
                 </div>
                 <div id="form-fields-card" class="space-y-3">
                     <div>
@@ -907,6 +1129,31 @@
             <h3 id="review-complete-title" class="text-base font-bold text-white">復習が完了しました</h3>
             <p id="review-complete-message" class="text-sm text-slate-300 leading-relaxed"></p>
             <button type="button" id="review-complete-ok-btn" onclick="closeModal('modal-review-complete')" class="w-full py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold text-xs rounded-xl transition-all"><span class="text-white">OK</span></button>
+        </div>
+    </div>
+
+    <div id="modal-pachinko-effects" onclick="if(event.target===this) closeModal('modal-pachinko-effects')" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+        <div class="glass-panel-glow w-full max-w-xl rounded-2xl p-6 space-y-4 relative max-h-[88vh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-cyber-border pb-3 shrink-0">
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <i data-lucide="sparkles" class="w-5 h-5 text-cyber-cyan"></i>
+                    <span>パチンコ演出の個別設定</span>
+                </h3>
+                <button type="button" onclick="closeModal('modal-pachinko-effects')" aria-label="閉じる" class="text-slate-400 hover:text-white p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <span id="pachinko-effects-modal-count" class="text-xs font-mono text-slate-400">10 / 10 種類が有効</span>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="setPachinkoEffectsByResult('all', true)" class="px-2.5 py-1 rounded-md border border-cyber-cyan/40 bg-cyber-cyan/10 hover:bg-cyber-cyan/20 text-cyber-cyan text-[11px] font-mono font-bold transition-all">すべてON</button>
+                    <button type="button" onclick="setPachinkoEffectsByResult('all', false)" class="px-2.5 py-1 rounded-md border border-cyber-border bg-cyber-surface hover:bg-cyber-card text-slate-300 text-[11px] font-mono font-bold transition-all">すべてOFF</button>
+                </div>
+            </div>
+            <div id="pachinko-effects-modal-list" class="overflow-y-auto space-y-4 pr-1 flex-1 min-h-0"></div>
+            <div class="flex items-center justify-end pt-2 border-t border-cyber-border/50 shrink-0">
+                <button type="button" onclick="closeModal('modal-pachinko-effects')" class="px-4 py-2 bg-cyber-surface hover:bg-cyber-border border border-cyber-border text-slate-300 rounded-lg text-xs font-medium">閉じる</button>
+            </div>
         </div>
     </div>
 
@@ -1070,6 +1317,8 @@
     <script src="js/effects/chrono-break-effect.js?v=20261208"></script>
     <script src="js/effects/dimension-rift-effect.js?v=20261208"></script>
     <script src="js/effects/glass-shatter-effect.js?v=20261208"></script>
-    <script src="js/app.js?v=20261208"></script>
+    <script src="js/sqlite-sync.js?v=20261218"></script>
+    <script src="js/app.js?v=20261218"></script>
+    <script src="js/deck-share.js?v=20261218"></script>
 </body>
 </html>
