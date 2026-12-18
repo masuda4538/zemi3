@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>パチンコ風 不正解演出(警告×グリッチ崩壊)</title>
+<meta name="claude:search" content="パチンコ風のハズレ演出アニメーション。赤い警告灯が回る暗い画面に、ノイズと色ズレのグリッチとともに「不正解」が叩きつけられ、文字が横縞に割れてバラバラに崩れ落ち、画面が暗転する。クリックで再生し直せる。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--fg:#ffd0d4;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:"Hiragino Sans","Yu Gothic",sans-serif}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+#w{width:min(100vw,calc((100vh - 70px)*16/9));aspect-ratio:16/9;max-width:100%}
+canvas{width:100%;height:100%;display:block;background:#000;cursor:pointer}
+.bar{font-size:13px;opacity:.85;display:flex;gap:12px;align-items:center}
+button{background:#a3202e;color:#fff;border:0;border-radius:6px;padding:6px 14px;font-size:13px;cursor:pointer}
+/* 全画面表示: 再生ボタン非表示・画面いっぱいに16:9で表示 */
+:root{padding-top:0!important;padding-bottom:0!important}
+html,body{width:100%;height:100%;overflow:hidden;gap:0!important;margin:0!important;background:#000!important}
+body{display:flex!important;align-items:center!important;justify-content:center!important}
+.bar{display:none!important}
+#w{width:min(100vw,calc(100vh*16/9))!important;height:auto!important;max-width:100vw!important;max-height:100vh!important;aspect-ratio:16/9}
+canvas{cursor:none!important}
+</style>
+</head>
+<body>
+<div id="w"><canvas id="c" width="1280" height="720"></canvas></div>
+<div class="bar"><button id="b">▶ 再生し直す</button><span>タップでもリプレイ / 約7秒 / ⚠ 点滅・ノイズあり</span></div>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d'),W=1280,H=720;
+const FONT='"Noto Serif JP","Hiragino Mincho ProN","Yu Mincho",serif';
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const HIT=1.3,CR=3.3,END=7,N=24,SW=1200,SH=420,sh=SH/N;
+let t0=performance.now(),ready=false,SP=[];
+const mk=()=>{const c=document.createElement('canvas');c.width=SW;c.height=SH;return c};
+const spr=mk(),sprR=mk(),sprC=mk(),scan=document.createElement('canvas');scan.width=W;scan.height=H;
+function build(){
+  const x=spr.getContext('2d');x.font=`900 340px ${FONT}`;x.textAlign='center';x.textBaseline='middle';x.lineJoin='round';x.translate(SW/2,SH/2+10);
+  x.lineWidth=22;x.strokeStyle='#ff2437';x.strokeText('不正解',0,0);
+  x.fillStyle='#14060a';x.fillText('不正解',0,0);
+  x.lineWidth=3;x.strokeStyle='#ffb8be';x.strokeText('不正解',0,0);
+  x.setTransform(1,0,0,1,0,0);
+  for(const [c,col] of [[sprR,'#ff1030'],[sprC,'#10e8ff']]){const y=c.getContext('2d');y.drawImage(spr,0,0);y.globalCompositeOperation='source-in';y.fillStyle=col;y.fillRect(0,0,SW,SH)}
+  const s=scan.getContext('2d');s.fillStyle='rgba(0,0,0,.28)';for(let y=0;y<H;y+=4)s.fillRect(0,y,W,2);
+}
+function plan(){SP=Array.from({length:N},(_,i)=>({dl:Math.random()*.55+(N-i)*.012,vx:(Math.random()-.5)*2.2,sp:(Math.random()-.5)*2.4,vy:.6+Math.random()*.8}))}
+function bg(t){
+  g.fillStyle='#05010a';g.fillRect(0,0,W,H);
+  const pu=t<HIT?.5+.5*Math.sin(t*(8+t*8)):.35+.25*Math.sin(t*6),fade=1-clamp((t-CR-1.6)/1.6);
+  g.save();g.globalCompositeOperation='lighter';g.translate(W/2,H/2);g.rotate(t*(t<HIT?4+t*3:3));
+  for(const s of [1,-1]){g.save();g.scale(s,1);const gr=g.createLinearGradient(0,0,1500,0);gr.addColorStop(0,`rgba(255,30,45,${.55*pu*fade})`);gr.addColorStop(1,'rgba(255,30,45,0)');
+    g.fillStyle=gr;g.beginPath();g.moveTo(0,-30);g.lineTo(1500,-260);g.lineTo(1500,260);g.lineTo(0,30);g.fill();g.restore()}g.restore();
+  const vg=g.createRadialGradient(W/2,H/2,H*.3,W/2,H/2,W*.62);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.85)');g.fillStyle=vg;g.fillRect(0,0,W,H);
+  g.save();g.globalAlpha=.55*fade;for(const y of [0,H-70]){g.save();g.beginPath();g.rect(0,y,W,70);g.clip();g.fillStyle='#1a0206';g.fillRect(0,y,W,70);g.fillStyle='#c4172a';
+    const o=(t*120)%120;for(let x=-200;x<W+200;x+=120){g.beginPath();g.moveTo(x+o,y+70);g.lineTo(x+o+35,y+70);g.lineTo(x+o+105,y);g.lineTo(x+o+70,y);g.fill()}g.restore()}g.restore();
+}
+function title(t){
+  const d=t-HIT;if(d<0)return;
+  const sc=1+Math.pow(1-clamp(d/.18),2)*1.3,al=clamp(d/.06),gl=(Math.max(0,1-d/.9)+(t<CR&&Math.random()<.07?.7:0))*(RM?.3:1),rs=4+gl*20;
+  const dx=SP.map(()=>(Math.random()-.5)*80*gl),shk=Math.max(0,.5-d)*(RM?4:26);
+  const layers=[[sprC,-rs,'lighter',.65],[sprR,rs,'lighter',.65],[spr,0,'source-over',1]];
+  g.save();g.translate(W/2+(Math.random()-.5)*shk,H*.5+(Math.random()-.5)*shk);g.scale(sc,sc);g.globalAlpha=al;
+  for(const [im,ox,op,a] of layers){g.globalCompositeOperation=op;
+    if(!ox){g.shadowColor='rgba(255,30,50,.9)';g.shadowBlur=36+14*Math.sin(t*9)}else g.shadowBlur=0;
+    for(let i=0;i<N;i++){const p=SP[i],u=t-CR-p.dl;let cx=dx[i]+ox,cy=0,rot=0,aa=a;
+      if(u>0){cx+=p.vx*u*260;cy=1500*p.vy*u*u;rot=p.sp*u;aa=a*(1-clamp(u/1.4))}if(aa<=0)continue;
+      g.save();g.globalAlpha=al*aa;g.translate(cx,cy+(i+.5)*sh-SH/2);g.rotate(rot);g.drawImage(im,0,i*sh,SW,sh,-SW/2,-sh/2,SW,sh);g.restore()}}
+  g.restore();g.globalCompositeOperation='source-over';
+}
+function draw(t){
+  g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';g.fillStyle='#000';g.fillRect(0,0,W,H);if(!ready)return;
+  const d=t-HIT,sk=d>0&&d<.5?(.5-d)*(RM?6:30):0;g.save();g.translate((Math.random()-.5)*sk,(Math.random()-.5)*sk);
+  bg(t);title(t);
+  const nz=t>=HIT&&t<CR+1.2?(t<HIT+.6?.5:.12):0;if(nz){g.fillStyle=`rgba(255,255,255,${nz*.25})`;for(let i=0;i<40;i++)g.fillRect(Math.random()*W,Math.random()*H,rndw(),2)}
+  g.restore();
+  g.drawImage(scan,0,0);
+  if(d>=0&&d<.3){g.fillStyle=`rgba(255,30,45,${Math.pow(1-d/.3,2)*(RM?.2:.75)})`;g.fillRect(0,0,W,H)}
+  const fo=clamp((t-(END-.9))/.9);if(fo>0){g.fillStyle=`rgba(0,0,0,${fo})`;g.fillRect(0,0,W,H)}
+}
+const rndw=()=>20+Math.random()*260;
+function loop(now){draw(Math.min((now-t0)/1000,END));requestAnimationFrame(loop)}
+const replay=()=>{plan();t0=performance.now()};
+cv.onclick=replay;document.getElementById('b').onclick=replay;
+Promise.race([document.fonts.load('900 100px "Noto Serif JP"','不正解').catch(()=>0),new Promise(r=>setTimeout(r,3000))]).then(()=>{build();ready=true;replay()});
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
