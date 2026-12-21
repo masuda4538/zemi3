@@ -260,6 +260,7 @@ async function openProject(key) {
 
     switchView('editor-free');
     if (typeof renderTaskAiUsageBanner === 'function') renderTaskAiUsageBanner();
+    if (typeof loadChatHistoryFromSqlite === 'function') loadChatHistoryFromSqlite();
     renderFreeScenarioUi();
     updateLineNumbers();
     scheduleSyntaxCheck();

@@ -27,6 +27,9 @@ function saveDictionaryFavorites() {
     try {
         const favIds = dictionaryData.filter(d => d.isFavorite).map(d => d.id);
         localStorage.setItem(DICT_FAVORITES_STORAGE_KEY, JSON.stringify(favIds));
+        if (typeof sqliteSaveDictFavorites === 'function') {
+            sqliteSaveDictFavorites(favIds);
+        }
     } catch (e) {
         console.warn('辞書お気に入り保存エラー:', e);
     }

@@ -316,7 +316,7 @@ pub fn delete_project_dir<R: Runtime>(
 /// 専用の問題フォルダを取得する
 /// - 開発環境で `src/system/application/programming/problems` が存在する場合はそこを優先利用
 /// - それ以外（配布環境など）は `app_data_dir/problems` を自動作成して利用
-fn get_problems_root<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+pub(crate) fn get_problems_root<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     if let Some(repo_root) = Path::new(env!("CARGO_MANIFEST_DIR")).parent() {
         let dev_problems_dir = repo_root
             .join("src")
@@ -412,12 +412,13 @@ pub fn list_problem_files<R: Runtime>(app: AppHandle<R>) -> Result<Vec<serde_jso
     read_problem_files_in_dir(&dir)
 }
 
-/// 指定した問題を専用問題フォルダへ JSON ファイルとして保存する
+/// 指定した問題を専用問題フォルダへ JSON ファイルとして保存し、SQLite の programming_problems テーブルへも自動登録する
 #[tauri::command]
-pub fn save_problem_file<R: Runtime>(
+pub async fn save_problem_file<R: Runtime>(
     app: AppHandle<R>,
     file_name: String,
     problem: serde_json::Value,
+    created_by: Option<String>,
 ) -> Result<String, String> {
     if !problem.is_object() {
         return Err("問題データは JSON オブジェクトである必要があります".to_string());
@@ -428,23 +429,31 @@ pub fn save_problem_file<R: Runtime>(
     let pretty = serde_json::to_string_pretty(&problem).map_err(|e| e.to_string())?;
     fs::write(&target, format!("{}\n", pretty))
         .map_err(|e| format!("問題JSONの保存失敗: {}", e))?;
+    let _ = super::local_db::upsert_problem_metadata_from_json(
+        &safe_name,
+        &problem,
+        created_by.as_deref(),
+    )
+    .await;
     Ok(target.to_string_lossy().to_string())
 }
 
-/// 専用問題フォルダから指定した問題 JSON ファイルを削除する
+/// 専用問題フォルダから指定した問題 JSON ファイルを削除し、SQLite の programming_problems テーブルからも削除する
 #[tauri::command]
-pub fn delete_problem_file<R: Runtime>(
+pub async fn delete_problem_file<R: Runtime>(
     app: AppHandle<R>,
     file_name: String,
 ) -> Result<bool, String> {
     let dir = get_problems_root(&app)?;
     let safe_name = normalize_problem_filename(&file_name)?;
     let target = safe_join(&dir, &safe_name)?;
+    let mut removed = false;
     if target.exists() && target.is_file() {
         fs::remove_file(&target).map_err(|e| format!("問題JSONの削除失敗: {}", e))?;
-        return Ok(true);
+        removed = true;
     }
-    Ok(false)
+    let _ = super::local_db::delete_problem_metadata_by_filename(&safe_name).await;
+    Ok(removed)
 }
 
 #[cfg(test)]

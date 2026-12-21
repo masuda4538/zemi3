@@ -1211,9 +1211,49 @@ function renderAiChatMessages() {
     box.scrollTop = box.scrollHeight;
 }
 
+/**
+ * 現在の課題・プロジェクトに応じた SQLite チャット保存キーを返す
+ */
+function getCurrentChatTargetKey() {
+    if (activeMode === 'free') {
+        return `free:${currentProjectKey || 'default'}`;
+    }
+    return `task:${lastWorkedTaskId || 1}`;
+}
+
+/**
+ * 現在の課題／プロジェクトの AI チャット履歴を SQLite から復元する
+ */
+async function loadChatHistoryFromSqlite() {
+    const targetKey = getCurrentChatTargetKey();
+    const tokenAtStart = aiRequestToken;
+    try {
+        const rows = await invokeRust('sqlite_load_chat_history', {
+            userId: typeof getCurrentSyncUserId === 'function' ? getCurrentSyncUserId() : 'guest',
+            targetKey
+        });
+        if (tokenAtStart !== aiRequestToken || targetKey !== getCurrentChatTargetKey()) return;
+        if (Array.isArray(rows) && rows.length > 0) {
+            aiChatHistory = rows.map(r => ({
+                role: r.role === 'user' ? 'user' : 'assistant',
+                content: String(r.content || ''),
+                source: String(r.source || 'ollama')
+            }));
+            renderAiChatMessages();
+        }
+    } catch (e) {
+        console.warn('SQLite チャット履歴読込スキップ:', e);
+    }
+}
+
 function clearAiChatHistory() {
     aiChatHistory = [];
     renderAiChatMessages();
+    const targetKey = getCurrentChatTargetKey();
+    invokeRust('sqlite_clear_chat_history', {
+        userId: typeof getCurrentSyncUserId === 'function' ? getCurrentSyncUserId() : 'guest',
+        targetKey
+    }).catch(e => console.warn('SQLite チャット履歴削除スキップ:', e));
 }
 
 async function sendAiChatMessage(presetText = null) {
@@ -1239,10 +1279,22 @@ async function sendAiChatMessage(presetText = null) {
         .slice(-8)
         .map(m => ({ role: m.role, content: m.content }));
 
+    const targetKey = getCurrentChatTargetKey();
+    const chatUserId = typeof getCurrentSyncUserId === 'function' ? getCurrentSyncUserId() : 'guest';
+
     aiChatHistory.push({ role: 'user', content: text });
     const pendingItem = { role: 'assistant', content: 'AIが回答を作成しています...', source: 'pending' };
     aiChatHistory.push(pendingItem);
     renderAiChatMessages();
+
+    // ユーザー発言を SQLite へ永続化
+    invokeRust('sqlite_append_chat_message', {
+        userId: chatUserId,
+        targetKey,
+        role: 'user',
+        content: text,
+        source: 'user'
+    }).catch(e => console.warn('SQLite チャット保存スキップ:', e));
 
     const chatToken = aiRequestToken;
     try {
@@ -1272,6 +1324,15 @@ async function sendAiChatMessage(presetText = null) {
     } finally {
         isAiChatSending = false;
         if (sendBtn) sendBtn.disabled = false;
+        if (chatToken === aiRequestToken && pendingItem.source !== 'pending') {
+            invokeRust('sqlite_append_chat_message', {
+                userId: chatUserId,
+                targetKey,
+                role: 'assistant',
+                content: pendingItem.content,
+                source: pendingItem.source
+            }).catch(e => console.warn('SQLite AI応答保存スキップ:', e));
+        }
         renderAiChatMessages();
         if (isAiChatModalOpen || isChatAccordionOpen) {
             document.getElementById('aiChatInput')?.focus();

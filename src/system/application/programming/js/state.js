@@ -51,6 +51,9 @@ const TASK_AI_USAGE_STORAGE_KEY = 'codelab_task_ai_usage';
 const DICT_FAVORITES_STORAGE_KEY = 'codelab_dict_favorites';
 const TASK_AI_DISQUALIFY_THRESHOLD = 2;
 let studyHistoryRecords = [];
+let isProgrammingSqliteReady = false;
+let programmingSqliteDbPath = '';
+let taskDraftSqliteSaveTimer = null;
 
 // 直近の実行結果（差分タブ・単一/両コード参照AIエラー分析・2段階採点・行ジャンプ用）
 let lastRunState = {
@@ -253,6 +256,11 @@ function recordPassedTaskId(taskId, score = null, passedCode = null) {
             codeMap[String(taskId)] = passedCode;
             localStorage.setItem(PASSED_TASK_CODES_STORAGE_KEY, JSON.stringify(codeMap));
         }
+        sqliteSaveTaskProgress(taskId, {
+            isPassed: true,
+            bestScore: (typeof score === 'number' && !Number.isNaN(score)) ? Math.max(0, Math.min(100, Math.round(score))) : null,
+            passedCode: typeof passedCode === 'string' ? passedCode : null
+        });
         if (typeof renderTasks === 'function') renderTasks();
     } catch (e) {}
 }
@@ -316,6 +324,7 @@ function incrementTaskAiUsageCount(taskId) {
     try {
         localStorage.setItem(TASK_AI_USAGE_STORAGE_KEY, JSON.stringify(map));
     } catch (e) {}
+    sqliteSaveTaskProgress(taskId, { aiUsageCount: next });
     if (typeof renderTaskAiUsageBanner === 'function') renderTaskAiUsageBanner();
     return next;
 }
@@ -333,6 +342,7 @@ function resetTaskAiUsageCount(taskId) {
             localStorage.setItem(TASK_AI_USAGE_STORAGE_KEY, JSON.stringify(map));
         } catch (e) {}
     }
+    sqliteSaveTaskProgress(taskId, { aiUsageCount: 0 });
     if (typeof renderTaskAiUsageBanner === 'function') renderTaskAiUsageBanner();
 }
 
@@ -507,14 +517,16 @@ function recordStudyLog(entry) {
 
     studyHistoryRecords.unshift(record);
     saveStudyHistory();
+    sqlitePersistStudyLog(record);
     renderStudyHistory();
 
-    // 復元不可 SHA-256 ハッシュを非同期付与し、ログイン中なら自動同期を試行
+    // 復元不可 SHA-256 ハッシュを非同期付与し、SQLite へ反映＆ログイン中なら自動同期を試行
     const sourceCode = entry.codeForHash || lastRunState?.code || '';
     computeCodeHashSha256(sourceCode).then(hash => {
         if (hash) {
             record.codeHash = hash;
             saveStudyHistory();
+            sqlitePersistStudyLog(record);
         }
         if (uid !== 'guest' && navigator.onLine) {
             syncPendingStudyLogs(false);
@@ -581,17 +593,23 @@ async function syncPendingStudyLogs(manual = false) {
         const syncedSet = new Set(res?.syncedIds || []);
         const failedMap = new Map((res?.failedItems || []).map(f => [f.recordId, f.reason]));
 
+        const syncUpdates = [];
         studyHistoryRecords.forEach(r => {
             if (syncedSet.has(r.recordId)) {
                 r.syncStatus = 'synced';
                 r.syncError = null;
+                syncUpdates.push({ recordId: r.recordId, syncStatus: 'synced', syncError: null });
             } else if (failedMap.has(r.recordId)) {
                 r.syncStatus = res?.connected ? 'failed' : 'pending';
                 r.syncError = failedMap.get(r.recordId);
+                syncUpdates.push({ recordId: r.recordId, syncStatus: r.syncStatus, syncError: r.syncError });
             }
         });
 
         saveStudyHistory();
+        if (syncUpdates.length > 0) {
+            sqliteUpdateStudyLogSyncStatuses(syncUpdates);
+        }
         renderStudyHistory();
 
         if (manual && msgBar) {
@@ -621,7 +639,11 @@ function updateHistorySyncSummaryBadge() {
 
     if (uid === 'guest') {
         badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
-        badge.innerText = `ゲスト（ローカル保存 ${studyHistoryRecords.length}件）`;
+        const storeLabel = isProgrammingSqliteReady ? 'SQLite保存' : 'ローカル保存';
+        badge.innerText = `ゲスト（${storeLabel} ${studyHistoryRecords.length}件）`;
+        if (programmingSqliteDbPath) {
+            badge.title = `ローカルSQLite: ${programmingSqliteDbPath}`;
+        }
     } else if (failedCount > 0) {
         badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-md bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800';
         badge.innerText = `● 同期失敗 ${failedCount}件（再試行可能）`;
@@ -702,6 +724,7 @@ async function mergeGuestRecordsToCurrentUser() {
 
     studyHistoryRecords = merged;
     saveStudyHistory();
+    await sqliteMergeGuestLogsOnDisk(uid);
     renderStudyHistory();
     dismissGuestMergeBanner();
     await syncPendingStudyLogs(true);
@@ -982,7 +1005,305 @@ function clearStudyHistory() {
     if (!confirm('保存されている学習履歴をすべて削除しますか？')) return;
     studyHistoryRecords = [];
     saveStudyHistory();
+    sqliteClearStudyLogsOnDisk();
     renderStudyHistory();
+}
+
+// ===================================================================
+// PC 内 SQLite（zemi3_local.db / programming_* テーブル）永続化連携
+// ===================================================================
+
+function buildSqliteStudyLogPayload(rec) {
+    return {
+        recordId: String(rec.recordId || ''),
+        userId: String(rec.userId || getCurrentSyncUserId() || 'guest'),
+        timestamp: String(rec.timestamp || nowIsoWithTimezone()),
+        language: String(rec.language || 'python'),
+        mode: String(rec.mode || 'task'),
+        taskId: rec.taskId ? String(rec.taskId) : null,
+        taskNumId: (rec.taskNumId !== null && rec.taskNumId !== undefined && !Number.isNaN(Number(rec.taskNumId)))
+            ? Number(rec.taskNumId)
+            : null,
+        projectName: rec.projectName ? String(rec.projectName) : null,
+        title: String(rec.title || '無題'),
+        statusText: String(rec.statusText || '実行完了'),
+        badgeClass: String(rec.badgeClass || ''),
+        isPassed: Boolean(rec.isPassed),
+        score: (typeof rec.score === 'number' && !Number.isNaN(rec.score)) ? Math.round(rec.score) : null,
+        evaluationStatus: String(rec.evaluationStatus || 'completed'),
+        errorType: rec.errorType ? String(rec.errorType) : null,
+        callerFile: rec.callerFile ? String(rec.callerFile) : null,
+        callerLine: (typeof rec.callerLine === 'number' && !Number.isNaN(rec.callerLine)) ? Math.round(rec.callerLine) : null,
+        errorFile: rec.errorFile ? String(rec.errorFile) : null,
+        errorLine: (typeof rec.errorLine === 'number' && !Number.isNaN(rec.errorLine)) ? Math.round(rec.errorLine) : null,
+        codeHash: rec.codeHash ? String(rec.codeHash) : null,
+        memo: String(rec.memo || ''),
+        syncStatus: String(rec.syncStatus || 'pending'),
+        syncError: rec.syncError ? String(rec.syncError) : null
+    };
+}
+
+function sqlitePersistStudyLog(rec) {
+    if (!rec || !rec.recordId) return;
+    invokeRust('sqlite_upsert_study_log', { record: buildSqliteStudyLogPayload(rec) }).catch(e => {
+        console.warn('SQLite 学習履歴保存スキップ:', e);
+    });
+}
+
+function sqliteUpdateStudyLogSyncStatuses(updates) {
+    if (!Array.isArray(updates) || updates.length === 0) return;
+    invokeRust('sqlite_update_study_log_sync', { updates }).catch(e => {
+        console.warn('SQLite 同期状態更新スキップ:', e);
+    });
+}
+
+async function sqliteMergeGuestLogsOnDisk(targetUserId) {
+    try {
+        await invokeRust('sqlite_merge_guest_logs', { targetUserId });
+    } catch (e) {
+        console.warn('SQLite ゲスト統合スキップ:', e);
+    }
+}
+
+function sqliteClearStudyLogsOnDisk() {
+    invokeRust('sqlite_clear_study_logs', { userId: getCurrentSyncUserId() }).catch(e => {
+        console.warn('SQLite 学習履歴削除スキップ:', e);
+    });
+}
+
+function sqliteSaveTaskProgress(taskId, patch = {}) {
+    const numId = Number(taskId);
+    if (!Number.isFinite(numId)) return;
+    const payload = {
+        userId: getCurrentSyncUserId(),
+        taskId: Math.trunc(numId),
+        draftCode: Object.prototype.hasOwnProperty.call(patch, 'draftCode') ? patch.draftCode : null,
+        isPassed: Object.prototype.hasOwnProperty.call(patch, 'isPassed') ? patch.isPassed : null,
+        bestScore: Object.prototype.hasOwnProperty.call(patch, 'bestScore') ? patch.bestScore : null,
+        passedCode: Object.prototype.hasOwnProperty.call(patch, 'passedCode') ? patch.passedCode : null,
+        aiUsageCount: Object.prototype.hasOwnProperty.call(patch, 'aiUsageCount') ? patch.aiUsageCount : null
+    };
+    invokeRust('sqlite_save_task_progress', { patch: payload }).catch(e => {
+        console.warn('SQLite 課題進捗保存スキップ:', e);
+    });
+}
+
+/**
+ * 課題エディタの編集中コードを 500ms デバウンスで localStorage と SQLite の双方へ自動保存する
+ */
+function scheduleTaskDraftSqliteSave(taskId, code) {
+    const numId = Number(taskId);
+    if (!Number.isFinite(numId)) return;
+    if (taskDraftSqliteSaveTimer) clearTimeout(taskDraftSqliteSaveTimer);
+    taskDraftSqliteSaveTimer = setTimeout(() => {
+        taskDraftSqliteSaveTimer = null;
+        try {
+            localStorage.setItem('codelab_task_codes', JSON.stringify(userTaskCodes));
+        } catch (e) {}
+        sqliteSaveTaskProgress(numId, { draftCode: String(code ?? '') });
+    }, 500);
+}
+
+function sqliteSaveDictFavorites(dictIds) {
+    const list = Array.isArray(dictIds) ? dictIds.map(String) : [];
+    invokeRust('sqlite_save_dict_favorites', {
+        userId: getCurrentSyncUserId(),
+        dictIds: list
+    }).catch(e => {
+        console.warn('SQLite 辞書お気に入り保存スキップ:', e);
+    });
+}
+
+function sqliteSaveSetting(settingKey, value) {
+    if (!settingKey) return;
+    const serialized = typeof value === 'string' ? value : JSON.stringify(value);
+    invokeRust('sqlite_save_setting', {
+        userId: getCurrentSyncUserId(),
+        settingKey: String(settingKey),
+        settingValue: serialized
+    }).catch(e => {
+        console.warn(`SQLite 設定保存スキップ (${settingKey}):`, e);
+    });
+}
+
+const SQLITE_MIRRORED_SETTING_KEYS = [
+    'codelab_kid_mode',
+    'codelab_theme',
+    'codelab_editor_pref',
+    'codelab_ai_pref',
+    'codelab_layout',
+    'codelab_custom_layouts',
+    'codelab_panel_sizes',
+    'codelab_last_task',
+    'codelab_tour_done'
+];
+
+/**
+ * 起動時に SQLite（zemi3_local.db）から CodeLab の学習記録・進捗・辞書お気に入り・設定を読み込む
+ * SQLite が空で localStorage に既存データがある場合は自動で初回マイグレーションを実行する
+ */
+async function initProgrammingSqliteStorage() {
+    const uid = getCurrentSyncUserId();
+    try {
+        const snap = await invokeRust('sqlite_load_snapshot', { userId: uid });
+        if (!snap || !snap.ready) return;
+
+        isProgrammingSqliteReady = true;
+        programmingSqliteDbPath = snap.dbPath || '';
+
+        // 1. 学習履歴の復元または初回移行
+        const sqlLogs = Array.isArray(snap.studyLogs) ? snap.studyLogs : [];
+        if (sqlLogs.length > 0) {
+            studyHistoryRecords = sqlLogs.map(r => ({
+                recordId: r.recordId,
+                userId: r.userId,
+                timestamp: r.timestamp,
+                language: r.language || 'python',
+                mode: r.mode || 'task',
+                taskId: r.taskId || null,
+                taskNumId: r.taskNumId ?? null,
+                projectName: r.projectName || null,
+                title: r.title || '無題',
+                statusText: r.statusText || '実行完了',
+                badgeClass: r.badgeClass || 'bg-slate-100 text-slate-700',
+                isPassed: Boolean(r.isPassed),
+                score: typeof r.score === 'number' ? r.score : null,
+                evaluationStatus: r.evaluationStatus || 'completed',
+                errorType: r.errorType || null,
+                callerFile: r.callerFile || null,
+                callerLine: r.callerLine ?? null,
+                errorFile: r.errorFile || null,
+                errorLine: r.errorLine ?? null,
+                codeHash: r.codeHash || null,
+                memo: r.memo || '',
+                syncStatus: r.syncStatus || 'pending',
+                syncError: r.syncError || null
+            }));
+            saveStudyHistory();
+        } else if (studyHistoryRecords.length > 0) {
+            await invokeRust('sqlite_upsert_study_logs_batch', {
+                records: studyHistoryRecords.map(buildSqliteStudyLogPayload)
+            }).catch(() => {});
+        }
+
+        // 2. 課題進捗（編集中コード・合格・最高点・合格コード・AI利用回数）の復元または初回移行
+        const sqlProgress = Array.isArray(snap.taskProgress) ? snap.taskProgress : [];
+        if (sqlProgress.length > 0) {
+            const passedIds = [];
+            const passedScores = {};
+            const passedCodes = {};
+            const aiUsageMap = {};
+            sqlProgress.forEach(row => {
+                const tid = Number(row.taskId);
+                if (!Number.isFinite(tid)) return;
+                const key = String(tid);
+                if (typeof row.draftCode === 'string' && row.draftCode.length > 0) {
+                    userTaskCodes[tid] = row.draftCode;
+                }
+                if (row.isPassed) {
+                    passedIds.push(tid);
+                }
+                if (typeof row.bestScore === 'number') {
+                    passedScores[key] = row.bestScore;
+                }
+                if (typeof row.passedCode === 'string') {
+                    passedCodes[key] = row.passedCode;
+                }
+                if (typeof row.aiUsageCount === 'number' && row.aiUsageCount > 0) {
+                    aiUsageMap[key] = row.aiUsageCount;
+                }
+            });
+            try {
+                localStorage.setItem('codelab_task_codes', JSON.stringify(userTaskCodes));
+                localStorage.setItem(PASSED_TASKS_STORAGE_KEY, JSON.stringify(passedIds));
+                localStorage.setItem(PASSED_TASK_SCORES_STORAGE_KEY, JSON.stringify(passedScores));
+                localStorage.setItem(PASSED_TASK_CODES_STORAGE_KEY, JSON.stringify(passedCodes));
+                localStorage.setItem(TASK_AI_USAGE_STORAGE_KEY, JSON.stringify(aiUsageMap));
+            } catch (e) {}
+        } else {
+            // 既存 localStorage の課題進捗を初回移行
+            const passedIds = new Set(getPassedTaskIds().map(Number));
+            const scores = getPassedTaskScores();
+            const passedCodes = getPassedTaskCodes();
+            const aiUsageMap = getTaskAiUsageMap();
+            const allTaskIds = new Set([
+                ...Object.keys(userTaskCodes).map(Number),
+                ...passedIds,
+                ...Object.keys(scores).map(Number),
+                ...Object.keys(passedCodes).map(Number),
+                ...Object.keys(aiUsageMap).map(Number)
+            ].filter(Number.isFinite));
+
+            for (const tid of allTaskIds) {
+                const key = String(tid);
+                sqliteSaveTaskProgress(tid, {
+                    draftCode: typeof userTaskCodes[tid] === 'string' ? userTaskCodes[tid] : '',
+                    isPassed: passedIds.has(tid),
+                    bestScore: typeof scores[key] === 'number' ? scores[key] : null,
+                    passedCode: Object.prototype.hasOwnProperty.call(passedCodes, key) ? passedCodes[key] : null,
+                    aiUsageCount: Number(aiUsageMap[key]) || 0
+                });
+            }
+        }
+
+        // 3. 辞書お気に入りの復元または初回移行
+        const sqlFavs = Array.isArray(snap.dictFavorites) ? snap.dictFavorites : [];
+        if (typeof dictionaryData !== 'undefined' && Array.isArray(dictionaryData)) {
+            if (sqlFavs.length > 0) {
+                dictionaryData.forEach(item => {
+                    item.isFavorite = sqlFavs.includes(item.id);
+                });
+                try {
+                    localStorage.setItem(DICT_FAVORITES_STORAGE_KEY, JSON.stringify(sqlFavs));
+                } catch (e) {}
+            } else {
+                const localFavs = dictionaryData.filter(d => d.isFavorite).map(d => d.id);
+                if (localFavs.length > 0) {
+                    sqliteSaveDictFavorites(localFavs);
+                }
+            }
+        }
+
+        // 4. ユーザー設定の復元または初回移行
+        const sqlSettings = (snap.settings && typeof snap.settings === 'object') ? snap.settings : {};
+        const hasSqlSettings = Object.keys(sqlSettings).length > 0;
+        if (hasSqlSettings) {
+            let needReloadPref = false;
+            SQLITE_MIRRORED_SETTING_KEYS.forEach(key => {
+                if (Object.prototype.hasOwnProperty.call(sqlSettings, key)) {
+                    const prev = localStorage.getItem(key);
+                    if (prev !== sqlSettings[key]) {
+                        try {
+                            localStorage.setItem(key, sqlSettings[key]);
+                        } catch (e) {}
+                        needReloadPref = true;
+                    }
+                }
+            });
+            if (needReloadPref && typeof loadSavedPreferences === 'function') {
+                loadSavedPreferences();
+                if (typeof renderDynamicLayout === 'function') renderDynamicLayout();
+            }
+        } else {
+            SQLITE_MIRRORED_SETTING_KEYS.forEach(key => {
+                const raw = localStorage.getItem(key);
+                if (raw !== null) {
+                    sqliteSaveSetting(key, raw);
+                }
+            });
+        }
+
+        // 画面表示を SQLite の最新内容へ反映
+        backfillPassedTaskScoresFromHistory();
+        renderStudyHistory();
+        if (typeof renderTasks === 'function') renderTasks();
+        if (typeof renderDictCards === 'function') renderDictCards();
+        if (typeof renderSideDictCards === 'function') renderSideDictCards();
+        if (typeof renderTaskAiUsageBanner === 'function') renderTaskAiUsageBanner();
+        if (typeof loadChatHistoryFromSqlite === 'function') loadChatHistoryFromSqlite();
+    } catch (e) {
+        console.warn('SQLite 初期化スキップ（localStorage フォールバックで動作）:', e);
+    }
 }
 
 /**

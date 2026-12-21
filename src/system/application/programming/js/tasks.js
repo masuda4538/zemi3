@@ -97,6 +97,22 @@ async function loadProblemsFromDisk() {
         } catch (e) {}
 
         tasks.sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+
+        // SQLite の programming_problems テーブルへ全問題（json_path 付き）を自動同期し、各課題へ jsonPath を付与
+        try {
+            const dbProblems = await invokeRust('sqlite_sync_problems_from_dir');
+            if (Array.isArray(dbProblems) && dbProblems.length > 0) {
+                const pathByTaskId = new Map(dbProblems.map(p => [p.taskId, p.jsonPath]));
+                const pathByNumId = new Map(dbProblems.map(p => [Number(p.problemNumId), p.jsonPath]));
+                tasks.forEach(t => {
+                    t.jsonPath = pathByTaskId.get(t.taskId)
+                        || pathByNumId.get(Number(t.id))
+                        || `problems/${getProblemJsonFileName(t)}`;
+                });
+            }
+        } catch (syncErr) {
+            console.warn('SQLite 問題テーブル同期スキップ:', syncErr);
+        }
     } catch (e) {
         console.warn('専用問題フォルダの読込スキップ（フォールバックデータで継続）:', e);
         loadCustomTasksFromStorage();
@@ -204,12 +220,15 @@ async function saveCustomTaskFromForm() {
     tasks.push(newTask);
     saveCustomTasksToStorage();
 
-    // 専用問題フォルダへ JSON ファイルとして保存
+    // 専用問題フォルダへ JSON ファイルとして保存（SQLite の programming_problems テーブルへも自動登録）
     try {
+        const uid = typeof getCurrentSyncUserId === 'function' ? getCurrentSyncUserId() : 'guest';
         await invokeRust('save_problem_file', {
             fileName: getProblemJsonFileName(newTask),
-            problem: newTask
+            problem: newTask,
+            createdBy: uid !== 'guest' ? uid : null
         });
+        newTask.jsonPath = `problems/${getProblemJsonFileName(newTask)}`;
     } catch (e) {
         console.warn('問題JSONファイル保存スキップ（ローカルメモリへ保存済み）:', e);
     }
@@ -634,6 +653,9 @@ function confirmPassedTaskStartMode(mode) {
         try {
             localStorage.setItem('codelab_task_codes', JSON.stringify(userTaskCodes));
         } catch (e) {}
+        if (typeof sqliteSaveTaskProgress === 'function') {
+            sqliteSaveTaskProgress(targetId, { draftCode: '' });
+        }
         if (typeof resetTaskAiUsageCount === 'function') {
             resetTaskAiUsageCount(targetId);
         }
@@ -645,6 +667,9 @@ function confirmPassedTaskStartMode(mode) {
             try {
                 localStorage.setItem('codelab_task_codes', JSON.stringify(userTaskCodes));
             } catch (e) {}
+            if (typeof sqliteSaveTaskProgress === 'function') {
+                sqliteSaveTaskProgress(targetId, { draftCode: savedPassed });
+            }
         }
         selectTask(targetId, true);
     }
@@ -673,6 +698,9 @@ function selectTask(taskId, isNewSelect = true) {
     try {
         localStorage.setItem('codelab_last_task', taskId.toString());
     } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting('codelab_last_task', taskId.toString());
+    }
 
     resetLastRunState();
     resetTargetSessionCounters();
@@ -717,6 +745,7 @@ function selectTask(taskId, isNewSelect = true) {
 
     switchView('editor-task');
     if (typeof renderTaskAiUsageBanner === 'function') renderTaskAiUsageBanner();
+    if (typeof loadChatHistoryFromSqlite === 'function') loadChatHistoryFromSqlite();
     updateLineNumbers();
     scheduleSyntaxCheck();
 }
@@ -733,6 +762,9 @@ function restartTaskWithoutAi(taskId = null) {
     try {
         localStorage.setItem('codelab_task_codes', JSON.stringify(userTaskCodes));
     } catch (e) {}
+    if (typeof sqliteSaveTaskProgress === 'function') {
+        sqliteSaveTaskProgress(targetId, { draftCode: '' });
+    }
     if (typeof resetTaskAiUsageCount === 'function') {
         resetTaskAiUsageCount(targetId);
     }

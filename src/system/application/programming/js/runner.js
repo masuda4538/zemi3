@@ -624,6 +624,9 @@ async function runCode() {
             const entryName = `task_${task.id}.py`;
             userTaskCodes[task.id] = code;
             try { localStorage.setItem('codelab_task_codes', JSON.stringify(userTaskCodes)); } catch (e) {}
+            if (typeof sqliteSaveTaskProgress === 'function') {
+                sqliteSaveTaskProgress(task.id, { draftCode: code });
+            }
 
             // 第1段階（要件50 + テスト30）のみ即時実行し、1秒以内に結果を表示する
             const res = await invokeRust('grade_task_stage1', {

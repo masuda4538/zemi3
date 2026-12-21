@@ -107,4 +107,7 @@ function endTour() {
     try {
         localStorage.setItem('codelab_tour_done', 'true');
     } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting('codelab_tour_done', 'true');
+    }
 }

@@ -263,6 +263,9 @@ function updateAiBehaviorSettings() {
     try {
         localStorage.setItem('codelab_ai_pref', JSON.stringify(aiPreferences));
     } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting('codelab_ai_pref', aiPreferences);
+    }
 }
 
 function updateLineNumbers() {
@@ -287,6 +290,9 @@ function updateLineNumberSetting() {
     try {
         localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
     } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting('codelab_editor_pref', editorPreferences);
+    }
 }
 
 function applyLineNumberSetting() {
@@ -363,6 +369,9 @@ function updateEditorFontSize() {
     try {
         localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
     } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting('codelab_editor_pref', editorPreferences);
+    }
 }
 
 /**
@@ -380,6 +389,9 @@ function adjustEditorFontSizeByStep(delta, showToast = true) {
     try {
         localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
     } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting('codelab_editor_pref', editorPreferences);
+    }
     if (showToast) showEditorFontSizeToast(nextPx);
 }
 
@@ -393,6 +405,9 @@ function resetEditorFontSizeToDefault(showToast = true) {
     try {
         localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
     } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting('codelab_editor_pref', editorPreferences);
+    }
     if (showToast) showEditorFontSizeToast(editorPreferences.fontSizePx);
 }
 
@@ -434,6 +449,9 @@ function updateEditorFontFamily() {
     try {
         localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
     } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting('codelab_editor_pref', editorPreferences);
+    }
 }
 
 function applyEditorFontFamily() {
@@ -479,6 +497,9 @@ function updateAutocompleteModeSetting() {
     try {
         localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
     } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting('codelab_editor_pref', editorPreferences);
+    }
 }
 
 function updateEditorPaddingSetting() {
@@ -489,6 +510,9 @@ function updateEditorPaddingSetting() {
     try {
         localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
     } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting('codelab_editor_pref', editorPreferences);
+    }
 }
 
 function applyEditorPaddingSetting() {
@@ -558,6 +582,9 @@ function resetFullscreenExitKey() {
     try {
         localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
     } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting('codelab_editor_pref', editorPreferences);
+    }
     updateFullscreenExitKeyUi();
 }
 
@@ -793,6 +820,9 @@ function setAudienceMode(isKid, save = true) {
         try {
             localStorage.setItem('codelab_kid_mode', isKidMode.toString());
         } catch (e) {}
+        if (typeof sqliteSaveSetting === 'function') {
+            sqliteSaveSetting('codelab_kid_mode', isKidMode.toString());
+        }
     }
 
     if (typeof renderDictCards === 'function') renderDictCards();
@@ -822,6 +852,9 @@ function setThemeMode(mode, save = true) {
         try {
             localStorage.setItem('codelab_theme', mode);
         } catch (e) {}
+        if (typeof sqliteSaveSetting === 'function') {
+            sqliteSaveSetting('codelab_theme', mode);
+        }
     }
 }
 
@@ -1019,6 +1052,9 @@ function saveCustomLayoutsToStorage() {
     try {
         localStorage.setItem(CUSTOM_LAYOUTS_STORAGE_KEY, JSON.stringify(customLayouts));
     } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting(CUSTOM_LAYOUTS_STORAGE_KEY, customLayouts);
+    }
 }
 
 /**
@@ -1179,6 +1215,9 @@ function saveLayoutToStorage() {
     try {
         localStorage.setItem('codelab_layout', JSON.stringify(layoutConfig));
     } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting('codelab_layout', layoutConfig);
+    }
 }
 
 // ===================================================================
@@ -1863,6 +1902,9 @@ function savePanelSizes() {
     try {
         localStorage.setItem(PANEL_SIZES_STORAGE_KEY, JSON.stringify(panelSizes));
     } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting(PANEL_SIZES_STORAGE_KEY, panelSizes);
+    }
 }
 
 function applySavedPanelSizes() {

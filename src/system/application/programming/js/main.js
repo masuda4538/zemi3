@@ -38,11 +38,18 @@ function switchView(view, pushHistory = true) {
     }
 
     if (currentVisible === 'editor-task' && lastWorkedTaskId) {
-        userTaskCodes[lastWorkedTaskId] = document.getElementById('codeEditor').value;
+        const draftVal = document.getElementById('codeEditor').value;
+        userTaskCodes[lastWorkedTaskId] = draftVal;
         try {
             localStorage.setItem('codelab_task_codes', JSON.stringify(userTaskCodes));
             localStorage.setItem('codelab_last_task', lastWorkedTaskId.toString());
         } catch (e) {}
+        if (typeof sqliteSaveTaskProgress === 'function') {
+            sqliteSaveTaskProgress(lastWorkedTaskId, { draftCode: draftVal });
+        }
+        if (typeof sqliteSaveSetting === 'function') {
+            sqliteSaveSetting('codelab_last_task', lastWorkedTaskId.toString());
+        }
     } else if (currentVisible === 'editor-free') {
         const proj = projectsData[currentProjectKey];
         if (proj && currentFileKey) {
@@ -415,6 +422,9 @@ function setupEditorEvents() {
     editor.addEventListener('input', () => {
         if (activeMode === 'task' && lastWorkedTaskId) {
             userTaskCodes[lastWorkedTaskId] = editor.value;
+            if (typeof scheduleTaskDraftSqliteSave === 'function') {
+                scheduleTaskDraftSqliteSave(lastWorkedTaskId, editor.value);
+            }
         } else if (activeMode === 'free' && projectsData[currentProjectKey] && currentFileKey) {
             projectsData[currentProjectKey].files[currentFileKey] = editor.value;
             if (typeof scheduleProjectFileSave === 'function') {
@@ -506,6 +516,9 @@ window.onload = () => {
     }
     if (typeof loadProblemsFromDisk === 'function') {
         loadProblemsFromDisk();
+    }
+    if (typeof initProgrammingSqliteStorage === 'function') {
+        initProgrammingSqliteStorage();
     }
 
     switchView('tasks');

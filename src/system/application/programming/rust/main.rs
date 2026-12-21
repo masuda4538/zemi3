@@ -1,11 +1,13 @@
 mod ai;
 mod executor;
+mod local_db;
 mod sandbox;
 mod sync;
 mod workspace;
 
 use ai::*;
 use executor::*;
+use local_db::*;
 use sync::*;
 use workspace::*;
 
@@ -40,6 +42,21 @@ crate::commands![
     cancel_ai_model_download,
     sync_study_logs,
     fetch_cloud_study_summary,
+    sqlite_load_snapshot,
+    sqlite_upsert_study_log,
+    sqlite_upsert_study_logs_batch,
+    sqlite_update_study_log_sync,
+    sqlite_merge_guest_logs,
+    sqlite_clear_study_logs,
+    sqlite_save_task_progress,
+    sqlite_save_dict_favorites,
+    sqlite_save_setting,
+    sqlite_load_chat_history,
+    sqlite_append_chat_message,
+    sqlite_clear_chat_history,
+    sqlite_sync_problems_from_dir,
+    sqlite_list_problems,
+    sqlite_load_problem_json,
     list_projects,
     ensure_project_dir,
     update_project_metadata,
