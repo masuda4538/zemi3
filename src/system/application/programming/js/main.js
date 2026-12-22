@@ -37,7 +37,8 @@ function switchView(view, pushHistory = true) {
         stopInteractiveSessionIfRunning();
     }
 
-    if (currentVisible === 'editor-task' && lastWorkedTaskId) {
+    const isTourGuideNow = typeof isTourPracticeMode !== 'undefined' && isTourPracticeMode;
+    if (currentVisible === 'editor-task' && lastWorkedTaskId && !isTourGuideNow) {
         const draftVal = document.getElementById('codeEditor').value;
         userTaskCodes[lastWorkedTaskId] = draftVal;
         try {
@@ -420,7 +421,8 @@ function setupEditorEvents() {
     if (!editor || !lineNumbers) return;
 
     editor.addEventListener('input', () => {
-        if (activeMode === 'task' && lastWorkedTaskId) {
+        const isTourGuideNow = typeof isTourPracticeMode !== 'undefined' && isTourPracticeMode;
+        if (activeMode === 'task' && lastWorkedTaskId && !isTourGuideNow) {
             userTaskCodes[lastWorkedTaskId] = editor.value;
             if (typeof scheduleTaskDraftSqliteSave === 'function') {
                 scheduleTaskDraftSqliteSave(lastWorkedTaskId, editor.value);

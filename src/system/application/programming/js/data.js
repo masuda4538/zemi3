@@ -336,11 +336,184 @@ const projectsData = {
     }
 };
 
+/**
+ * ガイドツアー専用の体験問題（通常の課題データ・学習履歴・SQLite 進捗は一切汚さない）
+ */
+const TOUR_PRACTICE_TASK = {
+    id: 9999,
+    taskId: 'tour_guide_practice',
+    isTourPractice: true,
+    category: 'output',
+    difficulty: 'easy',
+    diffLabel: 'ガイド体験',
+    title: '🎓 ガイド体験問題：あいさつを表示しよう',
+    desc: 'エディタに入っている print("こんにちは！CodeLab") を「▶ うごかす！」ボタンで実行してみよう！（文字を変えて試してもOK）',
+    time: '1分',
+    stdin: '',
+    expected: 'こんにちは！CodeLab',
+    code: 'print("こんにちは！CodeLab")\n',
+    relatedDictIds: ['print'],
+    requirements: [
+        { reqId: 'req_1', description: 'print() 関数で出力していること', points: 25, checkType: 'contains_call', tokens: ['print'] },
+        { reqId: 'req_2', description: 'あいさつの文字列が出力されていること', points: 25, checkType: 'non_empty', tokens: [] }
+    ],
+    testCases: [
+        { caseId: 'tc_1', input: '', expectedOutput: 'こんにちは！CodeLab', points: 30, isHidden: false }
+    ],
+    limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+};
+
 const tourSteps = [
-    { view: 'tasks', target: '#nav-tasks', title: '① 課題演習メニュー', text: '初級から上級まで、段階的なプログラミング問題を選んで挑戦できるモードだよ！' },
-    { view: 'tasks', target: '#taskGrid', title: '② 課題カード一覧', text: '解きたいお題カードを選んでみよう。「使う関数」を押せば構文辞書もすぐに確認できるよ。' },
-    { view: 'editor-task', target: '#codeEditor', title: '③ コードエディタ', text: 'ここにPythonのプログラムを直接書くよ！行番号も表示されて見やすくなっているよ。' },
-    { view: 'editor-task', target: '#tour-run-btn', title: '④ うごかす！ボタン', text: 'プログラムが書けたらここを押そう！Rust側でPythonが実行されて下のコンソールに結果が届くよ。' },
-    { view: 'editor-task', target: '#consoleBody', title: '⑤ 出力コンソール ＆ AI解説', text: '実行結果やエラーが表示されるよ。困ったときは「💡 AIの解説・ヒントを見る」ボタンから段階的なヒントをチェックしよう！' },
-    { view: 'dict-view', target: '#nav-dict', title: '⑥ 多言語対応・構文辞書', text: 'printやstrの使い方がいつでも調べられるよ。PythonだけでなくJavaScriptやC言語の書き方とも比較できるんだ！' }
+    {
+        view: 'tasks',
+        target: '#headerSearchArea',
+        title: '① 課題の検索 ＆ 絞り込み',
+        text: '画面上部の検索バーやカテゴリ・難易度・達成状況フィルタを使って、挑戦したい問題をすぐ見つけられます。',
+        tip: '/ キーまたは Ctrl+K で検索欄へすぐ移動できます。Ctrl+B で左サイドバーも開閉できます。'
+    },
+    {
+        view: 'tasks',
+        target: '#btnOpenCustomTaskCreator',
+        title: '② 課題カード ＆ 「自作課題をつくる」',
+        text: '課題カードは合格（80点以上）が黄色、100点満点が緑色になり、右上に最高点が出ます。また「自作課題をつくる」から自分だけのお題とテストケースを作成して保存できます。',
+        tip: '各カードの「詳細」で問題文を拡大表示、「使う関数」で構文辞書へすぐ飛べます。'
+    },
+    {
+        view: 'tour-practice',
+        target: '#codeEditor',
+        title: '③ ガイド体験問題 ＆ エディタ操作',
+        text: 'ここからはツアー専用の体験問題を使って実際に動かしてみましょう！すでに動くコードが入っているので、そのままでも文字を書き換えても試せます。',
+        tip: 'Ctrl++ で文字拡大 ／ Ctrl+- で縮小 ／ Ctrl+0 で標準 ／ Ctrl+ホイールでもサイズ変更できます。'
+    },
+    {
+        view: 'tour-practice',
+        target: '#tour-run-btn',
+        title: '④ 【体験】「▶ うごかす！」を押して実行しよう',
+        text: '実際にハイライトされている「うごかす！」ボタンを押して、ガイド問題の Python コードを実行してみましょう！',
+        tip: '実行中は隣の「とめる」ボタンでいつでも強制停止できます（Ctrl+Enter でも実行可能）。',
+        waitForAction: {
+            type: 'custom',
+            eventName: 'tour_run_complete',
+            label: '👆「▶ うごかす！」ボタンを押して実行してみよう！',
+            doneLabel: '✨ ナイス！コードが実行されたよ！'
+        }
+    },
+    {
+        view: 'tour-practice',
+        target: '#editorConsolePanel',
+        title: '⑤ 出力コンソール ＆ 期待値との差分（Diff）',
+        text: '実行結果や2段階自動採点（要件＋テスト＋AI妥当性）の結果がここに表示されます。答えが違うときは「⚖️ 期待値との差分(Diff)」タブで違いを比較できます。',
+        tip: 'エディタとコンソールの境界を上下ドラッグで高さ調整でき、複数ファイル実行時はエラージャンプボタンも出ます。'
+    },
+    {
+        view: 'tour-practice',
+        target: '#btnToggleProblemPip',
+        prepare: 'closePip',
+        title: '⑥ 【体験】「PiP」を押して問題文を浮かべてみよう',
+        text: '問題文を見ながら書きたいときは「PiP」ボタンが便利です。実際にクリックして、問題ウィンドウが浮かぶのを体験してみましょう！',
+        tip: '隣の「問題文・期待結果を大きく見る」からは大きなモーダルでも読めます。',
+        waitForAction: {
+            type: 'click',
+            selector: '#btnToggleProblemPip',
+            label: '👆「PiP」ボタンをクリックしてみよう！',
+            doneLabel: '✨ PiP が開いたよ！'
+        }
+    },
+    {
+        view: 'tour-practice',
+        target: '#problemPipWindow',
+        prepare: 'ensurePipOpen',
+        onLeave: 'closePip',
+        title: '⑦ PiP の自由移動・リサイズ ＆ 集中モード',
+        text: '浮かんだ PiP は上バーのドラッグで好きな場所へ移動でき、端・角のドラッグや「小 / 中 / 大」ボタンでサイズも変えられます。別の問題や他アプリへ移ると自動で閉じます。',
+        tip: 'ツールバー右端の「拡大」ボタンで全画面集中モード（既定 Esc で終了）も使えます。'
+    },
+    {
+        view: 'tour-practice',
+        target: '#taskAiUsageBanner',
+        title: '⑧ AI利用回数 ＆ 白紙から自力で再挑戦',
+        text: '課題演習では AI ヒントやチャットを 2 回以上使うとその挑戦は合格対象外になります。自力で合格を取り直したいときは、ここのボタンからいつでも白紙リセットできます。',
+        tip: '自由制作モードでは回数制限なしで自由に AI を利用できます。'
+    },
+    {
+        view: 'tour-practice',
+        target: '#rightAiBox',
+        ensureDockVisible: true,
+        title: '⑨ ローカルAIエラー分析（段階的ヒント ＆ 妥当性メモ）',
+        text: 'つまずいたときは第1段階（着眼点）から順番にヒントを確認できます。採点時の「AI妥当性メモ」もここへ表示されます。',
+        tip: '画面右上の「AI・辞書」ボタンで右パネル全体をいつでも出し入れできます。'
+    },
+    {
+        view: 'tour-practice',
+        target: '#aiChatInlineHeader',
+        ensureDockVisible: true,
+        prepare: 'closeChat',
+        title: '⑩ 【体験】AIチャットをクリックして開いてみよう',
+        text: 'AIチャットは答えを直接出さず、重要なポイントだけを教えてくれます。普段は送信欄だけですが、ヘッダーをクリックすると開いて会話履歴が見られます。押してみましょう！',
+        tip: '閉じたまま送信→自動で拡大モーダル表示 ／ 開いたまま送信→その場で会話（「拡大」で任意モーダル化可）。',
+        waitForAction: {
+            type: 'click',
+            selector: '#aiChatInlineHeader',
+            label: '👆「AIチャット」のヘッダーをクリックしてみよう！',
+            doneLabel: '✨ チャットが開いたよ！'
+        }
+    },
+    {
+        view: 'tour-practice',
+        target: '#rightDictAccordionHeader',
+        ensureDockVisible: true,
+        prepare: 'closeDict',
+        title: '⑪ 【体験】構文辞書をクリックして開いてみよう',
+        text: '辞書もアコーディオン式で、必要なときだけ開けます。閉じている間は上のパネルが下まで広がり、開くと自動で上に押し上がって中身が見えます。クリックして体験してみましょう！',
+        tip: 'パネル同士の間の空白を上下にドラッグするとサイズ調整できます（チャット⇔辞書の間を動かすとチャットの大きさを保ったまま一緒に動きます）。',
+        waitForAction: {
+            type: 'click',
+            selector: '#rightDictAccordionHeader',
+            label: '👆「ピックアップ構文カード」をクリックしてみよう！',
+            doneLabel: '✨ 辞書が自動で上がって開いたよ！'
+        }
+    },
+    {
+        view: 'projects',
+        target: '#projectCardGrid',
+        title: '⑫ 自由制作（複数ファイル開発 ＆ 対話入力）',
+        text: '自由制作モードではフォルダ内に複数の .py ファイルを作成し、別ファイルを import して本格的に動かせます。input() のリアルタイム対話入力や、制作シナリオ設定による AI レビューにも対応しています。',
+        tip: '編集したファイルは 500ms ごとに自動でディスク保存されます。'
+    },
+    {
+        view: 'history',
+        target: '#view-history-container',
+        title: '⑬ 学習履歴・カルテ ＆ SQLite・DB 同期',
+        text: 'これまでの実行・採点記録は PC 内の SQLite に自動保存され、日付別・ステータス別に振り返れます。各行のボタンから該当課題へ直接再挑戦でき、ログイン時はクラウド DB 同期やゲスト記録統合も行えます。',
+        tip: 'オフライン中も SQLite に安全保存され、オンライン復帰後に再送できます。'
+    },
+    {
+        view: 'dict-view',
+        target: '#view-dict-container',
+        title: '⑭ 多言語構文辞書（検索・お気に入り・言語比較）',
+        text: 'Python と Java / JavaScript / C言語の書き方を並べて比較でき、お気に入り（★）登録や検索もできます。サンプルコードをエディタへ挿入してそのまま試すことも可能です。',
+        tip: '課題の途中で辞書を開いても、Esc または「戻る」で元の課題と入力中コードへ復帰できます。'
+    },
+    {
+        view: 'settings',
+        settingsCategory: 'display',
+        target: '#settingsTabBtn-layout',
+        title: '⑮ 【体験】設定画面で「レイアウト設定」を開いてみよう',
+        text: '「画面設定」では白統一ライト／ダークテーマ、6種のプログラミングフォント（プレビュー付き）、コード補完3モード、全画面終了キーを設定できます。次は「レイアウト設定」タブを押してみましょう！',
+        tip: '設定はすべて SQLite へ自動保存されます。',
+        waitForAction: {
+            type: 'click',
+            selector: '#settingsTabBtn-layout',
+            label: '👆「レイアウト設定」タブをクリックしてみよう！',
+            doneLabel: '✨ レイアウト設定が開いたよ！'
+        }
+    },
+    {
+        view: 'settings',
+        settingsCategory: 'layout',
+        target: '#settingsPreviewColumn',
+        title: '⑯ レイアウト自由配置 ＆ AIモデル設定（完了）',
+        text: 'ここでは問題文・AI分析・チャット・辞書をドラッグ＆ドロップで好きな位置へ配置でき、カスタムレイアウトの保存や幅・高さの調整ができます。隣の「AI設定」タブでは口調切替や gemma3:4b・専用フォルダの .gguf モデル切替ができます！',
+        tip: 'このガイドツアーは「設定 → AI設定」の最下部からいつでもやり直せます。'
+    }
 ];

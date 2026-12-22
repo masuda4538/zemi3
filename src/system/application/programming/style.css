@@ -398,23 +398,41 @@ kbd {
     transition: opacity 0.18s ease;
 }
 
-/* ツアー用スポットライト（暗幕より上、ガイドカードより下の z-index: 60） */
+/* ツアー用4面シェード＆切り抜きスポットライト（対象要素の上には暗幕を一切置かず鮮明・直接クリック可能にする） */
+.tour-shade {
+    position: fixed;
+    background: rgba(15, 23, 42, 0.72);
+    pointer-events: auto;
+    z-index: 55;
+    transition: top 0.16s ease, left 0.16s ease, width 0.16s ease, height 0.16s ease;
+}
+
+@keyframes tourSpotlightPulse {
+    0%, 100% {
+        box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.35), 0 0 22px rgba(59, 130, 246, 0.6);
+    }
+    50% {
+        box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.55), 0 0 30px rgba(59, 130, 246, 0.85);
+    }
+}
+
+.tour-spotlight-ring {
+    position: fixed;
+    z-index: 65;
+    pointer-events: none;
+    border: 3px solid #38bdf8;
+    border-radius: 10px;
+    animation: tourSpotlightPulse 1.8s ease-in-out infinite;
+    transition: top 0.16s ease, left 0.16s ease, width 0.16s ease, height 0.16s ease;
+}
+
 .tour-highlight {
-    position: relative !important;
-    z-index: 60 !important;
-    box-shadow: 0 0 0 4px #3b82f6, 0 0 24px rgba(59, 130, 246, 0.6) !important;
-    border-radius: 0.75rem !important;
-    background-color: inherit;
     pointer-events: auto !important;
 }
 
-header:has(.tour-highlight) {
-    z-index: 60 !important;
-}
-
-/* ガイドカードはすべての要素より手前の最前面（z-index: 70） */
+/* ガイドカードはすべての要素より手前の最前面（z-index: 75） */
 #tourCard {
-    z-index: 70 !important;
+    z-index: 75 !important;
     position: fixed !important;
 }
 

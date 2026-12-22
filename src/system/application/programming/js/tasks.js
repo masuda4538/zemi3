@@ -1090,7 +1090,8 @@ function populateProblemPipContent() {
     const reqList = document.getElementById('problemPipReqList');
 
     if (activeMode === 'task') {
-        const task = tasks.find(t => t.id === lastWorkedTaskId) || tasks[0];
+        const isTourGuide = typeof isTourPracticeMode !== 'undefined' && isTourPracticeMode && typeof TOUR_PRACTICE_TASK !== 'undefined';
+        const task = isTourGuide ? TOUR_PRACTICE_TASK : (tasks.find(t => t.id === lastWorkedTaskId) || tasks[0]);
         if (!task) return;
         if (titleEl) titleEl.innerText = task.title;
         if (descEl) {

@@ -620,22 +620,46 @@ async function runCode() {
 
     try {
         if (activeMode === 'task') {
-            const task = tasks.find(t => t.id === lastWorkedTaskId) || tasks[0];
-            const entryName = `task_${task.id}.py`;
-            userTaskCodes[task.id] = code;
-            try { localStorage.setItem('codelab_task_codes', JSON.stringify(userTaskCodes)); } catch (e) {}
-            if (typeof sqliteSaveTaskProgress === 'function') {
-                sqliteSaveTaskProgress(task.id, { draftCode: code });
+            const isTourGuide = typeof isTourPracticeMode !== 'undefined' && isTourPracticeMode && typeof TOUR_PRACTICE_TASK !== 'undefined';
+            const task = isTourGuide ? TOUR_PRACTICE_TASK : (tasks.find(t => t.id === lastWorkedTaskId) || tasks[0]);
+            const entryName = isTourGuide ? 'guide_practice.py' : `task_${task.id}.py`;
+
+            if (!isTourGuide) {
+                userTaskCodes[task.id] = code;
+                try { localStorage.setItem('codelab_task_codes', JSON.stringify(userTaskCodes)); } catch (e) {}
+                if (typeof sqliteSaveTaskProgress === 'function') {
+                    sqliteSaveTaskProgress(task.id, { draftCode: code });
+                }
             }
 
             // 第1段階（要件50 + テスト30）のみ即時実行し、1秒以内に結果を表示する
-            const res = await invokeRust('grade_task_stage1', {
-                taskId: task.taskId || `task_python_00${task.id}`,
-                code,
-                requirements: task.requirements,
-                testCases: task.testCases,
-                limits: task.limits || { timeoutMs: 5000, maxOutputBytes: 1048576 }
-            });
+            let res;
+            try {
+                res = await invokeRust('grade_task_stage1', {
+                    taskId: task.taskId || `task_python_00${task.id}`,
+                    code,
+                    requirements: task.requirements,
+                    testCases: task.testCases,
+                    limits: task.limits || { timeoutMs: 5000, maxOutputBytes: 1048576 }
+                });
+            } catch (invokeErr) {
+                if (!isTourGuide) throw invokeErr;
+                // ブラウザ単独起動時でもガイド体験が途切れないよう簡易シミュレーション結果を返す
+                const m = code.match(/print\(\s*["']([^"']*)["']\s*\)/);
+                const simOut = m ? m[1] : task.expected;
+                const matched = simOut.trim() === task.expected.trim();
+                res = {
+                    output: simOut,
+                    error: '',
+                    isPassed: matched,
+                    score: matched ? 80 : 50,
+                    executionStatus: 'completed',
+                    evaluationStatus: 'completed',
+                    errorType: matched ? null : 'LogicError',
+                    evaluationBreakdown: { requirement: 50, executionResult: matched ? 30 : 0, codeValidity: 0 },
+                    feedback: matched ? 'ガイド体験の実行に成功しました！' : '出力を確認してみましょう。'
+                };
+            }
             const elapsedMs = Math.round(performance.now() - startedAt);
 
             const actualOut = (res?.output ?? '').trimEnd();
@@ -664,7 +688,12 @@ async function runCode() {
             // 第1段階の結果を即座に画面へ描画
             renderTaskGradeConsole(task, entryName, res, elapsedMs);
 
-            if (res?.evaluationStatus === 'pending_ai') {
+            if (isTourGuide) {
+                // ガイド体験モードでは学習履歴・SQLite・AI利用回数を汚さずに完了イベントだけ通知する
+                window.dispatchEvent(new CustomEvent('codelab-tour-action', {
+                    detail: { type: 'tour_run_complete', output: actualOut }
+                }));
+            } else if (res?.evaluationStatus === 'pending_ai') {
                 // ボタン操作をブロックせず、第2段階（AI妥当性20点）を非同期で追走させる
                 runStage2AiFinalizeAsync(task, entryName, code, res, myGradeToken, elapsedMs);
             } else {
