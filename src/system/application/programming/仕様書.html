@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>コードラボ｜プログラミング学習 AI誤り分析アシスタント 仕様書</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --card-alt: #162032;
+            --text: #f8fafc;
+            --sub: #cbd5e1;
+            --muted: #94a3b8;
+            --line: #334155;
+            --line-strong: #475569;
+            --accent: #38bdf8;
+            --blue: #2563eb;
+            --amber: #fbbf24;
+            --green: #86efac;
+            --red: #fca5a5;
+            --purple: #c4b5fd;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            margin: 0;
+            padding: 28px;
+            background: var(--bg);
+            color: var(--text);
+            font: 15px/1.75 system-ui, -apple-system, "Segoe UI", Meiryo, sans-serif;
+        }
+
+        .container {
+            max-width: 1140px;
+            margin: auto;
+        }
+
+        header {
+            border-bottom: 2px solid var(--line-strong);
+            padding: 0 0 22px;
+            margin-bottom: 20px;
+        }
+
+        .nav-bar {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+
+        .nav-link {
+            background: var(--card);
+            color: var(--accent);
+            border: 1px solid var(--line-strong);
+            padding: 7px 14px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-size: 0.86rem;
+            font-weight: 700;
+            transition: all 0.15s ease;
+        }
+
+        .nav-link.active {
+            background: var(--blue);
+            color: #ffffff;
+            border-color: var(--blue);
+        }
+
+        .nav-link:hover {
+            background: #334155;
+        }
+
+        .toc-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 8px;
+            background: var(--card-alt);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 12px 16px;
+            margin-bottom: 24px;
+        }
+
+        .toc-bar span {
+            font-size: 0.8rem;
+            color: var(--muted);
+            font-weight: 700;
+            margin-right: 6px;
+            align-self: center;
+        }
+
+        .toc-bar a {
+            color: #bae6fd;
+            text-decoration: none;
+            font-size: 0.82rem;
+            padding: 3px 9px;
+            border-radius: 6px;
+            background: #1e293b;
+            border: 1px solid #2dd4bf33;
+        }
+
+        .toc-bar a:hover {
+            background: #2563eb;
+            color: #ffffff;
+        }
+
+        h1 {
+            font-size: clamp(1.65rem, 3vw, 2.25rem);
+            line-height: 1.35;
+            color: var(--accent);
+            margin: 0 0 12px;
+        }
+
+        h2 {
+            font-size: 1.35rem;
+            border-left: 5px solid var(--accent);
+            padding-left: 12px;
+            margin: 0 0 18px;
+            color: #f1f5f9;
+        }
+
+        h3 {
+            font-size: 1.08rem;
+            color: #bae6fd;
+            margin: 24px 0 10px;
+        }
+
+        p {
+            margin: 8px 0 14px;
+        }
+
+        .meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px 18px;
+            color: var(--sub);
+            font-size: 0.9rem;
+        }
+
+        .updated {
+            color: var(--amber);
+            font-weight: 700;
+        }
+
+        section {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 24px;
+            margin: 18px 0;
+            overflow: hidden;
+            scroll-margin-top: 20px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 12px 0 20px;
+            font-size: 0.93rem;
+        }
+
+        th,
+        td {
+            padding: 11px 12px;
+            border: 1px solid var(--line-strong);
+            text-align: left;
+            vertical-align: top;
+        }
+
+        th {
+            background: #172554;
+            color: #e0f2fe;
+            font-weight: 700;
+        }
+
+        tr:nth-child(even) td {
+            background: #1a2436;
+        }
+
+        ul,
+        ol {
+            padding-left: 1.5rem;
+        }
+
+        li {
+            margin: 6px 0;
+        }
+
+        .note {
+            border-left: 4px solid var(--amber);
+            padding: 12px 16px;
+            background: #332b1c;
+            border-radius: 6px;
+            margin: 14px 0;
+        }
+
+        .good {
+            border-left: 4px solid #22c55e;
+            padding: 12px 16px;
+            background: #123026;
+            border-radius: 6px;
+            margin: 14px 0;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 9px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+
+        .badge-req {
+            background: #14532d;
+            color: #86efac;
+            border: 1px solid #22c55e;
+        }
+
+        .badge-wip {
+            background: #1e3a8a;
+            color: #bfdbfe;
+            border: 1px solid #3b82f6;
+        }
+
+        .badge-plan {
+            background: #3b2f13;
+            color: #fde68a;
+            border: 1px solid #f59e0b;
+        }
+
+        .badge-ext {
+            background: #2e1065;
+            color: #ddd6fe;
+            border: 1px solid #8b5cf6;
+        }
+
+        pre {
+            background: #0b1220;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 16px;
+            overflow: auto;
+            color: #e2e8f0;
+            font-size: 0.88rem;
+            line-height: 1.6;
+        }
+
+        code {
+            font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        }
+
+        .small {
+            font-size: 0.88rem;
+            color: var(--sub);
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 16px;
+            margin: 14px 0;
+        }
+
+        .sub-card {
+            background: var(--card-alt);
+            border: 1px solid var(--line-strong);
+            border-radius: 10px;
+            padding: 16px;
+        }
+
+        .sub-card h4 {
+            margin: 0 0 8px;
+            color: var(--accent);
+            font-size: 1rem;
+        }
+
+        @media(max-width: 720px) {
+            body {
+                padding: 12px;
+            }
+
+            section {
+                padding: 16px;
+            }
+
+            table {
+                display: block;
+                overflow-x: auto;
+                white-space: normal;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+
+        <header>
+            <!-- ① nav.html を挿入するコンテナ -->
+            <div id="common-nav"></div>
+
+            <!-- ② nav.html を非同期読込し、現在のページを自動で active にするスクリプト -->
+            <script>
+                fetch('nav.html')
+                    .then(response => {
+                        if (!response.ok) throw new Error('nav.html not found');
+                        return response.text();
+                    })
+                    .then(html => {
+                        const navContainer = document.getElementById('common-nav');
+                        navContainer.innerHTML = html;
+
+                        // 現在のファイル名を取得して該当リンクに active クラスを自動付与
+                        const currentFile = location.pathname.split('/').pop() || 'index.html';
+                        const links = navContainer.querySelectorAll('.nav-link');
+                        links.forEach(link => {
+                            if (link.getAttribute('href') === currentFile) {
+                                link.classList.add('active');
+                            }
+                        });
+                    })
+                    .catch(err => console.error('ナビゲーション読み込みエラー:', err));
+            </script>
+            <h1>コードラボ<br>プログラミング学習 AI誤り分析アシスタント 仕様書</h1>
+            <div class="meta">
+                <span class="updated">最終更新日時：2026年12月21日 16:45</span>
+                <span>アーキテクチャ：Tauri v2</span>
+                <span>画面：HTML / CSS / JavaScript + Tailwind CSS</span>
+                <span>バックエンド：Rust</span>
+                <span>ローカルAI：Ollama（gemma3:4b / カスタムGGUF対応）</span>
+                <span>対象OS：Windows 10 / 11</span>
+                <span>開発チーム：6名</span>
+            </div>
+            <p class="small">本書は、現在の実装状態（<code>src/system/application/programming/</code>）を反映した改訂版仕様書である。</p>
+        </header>
+
+        <nav class="toc-bar" aria-label="目次">
+            <span>目次：</span>
+            <a href="#sec1">1. 概要</a>
+            <a href="#sec2">2. システム構成・容量</a>
+            <a href="#sec3">3. 機能要件・実装状況</a>
+            <a href="#sec4">4. 課題採点仕様</a>
+            <a href="#sec5">5. 実行安全性・マルチファイル</a>
+            <a href="#sec6">6. AIモデル・動作</a>
+            <a href="#sec7">7. 保存・同期</a>
+            <a href="#sec8">8. 構文比較</a>
+            <a href="#sec9">9. データ仕様(JSON)</a>
+            <a href="#sec10">10. 画面・UI機能</a>
+            <a href="#sec11">11. 受け入れ基準</a>
+            <a href="#sec12">12. 残タスク・確定事項</a>
+            <a href="#sec13">13. 発展的機能</a>
+        </nav>
+
+        <section id="sec1">
+            <h2>1. アプリ概要・目的</h2>
+            <p>小学校高学年から大人までのプログラミング初学者が、コードを自分で書き、実行結果やエラーを確認しながら自律的に学習できるデスクトップアプリケーションを提供する。学習モードは「自由創作」と「課題演習」の2種類を基本とし、ローカルAIによるエラー分析・段階的ヒント・答えを出さない対話チャット、自動テストによる2段階採点、ふりがな対応の多言語構文比較辞書、マルチファイル管理、学習記録のDB同期を備える。
+            </p>
+            <ul>
+                <li><b>初期対応言語：</b>Python（実行・採点対象）。Java / JavaScript / C言語は静的な構文比較・辞書表示の対象とし、実行・コンパイルは行わない。</li>
+                <li><b>保存方針：</b>編集中のコード本文および自由創作の複数ファイル群は端末内（ローカル）に自動保存し、学習記録（メタデータのみ）はログイン時にDBへ保存・同期する。</li>
+                <li><b>AI方針：</b>端末内のローカルAI（Ollama）を利用する。標準モデル（<code>gemma3:4b</code>）に加え、専用フォルダ（<code>models/</code>）内のファインチューニング済み
+                    <code>.gguf</code> モデルを登録・切替できる。AIが未導入・未起動の状態でも、コード編集・実行・機械的テスト・ローカル保存を停止せず継続できる。</li>
+                <li><b>答え禁止ポリシー：</b>AIチャットでは「答え教えて」「今回だけ」等の要求に対しても直接の解答コードを出さず、重要なポイントのみを提示する多層防御を実装済み。</li>
+                <li><b>合格基準：</b>採点が完了し、合計80点以上、かつ構文エラー・実行時エラー・タイムアウトがないこと（課題演習では AI 利用2回以上は合格対象外・中央ツールバーから白紙再挑戦可能）。</li>
+            </ul>
+        </section>
+
+        <section id="sec2">
+            <h2>2. システム構成・配布容量設計</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>構成要素</th>
+                        <th>責務</th>
+                        <th>技術・現行実装</th>
+                        <th>想定サイズ目安</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>デスクトップUI</td>
+                        <td>コード編集（マルチタブ・ファイルツリー・補完・フォント切替）、課題表示・PiP、コンソール、AI分析・チャット（アコーディオン／拡大モーダル）、辞書、履歴、設定（画面／レイアウト／AI）を提供する。
+                        </td>
+                        <td>Tauri v2 / バニラ HTML・CSS・JS（11分割）+ Tailwind CSS + Lucide</td>
+                        <td rowspan="2">約 20MB 〜 50MB<br><span class="small">（OS標準WebViewを利用し軽量化）</span></td>
+                    </tr>
+                    <tr>
+                        <td>アプリバックエンド</td>
+                        <td>実行要求の検証、CWD制御、タイムアウト・強制停止、Windows Job Object
+                            等による隔離、Traceback解析、2段階採点、ローカル保存、Ollama連携・GGUF登録、DB同期窓口を行う。</td>
+                        <td>Rust（<code>main.rs</code> / <code>ai.rs</code> / <code>executor.rs</code> /
+                            <code>workspace.rs</code> / <code>sandbox.rs</code> / <code>sync.rs</code>）</td>
+                    </tr>
+                    <tr>
+                        <td>Python実行環境</td>
+                        <td>ユーザーコード、別ファイル読み込み（<code>import</code>）、対話型実行（<code>input()</code>）、課題テストケースを実行する。</td>
+                        <td>現行：PATH上の <code>python</code> / <code>py</code>（UTF-8強制）<br>配布目標：同梱 Embeddable Python</td>
+                        <td>約 30MB 〜 60MB<br><span class="small">（同梱時）</span></td>
+                    </tr>
+                    <tr>
+                        <td>ローカルAI</td>
+                        <td>エラー説明、3段階ヒント、両コード参照エラー解析、コード妥当性評価（20点）、答え禁止対話チャットを行う。</td>
+                        <td>ローカル Ollama（<code>http://127.0.0.1:11434</code>）連携。<code>gemma3:4b</code> および専用
+                            <code>models/</code> フォルダ内の <code>.gguf</code>
+                            モデル（例：<code>codelabo-ai-4b-v38-q4_0.gguf</code>）に対応。</td>
+                        <td>約 1.9GB 〜 3.3GB<br><span class="small">（量子化モデル依存）</span></td>
+                    </tr>
+                    <tr>
+                        <td>クラウドAPI / DB</td>
+                        <td>ユーザー認証、学習記録、課題結果、実績（バッジ）、お気に入りの保存と同期を行う。</td>
+                        <td>Tauriバックエンド経由のDB連携（SQLite / MariaDB 接続・<code>sync.rs</code> 実装済み）。コード本文は非送信。</td>
+                        <td>（サーバー側管理）</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="grid-2">
+                <div class="sub-card">
+                    <h4>📦 インストーラーの軽量化方針（2段階配布）</h4>
+                    <p class="small">大容量のAIモデルをインストーラー本体から分離し、初期インストーラーのファイルサイズを <b>約50MB〜100MB</b>
+                        に抑える。AIモデルはオンデマンド取得または専用 <code>models/</code> フォルダへの <code>.gguf</code> 配置により導入できる。</p>
+                </div>
+                <div class="sub-card">
+                    <h4>🛡️ セキュリティ前提（サンドボックス）</h4>
+                    <p class="small">Windows Job Object
+                        によるプロセスツリー強制終了・メモリ制限・子プロセス数制限と、Python監査フック等によるネットワーク・ファイルアクセス制限を実装済み。OSレベルの追加隔離（AppContainer
+                        等）および実機検証テストを継続確認する。</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="sec3">
+            <h2>3. 機能要件・実装状況</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>機能</th>
+                        <th>要件・実装内容</th>
+                        <th>実装状況</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>F-01</td>
+                        <td>自由創作モード</td>
+                        <td>白紙のエディタでPythonコードを作成・実行でき、対話型 <code>input()</code> や事前入力にも対応。実行結果とエラーをコンソールに表示する。</td>
+                        <td><span class="badge badge-req">実装済み</span></td>
+                    </tr>
+                    <tr>
+                        <td>F-02</td>
+                        <td>課題演習モード</td>
+                        <td>課題カード（タイトル・簡潔1行要約・右上点数・使う関数・詳細モーダル・挑戦する）を表示し、白紙から記述・テスト実行できる（全10問：<code>task_python_001〜010.json</code>）。100点＝緑／合格＝黄色のフラットデザイン、100点達成時の右上トースト通知に対応。
+                        </td>
+                        <td><span class="badge badge-req">実装済み</span></td>
+                    </tr>
+                    <tr>
+                        <td>F-03</td>
+                        <td>テスト・採点</td>
+                        <td>2段階採点（要件達成度50点＋テスト実行結果30点＋AI妥当性評価20点）。チェック項目の個別配点はUI上では秘匿。</td>
+                        <td><span class="badge badge-req">実装済み</span></td>
+                    </tr>
+                    <tr>
+                        <td>F-04</td>
+                        <td>AIエラー分析・チャット</td>
+                        <td>エラー・出力差分の3段階ヒント（実行回数連動ロック制御あり）、AI妥当性メモ（AI分析パネル専用表示）、および答え絶対禁止ガード付きAIチャット。チャットはアコーディオン形式で、閉状態で送信時は自動で拡大モーダル表示、開状態ではそのままドック内で会話可能。
+                        </td>
+                        <td><span class="badge badge-req">実装済み</span></td>
+                    </tr>
+                    <tr>
+                        <td>F-05</td>
+                        <td>コード自動保存</td>
+                        <td>編集内容を端末内へ自動保存（自由制作は500msデバウンス）し、アプリ再起動後に復元できる。</td>
+                        <td><span class="badge badge-req">実装済み</span></td>
+                    </tr>
+                    <tr>
+                        <td>F-06</td>
+                        <td>学習履歴同期</td>
+                        <td><code>sync.rs</code> による重複防止同期（<code>synced</code> / <code>pending</code> /
+                            <code>failed</code>）、ゲスト記録統合ダイアログ、SHA-256 <code>codeHash</code> 生成を実装済み。実DB環境での結合検証を継続。</td>
+                        <td><span class="badge badge-wip">実装済・検証中</span></td>
+                    </tr>
+                    <tr>
+                        <td>F-07</td>
+                        <td>辞書・構文比較</td>
+                        <td>Pythonの基本構文・関数を説明し、Java / JavaScript / C言語との対応例を並べて表示。検索・お気に入り永続化に対応。サイド表示は初期閉のアコーディオン形式。
+                        </td>
+                        <td><span class="badge badge-req">実装済み</span></td>
+                    </tr>
+                    <tr>
+                        <td>F-08</td>
+                        <td>AIモデル管理</td>
+                        <td>標準 <code>gemma3:4b</code> の取得・切替に加え、専用フォルダ <code>models/</code> の <code>.gguf</code>
+                            一覧表示・ワンクリック登録／切替に対応。Tauri dev 監視フォルダ外（OS一時フォルダ／<code>app_data_dir</code>）で処理し再起動を防止。</td>
+                        <td><span class="badge badge-req">実装済み</span></td>
+                    </tr>
+                    <tr>
+                        <td>F-09</td>
+                        <td>エディタ補助・設定</td>
+                        <td>ライト（白統一）／ダークテーマ、6種のフォント切替（標準・白源・UDEV Gothic・PlemolJP・Moralerspace・Source Han Code
+                            JP）、文字サイズ拡縮（<code>Ctrl</code>+<code>+</code>/<code>-</code>/<code>0</code>・JIS対応）、コード補完3モード（無効／ゴースト予測／ポップアップ）、全画面集中モード。
+                        </td>
+                        <td><span class="badge badge-req">実装済み</span></td>
+                    </tr>
+                    <tr>
+                        <td>F-10</td>
+                        <td>実績・バッジ</td>
+                        <td>課題達成や初回起動等に応じて <code>window.app.unlock()</code> / 進捗加算で共通基盤と連携。</td>
+                        <td><span class="badge badge-req">実装済み</span></td>
+                    </tr>
+                    <tr>
+                        <td>F-11</td>
+                        <td>問題文PiP・レイアウト自由配置</td>
+                        <td>問題文のピクチャーインピクチャー（最前面・自由配置・8方向リサイズ・小/中/大プリセット）。問題文／AI分析／AIチャット／構文辞書の独立配置、空白自動充填、拡大判定スプリッター、チャット高さ固定スライド移動に対応。
+                        </td>
+                        <td><span class="badge badge-req">実装済み</span></td>
+                    </tr>
+                    <tr>
+                        <td>F-12</td>
+                        <td>自由創作ワークスペース</td>
+                        <td>ファイルツリー・プロジェクト作成/削除・複数 <code>.py</code> ファイル切替に対応。</td>
+                        <td><span class="badge badge-req">実装済み</span></td>
+                    </tr>
+                    <tr>
+                        <td>F-13</td>
+                        <td>マルチファイル実行・両コード参照解析</td>
+                        <td>同一プロジェクト内の別ファイル <code>import</code> 実行、Traceback解析、呼び出し元・先双方のコードを参照したAI解析・ワンクリック行ジャンプに対応。
+                        </td>
+                        <td><span class="badge badge-req">実装済み</span></td>
+                    </tr>
+                    <tr>
+                        <td>F-14</td>
+                        <td>自作シナリオ作成</td>
+                        <td>自由創作時に独自のお題とテストケースを定義し、自分で解いてクリア判定できるカスタム課題機能。</td>
+                        <td><span class="badge badge-ext">発展（将来検討）</span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section id="sec4">
+            <h2>4. 課題採点仕様（2段階採点方式）</h2>
+            <h3>4.1 配点構成</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>段階</th>
+                        <th>評価項目</th>
+                        <th>配点</th>
+                        <th>評価方法</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td rowspan="2">第1段階<br><span class="small">（機械的検証）</span></td>
+                        <td>要件達成度</td>
+                        <td>50点</td>
+                        <td>課題の要求事項（指定した変数・構文の使用、基本出力条件など）を静的・動的に評価する。チェック項目ごとの個別配点は課題JSON内に保持し、UI上では秘匿する。</td>
+                    </tr>
+                    <tr>
+                        <td>実行結果</td>
+                        <td>30点</td>
+                        <td>自動テストケースの成功数・重要度に応じて算出する。個別配点合計が30点になるよう検証する。</td>
+                    </tr>
+                    <tr>
+                        <td>第2段階<br><span class="small">（AI評価）</span></td>
+                        <td>コード妥当性</td>
+                        <td>20点</td>
+                        <td>読みやすさ、適切な構造、課題に対するロジックの妥当性を評価し、ハードコーディング（丸暗記出力）を検知する。評価理由（AI妥当性メモ）は右側のAI分析パネル専用に表示し、出力結果タブには表示しない。
+                        </td>
+                    </tr>
+                    <tr>
+                        <th colspan="2">合計</th>
+                        <th>100点</th>
+                        <th>各項目の点数を合算する。</th>
+                    </tr>
+                </tbody>
+            </table>
+
+            <h3>4.2 合否判定・部分点・フォールバック規則</h3>
+            <ul>
+                <li>合計点は 0〜100 の整数とし、各評価項目の点数はそれぞれの配点上限を超えない。</li>
+                <li><b>合格条件：</b>「採点完了（<code>evaluationStatus: "completed"</code>）」かつ「合計80点以上」、かつ「構文エラー・実行時エラー・タイムアウトがない」場合のみ合格（<code>isPassed: true</code>）とする。
+                </li>
+                <li><b>AI利用回数ルール：</b>課題演習で AI を2回以上利用した場合は当該挑戦を合格対象外とし、中央エディタ上部ツールバーに「白紙から自力で再挑戦」ボタンを表示する（右パネルには配置しない）。
+                </li>
+                <li><b>部分点・エラー発生時：</b>一部テスト失敗時は成功分を付与し Diff 表示する。エラー発生時は合格不可とし、評価不能項目は「未評価」として区別する。</li>
+                <li><b>AI評価失敗時：</b>ローカルAI未導入・推論失敗時は「採点未完了（<code>incomplete</code>）」とし、暫定点を合格点として扱わない。</li>
+            </ul>
+
+            <h3>4.3 段階的ヒント（ステップアップ方式）</h3>
+            <ol>
+                <li><b>第1段階（着眼点）：</b>どの条件・処理・行付近を見直すべきか、注目ポイントを示す。</li>
+                <li><b>第2段階（原因・考え方）：</b>関連するPythonの構文や処理の考え方を、わかりやすく説明する。</li>
+                <li><b>第3段階（修正方針・具体例）：</b>さらに助けを求めた場合に限り、短いコード例や具体的な修正方針を示す（チャットでは常に答えの直接提示を禁止）。</li>
+            </ol>
+        </section>
+
+        <section id="sec5">
+            <h2>5. 実行安全性 ＆ マルチファイル・ワークスペース詳細仕様</h2>
+            <h3>5.1 実行安全性・制限</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>制限項目</th>
+                        <th>基準値・実装状況</th>
+                        <th>制御・動作仕様</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>実行時間</td>
+                        <td>通常実行・各テスト：最大 5秒</td>
+                        <td>超過時はRustバックエンドからプロセスツリーを強制停止し、タイムアウトとして記録する。</td>
+                    </tr>
+                    <tr>
+                        <td>出力サイズ</td>
+                        <td>標準出力・標準エラー合計 1 MiB</td>
+                        <td>上限到達時はストリーム読み取りを打ち切り、プロセスを停止して上限到達メッセージを表示する。</td>
+                    </tr>
+                    <tr>
+                        <td>ファイルアクセス</td>
+                        <td>専用プロジェクト作業ディレクトリ内</td>
+                        <td>パストラバーサル（<code>..</code> / <code>/</code> / <code>\</code>）検証およびPython側制限を実装済み。</td>
+                    </tr>
+                    <tr>
+                        <td>ネットワーク</td>
+                        <td>外部通信は原則禁止</td>
+                        <td>Python監査フック等による <code>socket</code> / 通信遮断を実装済み。OSレベル隔離（AppContainer等）の実機検証を継続予定。</td>
+                    </tr>
+                    <tr>
+                        <td>プロセス・リソース</td>
+                        <td>1プロセス 256 MiB / Job全体 384 MiB / 子プロセス最大 4</td>
+                        <td>Windows Job Objects（<code>sandbox.rs</code>）でメモリ上限・フォークボム防止・終了時強制掃除を実装済み。</td>
+                    </tr>
+                    <tr>
+                        <td>手動停止操作</td>
+                        <td>実行中に「とめる」ボタンを提供</td>
+                        <td>子プロセスを含めて強制停止し、UI操作を即座に復帰させる。</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <h3>5.2 自由創作マルチファイル・ワークスペース詳細仕様</h3>
+            <ul>
+                <li><b>作業ディレクトリ（CWD）の紐付け：</b><code>Command::current_dir(&project_path)</code> を設定し、同一フォルダ内の別ファイルを
+                    <code>import helper</code> 等で読み込める。</li>
+                <li><b>Traceback解析：</b>正規表現 <code>File "([^"]+)", line (\d+)</code> で呼び出し元（<code>callerFile</code> /
+                    <code>callerLine</code>）とエラー発生先（<code>errorFile</code> / <code>errorLine</code>）を抽出する。</li>
+                <li><b>両コード参照によるAI解析（Dual-Context Prompting）：</b>呼び出し元と呼び出し先の両コードを AI
+                    へ渡し、パターンA（呼び出された側を直す）・パターンB（呼び出し側を直す）の双方から修正方針を提示する。</li>
+                <li><b>ワンクリック・エラージャンプ導線：</b>コンソール・AI提案のジャンプボタンから対象ファイルのタブへ切り替え、該当行へ即座に移動する。</li>
+            </ul>
+        </section>
+
+        <section id="sec6">
+            <h2>6. AIモデル・利用不可時の動作</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>状態</th>
+                        <th>画面表示・アプリケーション動作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>モデル未導入・オンライン</td>
+                        <td>AI設定画面からダウンロード容量と進捗バーを表示して取得・中断・再試行できる。</td>
+                    </tr>
+                    <tr>
+                        <td>モデル未導入・オフライン</td>
+                        <td>AI機能は無効化されるが、コード編集・Python実行・機械的テスト・ローカル保存は通常どおり継続する。</td>
+                    </tr>
+                    <tr>
+                        <td>モデル導入済み・オフライン</td>
+                        <td>Ollama 起動中はオフラインでもローカルAIによるエラー分析・ヒント・チャットを利用可能。</td>
+                    </tr>
+                    <tr>
+                        <td>専用 <code>models/</code> フォルダ運用</td>
+                        <td><code>src/system/application/programming/models/</code>（配布時は
+                            <code>app_data_dir/models</code>）に置いた <code>.gguf</code> ファイルを自動検出し、登録・切替できる。一時
+                            <code>Modelfile</code> は OS 一時フォルダ、選択設定は <code>app_data_dir/codelab_active_model.json</code>
+                            に保存し、Tauri dev のファイル監視による再起動を回避する。</td>
+                    </tr>
+                    <tr>
+                        <td>AI応答タイムアウト・異常終了</td>
+                        <td>AIの結果を「未完了」またはフォールバック応答として扱い、基本学習機能は止めない。</td>
+                    </tr>
+                </tbody>
+            </table>
+            <div class="good">
+                <b>💡 ローカルAIモデルの運用について：</b><br>
+                標準モデル <code>gemma3:4b</code> のほか、ファインチューニング済みの単一 <code>.gguf</code>
+                モデル（現行配置：<code>codelabo-ai-4b-v38-q4_0.gguf</code>）を切り替えて利用できる。単一モデルで Python / Java / JavaScript /
+                C言語の基礎知識をカバーするため、比較対象言語を増やしても追加モデル取得は不要。
+            </div>
+            <p class="small">※ 配布時の SHA-256 ハッシュ検証およびレジューム取得の本番運用テストはリリース前に確定・実施する。</p>
+        </section>
+
+        <section id="sec7">
+            <h2>7. コード保存・学習記録・同期</h2>
+            <h3>7.1 保存対象の切り分け</h3>
+            <ul>
+                <li><b>端末内（ローカル保存）：</b>作成中のコード本文、プロジェクト内複数ファイル（<code>.py</code>群）、テーマ・フォント・補完・レイアウト・パネルサイズ設定、辞書お気に入り、選択中のAIモデル設定（<code>codelab_active_model.json</code>）。コード本文は原則クラウドへ送信しない。
+                </li>
+                <li><b>クラウド / DB（同期対象）：</b>ログインユーザーID、課題ID、得点、合否、エラー種別、メモ、発生ファイル・行番号、日時、実績バッジ、同期管理用ID。</li>
+                <li><b>コードハッシュ：</b>同一コード判定等が必要な場合に限り、復元不可の SHA-256（<code>codeHash</code>）を送信する。</li>
+            </ul>
+
+            <h3>7.2 ゲスト利用からログインへの移行</h3>
+            <ol>
+                <li>未ログイン（ゲスト）状態での学習記録は端末内に保持する。</li>
+                <li>ログイン時にローカル記録とDB記録の件数・対象期間を提示して統合確認を行う。</li>
+                <li>一意の記録ID（<code>recordId</code>）で重複登録を防ぎ、削除上書きせずマージする。</li>
+            </ol>
+
+            <h3>7.3 同期ステータス管理</h3>
+            <ul>
+                <li><code>synced</code>：DBへの保存・同期が完了し確認できた状態。</li>
+                <li><code>pending</code>：未送信またはオフラインにより送信キューで待機中の状態。</li>
+                <li><code>failed</code>：同期失敗。失敗理由を記録し、手動／自動で再試行できる状態。</li>
+            </ul>
+        </section>
+
+        <section id="sec8">
+            <h2>8. 既習言語との構文比較・辞書</h2>
+            <ul>
+                <li>Pythonの変数、条件分岐（if）、繰り返し（for/while）、関数（def）、リスト・辞書等の基本構文について、Pythonと選択した比較言語を並べて対比表示する。</li>
+                <li>比較対象言語は <b>Java</b> / <b>JavaScript</b> / <b>C言語</b> に対応し、ヘッダーや辞書画面から即座に切り替えられる。</li>
+                <li>比較用コードの実行・コンパイルは行わず、静的な解説・構文対比のみを表示する。</li>
+                <li>ハルシネーション防止のため、<b>レビュー済み固定辞書データを最優先表示</b>し、AI解説と明確に区別する。</li>
+            </ul>
+        </section>
+
+        <section id="sec9">
+            <h2>9. データ仕様（JSONスキーマ例）</h2>
+            <p>日時はすべてタイムゾーン付きのISO 8601形式とする。</p>
+
+            <h3>9.1 学習記録・エラーログ（マルチファイル拡張）</h3>
+            <pre><code>{
+  "recordId": "rec_01J9XYZ",
+  "userId": "usr_12345",
+  "timestamp": "2026-12-21T11:35:00+09:00",
+  "language": "python",
+  "errorType": "RuntimeError",
+  "callerFile": "main.py",
+  "callerLine": 6,
+  "errorFile": "helper.py",
+  "errorLine": 4,
+  "expectedOutput": null,
+  "actualOutput": "NameError: name 'bonus_rate' is not defined",
+  "explanation": "helper.pyの4行目で未定義の変数 'bonus_rate' が使われています。main.pyからの引数渡し、またはhelper.pyでの変数定義を確認してください。",
+  "codeHash": "sha256:example-hash",
+  "isResolved": false,
+  "syncStatus": "synced"
+}</code></pre>
+            <p class="small">
+                <b>errorTypeの定義値：</b><code>SyntaxError</code>、<code>RuntimeError</code>、<code>LogicError</code>、<code>Timeout</code>、<code>EnvironmentError</code>、<code>AIError</code>。
+            </p>
+
+            <h3>9.2 課題採点結果</h3>
+            <pre><code>{
+  "taskId": "task_python_001",
+  "evaluationStatus": "completed",
+  "executionStatus": "completed",
+  "isPassed": true,
+  "score": 85,
+  "evaluationBreakdown": {
+    "requirement": 45,
+    "executionResult": 30,
+    "codeValidity": 10
+  },
+  "tests": {
+    "passed": 6,
+    "failed": 2,
+    "total": 8
+  },
+  "feedback": "テスト結果を確認できました。コードの構造も見直してみましょう。",
+  "evaluatedAt": "2026-12-21T11:35:00+09:00"
+}</code></pre>
+
+            <h3>9.3 課題定義・自作シナリオ共通データ構造</h3>
+            <pre><code>{
+  "taskId": "task_python_001",
+  "isCustomScenario": false,
+  "title": "課題 01｜年齢を表示しよう",
+  "difficulty": "beginner",
+  "description": "変数 age に年齢を代入し、「年齢は10歳です」と表示してください。",
+  "initialCode": "# ここにコードを書いてみよう\n",
+  "requirements": [
+    { "reqId": "req_1", "description": "変数 age を定義していること", "points": 25 },
+    { "reqId": "req_2", "description": "print関数で出力していること", "points": 25 }
+  ],
+  "testCases": [
+    { "caseId": "tc_1", "input": "", "expectedOutput": "年齢は10歳です\n", "points": 30, "isHidden": false }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}</code></pre>
+
+            <h3>9.4 プロジェクトメタデータ（project.json）</h3>
+            <pre><code>{
+  "projectId": "proj_game_001",
+  "projectName": "my_game_project",
+  "entryFile": "main.py",
+  "files": [
+    "main.py",
+    "helper.py",
+    "utils.py"
+  ],
+  "updatedAt": "2026-12-21T11:35:00+09:00"
+}</code></pre>
+        </section>
+
+        <section id="sec10">
+            <h2>10. 画面レイアウト・UI機能・テーマ</h2>
+            <ul>
+                <li><b>トップバー（ヘッダー）：</b>比較言語セレクター、AI稼働状態バッジ、AI・辞書パネル開閉ボタン（スライドアニメーション付き）、ライト／ダークテーマ切替を配置する。</li>
+                <li><b>左サイドバー：</b>課題演習・自由制作・構文辞書・学習履歴・設定への切り替え、自由制作時のファイルツリー表示、ショートカットナビゲーションを下詰めで配置する。</li>
+                <li><b>中央エディタ＆上部ツールバー：</b>左側に「うごかす！／とめる／ファイル」、問題文拡大・PiP・AIチャットモーダルボタン、右側に「AI利用回数・白紙から自力で再挑戦」（課題演習時のみ）と「拡大（全画面集中モード）」ボタンを配置する。下部に「出力結果」「期待値との差分(Diff)」「AIエラー分析（設定時）」コンソールを備える。
+                </li>
+                <li><b>右側・左右ドック（独立4パネル）：</b>
+                    <ul>
+                        <li><b>問題文パネル：</b>サイド配置時はサイズ調整可能、上部配置時は高さ固定。PiPモードで常に最前面・8方向リサイズ・小/中/大プリセット対応。</li>
+                        <li><b>ローカルAIエラー分析パネル：</b>AI妥当性メモと3段階ヒントのみを表示（接続OK/再確認行・自力再挑戦ボタンは非配置）。最小高さ 260px。</li>
+                        <li><b>AIチャットパネル：</b>初期閉のアコーディオン形式。閉状態で送信すると自動で拡大モーダルが開き、開状態ではそのままドック内で会話できる（任意で拡大ボタンからモーダル化可能）。最小高さ
+                            240px。</li>
+                        <li><b>ピックアップ構文カード（辞書）：</b>初期閉のアコーディオン形式。開くと上のパネルを自動で押し上げて中身を確保する。閉じている間は上のパネルを下端まで詰めて表示する。最小高さ
+                            200px。</li>
+                        <li><b>パネル間スプリッター：</b>見た目の隙間は抑えつつ当たり判定を上下拡張（合計18px）。チャット⇔辞書の境界ドラッグ時はチャットの大きさを保ったまま上下へスライド移動する。
+                        </li>
+                    </ul>
+                </li>
+                <li><b>設定画面（3カテゴリ）：</b>中央タブで「画面設定」「レイアウト設定（ドラッグ配置プレビュー・サイズ調整連動）」「AI設定（口調切替・ローカルOllamaモデル一覧・<code>models/</code>
+                    GGUF管理）」を切り替える。</li>
+                <li><b>テーマ統一：</b>ライトモード（白画面）ではエディタ・コンソール・バナー・コード枠を白基調で統一し、ダークモードと違和感なく切り替わる。</li>
+            </ul>
+        </section>
+
+        <section id="sec11">
+            <h2>11. 受け入れ基準（テスト可能な完了条件）</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>検証対象</th>
+                        <th>受け入れ完了条件（Acceptance Criteria）</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>AC-01</td>
+                        <td>Python実行</td>
+                        <td>正常なコードの標準出力・対話入力を表示し、構文エラー・実行時エラーを区別表示できる。</td>
+                    </tr>
+                    <tr>
+                        <td>AC-02</td>
+                        <td>停止・タイムアウト</td>
+                        <td>無限ループ等を5秒後に自動停止でき、子プロセスが残らずUIが即座に操作可能に戻る。</td>
+                    </tr>
+                    <tr>
+                        <td>AC-03</td>
+                        <td>出力制限</td>
+                        <td>大量出力を 1 MiB で打ち切り、アプリがフリーズしない。</td>
+                    </tr>
+                    <tr>
+                        <td>AC-04</td>
+                        <td>採点ロジック</td>
+                        <td>2段階採点（50+30+20=100点）と部分点が一致し、合格条件（完了・80点以上・無エラー・AI利用制限内）が仕様どおり適用される。</td>
+                    </tr>
+                    <tr>
+                        <td>AC-05</td>
+                        <td>AIフォールバック</td>
+                        <td>AIモデル未導入・オフライン・読込失敗でも、編集・Python実行・機械的テスト・ローカル保存を継続できる。</td>
+                    </tr>
+                    <tr>
+                        <td>AC-06</td>
+                        <td>ローカル自動保存</td>
+                        <td>編集後に端末内へ自動保存され、再起動後に正確な内容を復元できる。</td>
+                    </tr>
+                    <tr>
+                        <td>AC-07</td>
+                        <td>クラウド / DB同期</td>
+                        <td>オフライン中の学習記録を回復後に重複なく再送し、失敗時は状態表示・再試行できる（実DB結合検証を継続）。</td>
+                    </tr>
+                    <tr>
+                        <td>AC-08</td>
+                        <td>ゲスト移行</td>
+                        <td>ログイン時にゲスト記録を統合確認でき、重複登録や意図しない消失が発生しない（実DB結合検証を継続）。</td>
+                    </tr>
+                    <tr>
+                        <td>AC-09</td>
+                        <td>構文比較</td>
+                        <td>Pythonと選択済み言語（Java / JS / C）のレビュー済み比較例を表示し、比較言語コードを実行しない。</td>
+                    </tr>
+                    <tr>
+                        <td>AC-10</td>
+                        <td>実行隔離（必須ゲート）</td>
+                        <td>Job Object制限・Python監査フックによる通信/ファイル制限に加え、OSレベル隔離の検証コードで確実に機能すること。</td>
+                    </tr>
+                    <tr>
+                        <td>AC-11</td>
+                        <td>マルチファイル実行</td>
+                        <td>同一プロジェクト内の別ファイルを <code>import</code> して関数呼び出し・値取得が正常動作する。</td>
+                    </tr>
+                    <tr>
+                        <td>AC-12</td>
+                        <td>両コード参照エラー解析</td>
+                        <td>呼び出し先エラー時に両コードを参照して原因と双方の修正提案を提示し、該当行へジャンプできる。</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section id="sec12">
+            <h2>12. 残タスク・リリース前確定事項</h2>
+            <h3>12.1 残っている主な対応・検証項目</h3>
+            <ol>
+                <li><b>同梱 Embeddable Python の組み込み</b> — 現状 PATH 上の Python に依存しているため、Python 未導入 PC 向け配布時に同梱対応する。</li>
+                <li><b>実行隔離（AC-10）の OS レベル検証テスト</b> — Job Object＋監査フックに加え、AppContainer 等の検証コードで通信・ファイル隔離を確認する。</li>
+                <li><b>DB同期の実接続テスト</b> — <code>sync.rs</code> と統合された SQLite / DB 構成で、オフライン再送・重複防止・ゲスト統合を実機確認する。</li>
+                <li><b>ローカルAIモデルの配布・実機検証</b> — <code>codelabo-ai-4b-v38-q4_0.gguf</code>
+                    等での登録・切替・3段階ヒント・チャットガード・応答速度の確認、および配布時の SHA-256 検証・レジューム確認。</li>
+                <li><b>ビルド・自動テスト確認</b> — 手元環境での <code>cargo test</code> および <code>npm run tauri dev</code> / リリースビルド確認。
+                </li>
+                <li><b>課題コンテンツ拡充（任意）</b> — 現行 10問（<code>task_python_001〜010.json</code>）からの追加・難易度バランス調整。</li>
+            </ol>
+
+            <h3>12.2 チームで最終確定する項目</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>項目</th>
+                        <th>確定が必要な具体内容</th>
+                        <th>担当・タイミング</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>配布Python環境</td>
+                        <td>Embeddable Python のバージョン、同梱サイズ、起動確認。</td>
+                        <td>バックエンド担当 ／ 配布前</td>
+                    </tr>
+                    <tr>
+                        <td>実行隔離最終確認</td>
+                        <td>OSレベル隔離（AppContainer 等）の採否と検証テスト結果。</td>
+                        <td>バックエンド担当 ／ リリース前</td>
+                    </tr>
+                    <tr>
+                        <td>ローカルAIモデル選定</td>
+                        <td>最終採用モデル、ライセンス、配布元、SHA-256検証方式。</td>
+                        <td>AI担当 ／ 配布前</td>
+                    </tr>
+                    <tr>
+                        <td>同期競合ルール</td>
+                        <td>複数端末更新時のマージ・競合表示ルールと障害時方針。</td>
+                        <td>サーバー担当 ／ 結合テスト時</td>
+                    </tr>
+                    <tr>
+                        <td>動作環境・運用条件</td>
+                        <td>Windows 10/11 サポート範囲、推奨/最低メモリ・空き容量。</td>
+                        <td>チーム全員合意 ／ リリース計画時</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section id="sec13">
+            <h2>13. 発展的機能・将来ロードマップ（Nice-to-have）</h2>
+            <p>以下の機能は初期版（必須スコープ）完了後、コア基盤が安定した段階で順次拡張を検討する項目である。</p>
+            <div class="grid-2">
+                <div class="sub-card">
+                    <h4>🎯 13.1 自作シナリオ・カスタム課題作成機能</h4>
+                    <ul>
+                        <li>自由創作モード等で「自分だけのお題」と「クリア判定用のテストケース」をGUIまたはJSON（9.3節の共通フォーマット）で作成・保存できる機能。</li>
+                        <li>作成したシナリオは課題演習と同じ2段階採点エンジン・実行隔離（5秒制限・1MiB制限）を通して安全に実行・判定できる。</li>
+                    </ul>
+                </div>
+                <div class="sub-card">
+                    <h4>🔌 13.2 他言語の実行環境追加（プラグイン方式）</h4>
+                    <ul>
+                        <li>初期版ではPythonのみを実行対象とし、Java / JavaScript / C言語は静的な構文比較および単一AIモデルによる解説で対応する。</li>
+                        <li>将来、他言語の実行に対応する場合は、対象言語のランタイム・コンパイラのみを追加ダウンロード（プラグイン導入）できる構成とする。</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <footer class="small" style="padding:10px 4px 30px; border-top: 1px solid var(--line); margin-top: 28px;">
+            文書名：コードラボ プログラミング学習 AI誤り分析アシスタント 仕様書（2026年12月21日 現行実装反映版）
+        </footer>
+
+    </div>
+</body>
+
+</html>
