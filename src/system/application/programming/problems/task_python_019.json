@@ -1,0 +1,60 @@
+{
+  "id": 19,
+  "taskId": "task_python_019",
+  "category": "loop",
+  "difficulty": "hard",
+  "diffLabel": "上級",
+  "title": "課題19: 偶数だけの合計",
+  "desc": "for文とif文を使い、1から10までのうち偶数だけを足し合わせて「偶数の合計: 30」と出力します。",
+  "time": "12分",
+  "expected": "偶数の合計: 30",
+  "code": "total = 0\nfor i in range(1, 11):\n    if i % 2 == 0:\n        total += i\nprint(\"偶数の合計: \" + str(total))\n",
+  "relatedDictIds": [
+    "for",
+    "if",
+    "print"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "for と if を使っていること",
+      "points": 20,
+      "checkType": "contains_keyword",
+      "tokens": [
+        "for",
+        "if"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "余り演算子（%）で偶数を判定していること",
+      "points": 15,
+      "checkType": "contains_any",
+      "tokens": [
+        "%"
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "print() 関数で合計を出力していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "偶数の合計: 30",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

@@ -48,16 +48,18 @@ function switchCardLanguage(itemId, lang, event) {
     cardEl.querySelectorAll('.card-lang-tab').forEach(tab => {
         const isCurrent = tab.getAttribute('data-lang') === lang;
         tab.className = isCurrent
-            ? 'card-lang-tab px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-600 text-white'
-            : 'card-lang-tab px-1.5 py-0.5 rounded text-[10px] font-bold text-slate-400 hover:text-white';
+            ? 'card-lang-tab px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-700 text-white'
+            : 'card-lang-tab px-1.5 py-0.5 rounded text-[10px] font-medium text-slate-400 hover:text-white';
     });
 
     const codeEl = cardEl.querySelector('.card-syntax-code');
     const noteEl = cardEl.querySelector('.card-syntax-note');
     const titleEl = cardEl.querySelector('.card-func-title');
+    const kanaEl = cardEl.querySelector('.card-func-kana');
     if (codeEl) codeEl.innerText = langData.example;
-    if (noteEl) noteEl.innerText = `💡 [${lang.toUpperCase()}] ${langData.note}`;
+    if (noteEl) noteEl.innerText = `[${lang.toUpperCase()}] ${langData.note}`;
     if (titleEl) titleEl.innerText = langData.name;
+    if (kanaEl) kanaEl.innerText = langData.kana || '';
 }
 
 function tryDictSnippetInEditor(id, event) {
@@ -78,6 +80,9 @@ function tryDictSnippetInEditor(id, event) {
                 : '';
             ed.value += `\n# --- [Python: ${pyData.name}] のサンプル ---\n${compareComment}${pyData.snippet}\n`;
             ed.scrollTop = ed.scrollHeight;
+            if (typeof commitEditorHistorySnapshot === 'function') {
+                commitEditorHistorySnapshot(true);
+            }
             updateLineNumbers();
             scheduleSyntaxCheck();
             if (activeMode === 'free' && typeof scheduleProjectFileSave === 'function') {
@@ -102,10 +107,10 @@ function jumpToTaskFromDict(taskId, event) {
 function setDictCategory(cat) {
     selectedDictCategory = cat;
     document.querySelectorAll('.dictcat-btn').forEach(btn => {
-        btn.className = 'dictcat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800';
+        btn.className = 'dictcat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.05] transition-colors';
     });
     const activeBtn = document.getElementById(`dictcat-${cat}`);
-    if (activeBtn) activeBtn.className = 'dictcat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400';
+    if (activeBtn) activeBtn.className = 'dictcat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-white/[0.08] text-slate-900 dark:text-white transition-colors';
     renderDictCards();
 }
 
@@ -113,8 +118,8 @@ function toggleDictFavoritesOnly() {
     showFavoritesOnly = !showFavoritesOnly;
     const btn = document.getElementById('dictFavFilterBtn');
     btn.className = showFavoritesOnly
-        ? 'px-2.5 py-1.5 bg-amber-500 text-white rounded-lg text-xs font-bold border border-amber-600 flex items-center gap-1 shadow-xs'
-        : 'px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-700 flex items-center gap-1';
+        ? 'h-8 px-3 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 rounded-lg text-xs font-semibold border border-slate-900 dark:border-slate-100 flex items-center gap-1.5 transition-colors'
+        : 'h-8 px-3 bg-white dark:bg-[#12161f] hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg text-xs font-medium border border-slate-900/[0.09] dark:border-white/[0.09] flex items-center gap-1.5 transition-colors';
     renderDictCards();
 }
 
@@ -184,7 +189,7 @@ function renderDictCards() {
     }
     notice.classList.add('hidden');
 
-    filtered.forEach(item => {
+    filtered.forEach((item, idx) => {
         const currentLangData = item.langs[currentSelectedLang] || item.langs.python;
 
         let relatedTasksHtml = '';
@@ -194,60 +199,61 @@ function renderDictCards() {
                 if (!tObj) return '';
                 const numLabel = String(tObj.id).padStart(2, '0');
                 return `
-                    <button type="button" onclick="jumpToTaskFromDict(${tObj.id}, event)" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800 transition-colors" title="「${escapeHtml(tObj.title)}」を解く">
-                        <span>課題${numLabel}</span>
-                        <i data-lucide="chevron-right" class="w-3 h-3"></i>
+                    <button type="button" onclick="jumpToTaskFromDict(${tObj.id}, event)" class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-900/[0.04] hover:bg-slate-900/[0.09] dark:bg-white/[0.06] dark:hover:bg-white/[0.11] text-slate-700 dark:text-slate-200 transition-colors tabular-nums" title="${escapeHtml(tObj.title)}">
+                        <span>${tHtml('dict.taskBadge', { num: numLabel })}</span>
                     </button>
                 `;
             }).join('');
 
             relatedTasksHtml = `
-                <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center gap-1.5 flex-wrap">
-                    <span class="text-[11px] font-bold text-slate-400 shrink-0">主な課題:</span>
+                <div class="pt-3 border-t border-slate-900/[0.06] dark:border-white/[0.06] flex items-center gap-1.5 flex-wrap">
+                    <span class="text-[11px] font-medium text-slate-400 shrink-0">${tHtml('dict.mainTasks')}</span>
                     <div class="flex flex-wrap gap-1">${taskBadges}</div>
                 </div>
             `;
         } else {
             relatedTasksHtml = `
-                <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
-                    <span>主な課題: 自由制作・応用</span>
+                <div class="pt-3 border-t border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-between text-[11px] text-slate-400">
+                    <span>${tHtml('dict.mainTasksFree')}</span>
                 </div>
             `;
         }
 
-        // 課題演習カードと同じ微角丸(5px)・フラット単色・すっきり3段構成へ統一
+        const localizedSummaryHtml = tHtml(`dictItems.${item.id}.summary`, {}, escapeHtml(item.summary));
+
         const card = document.createElement('div');
         card.id = `dictCard-${item.id}`;
-        card.className = 'focus-ring task-card-item bg-white dark:bg-slate-900 p-3 border border-slate-200/90 dark:border-slate-800/90 shadow-xs flex flex-col justify-between gap-2.5 min-w-0';
+        card.className = 'focus-ring task-card-item anim-card-stagger bg-white dark:bg-[#12161f] p-4 border border-slate-900/[0.08] dark:border-white/[0.08] flex flex-col justify-between gap-3.5 min-w-0';
+        card.style.setProperty('--anim-delay', `${Math.min(idx * 25, 250)}ms`);
         card.innerHTML = `
-            <div class="space-y-1 min-w-0">
+            <div class="space-y-1.5 min-w-0">
                 <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
-                        <h3 class="font-extrabold text-sm text-slate-900 dark:text-white font-mono card-func-title leading-snug truncate">${escapeHtml(currentLangData.name)}</h3>
-                        ${isKidMode ? `<span class="text-[10px] text-slate-400 block leading-tight">${escapeHtml(currentLangData.kana)}</span>` : ''}
+                        <h3 class="font-semibold text-[14px] text-slate-900 dark:text-white font-mono card-func-title leading-snug truncate">${escapeHtml(currentLangData.name)}</h3>
+                        ${isRubyEnabled ? `<span class="card-func-kana text-[10px] text-slate-400 block leading-tight">${escapeHtml(currentLangData.kana)}</span>` : ''}
                     </div>
                     <button type="button" onclick="toggleFavoriteItem('${item.id}', event)" aria-label="お気に入り登録" title="お気に入り登録" class="p-0.5 text-slate-400 hover:text-amber-400 transition-colors shrink-0">
                         <i data-lucide="star" class="w-4 h-4 ${item.isFavorite ? 'text-amber-400 fill-amber-400' : ''}"></i>
                     </button>
                 </div>
-                <p class="text-xs text-slate-500 dark:text-slate-400 truncate" title="${escapeHtml(item.summary)}">${escapeHtml(item.summary)}</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 truncate leading-relaxed">${localizedSummaryHtml}</p>
             </div>
 
-            <div class="space-y-1.5">
+            <div class="space-y-2">
                 <div class="flex items-center justify-between gap-1.5">
-                    <span class="text-[10px] font-bold text-slate-400">言語比較</span>
+                    <span class="text-[10px] font-medium text-slate-400">${tHtml('dict.langCompare')}</span>
                     <div class="flex bg-slate-900 p-0.5 rounded gap-0.5">
-                        <button type="button" onclick="switchCardLanguage('${item.id}', 'python', event)" data-lang="python" class="card-lang-tab px-1.5 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'python' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">Python</button>
-                        <button type="button" onclick="switchCardLanguage('${item.id}', 'java', event)" data-lang="java" class="card-lang-tab px-1.5 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'java' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">Java</button>
-                        <button type="button" onclick="switchCardLanguage('${item.id}', 'javascript', event)" data-lang="javascript" class="card-lang-tab px-1.5 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'javascript' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">JS</button>
-                        <button type="button" onclick="switchCardLanguage('${item.id}', 'c', event)" data-lang="c" class="card-lang-tab px-1.5 py-0.5 rounded text-[10px] font-bold ${currentSelectedLang === 'c' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">C</button>
+                        <button type="button" onclick="switchCardLanguage('${item.id}', 'python', event)" data-lang="python" class="card-lang-tab px-1.5 py-0.5 rounded text-[10px] font-semibold ${currentSelectedLang === 'python' ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-white'}">Python</button>
+                        <button type="button" onclick="switchCardLanguage('${item.id}', 'java', event)" data-lang="java" class="card-lang-tab px-1.5 py-0.5 rounded text-[10px] font-semibold ${currentSelectedLang === 'java' ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-white'}">Java</button>
+                        <button type="button" onclick="switchCardLanguage('${item.id}', 'javascript', event)" data-lang="javascript" class="card-lang-tab px-1.5 py-0.5 rounded text-[10px] font-semibold ${currentSelectedLang === 'javascript' ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-white'}">JS</button>
+                        <button type="button" onclick="switchCardLanguage('${item.id}', 'c', event)" data-lang="c" class="card-lang-tab px-1.5 py-0.5 rounded text-[10px] font-semibold ${currentSelectedLang === 'c' ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-white'}">C</button>
                     </div>
                 </div>
-                <div class="px-2.5 py-2 rounded bg-slate-900 text-slate-200 font-mono text-[11px] overflow-x-auto max-h-20">
+                <div class="px-3 py-2 rounded-lg bg-slate-950 text-slate-200 font-mono text-[11px] overflow-x-auto max-h-20">
                     <code class="card-syntax-code leading-snug whitespace-pre">${escapeHtml(currentLangData.example)}</code>
                 </div>
-                <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-snug line-clamp-2 card-syntax-note">
-                    💡 [${currentSelectedLang.toUpperCase()}] ${escapeHtml(currentLangData.note)}
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2 card-syntax-note">
+                    [${currentSelectedLang.toUpperCase()}] ${escapeHtml(currentLangData.note)}
                 </p>
             </div>
 
@@ -269,26 +275,32 @@ function renderSideDictCards() {
         let taskLinkHtml = '';
         if (item.relatedTaskIds && item.relatedTaskIds.length > 0) {
             const firstTaskId = item.relatedTaskIds[0];
+            const numLabel = String(firstTaskId).padStart(2, '0');
             taskLinkHtml = `
                 <button onclick="jumpToTaskFromDict(${firstTaskId}, event); toggleDetailPanel();" class="text-[9px] text-blue-600 dark:text-blue-400 font-bold hover:underline flex items-center gap-0.5">
-                    <span>課題0${firstTaskId}で挑戦</span>
+                    <span>${tHtml('dict.sideTaskLink', { num: numLabel })}</span>
                     <i data-lucide="chevron-right" class="w-2.5 h-2.5"></i>
                 </button>
             `;
         }
 
+        const localizedSummaryHtml = tHtml(`dictItems.${item.id}.summary`, {}, escapeHtml(item.summary));
+
         const card = document.createElement('div');
         card.className = 'p-2.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 rounded space-y-1.5';
         card.innerHTML = `
-            <div class="flex items-center justify-between">
-                <span class="font-bold text-xs text-brand-600 dark:text-brand-400 font-mono">${escapeHtml(currentLangData.name)}</span>
+            <div class="flex items-start justify-between gap-1">
+                <div class="min-w-0">
+                    <span class="font-bold text-xs text-brand-600 dark:text-brand-400 font-mono block leading-snug">${escapeHtml(currentLangData.name)}</span>
+                    ${isRubyEnabled && currentLangData.kana ? `<span class="text-[9px] text-slate-400 block leading-tight">${escapeHtml(currentLangData.kana)}</span>` : ''}
+                </div>
                 ${taskLinkHtml}
             </div>
             <div class="p-1.5 rounded bg-slate-900 text-slate-200 font-mono text-[10px]">
                 <code>${escapeHtml(currentLangData.example.split('\n')[0])}</code>
             </div>
             <div class="text-[9px] text-slate-400">
-                【${escapeHtml(item.summary)}】 (${currentSelectedLang.toUpperCase()})
+                【${localizedSummaryHtml}】 (${currentSelectedLang.toUpperCase()})
             </div>
         `;
         container.appendChild(card);
@@ -297,10 +309,10 @@ function renderSideDictCards() {
 }
 
 // ===================================================================
-// サイド辞書パネルのアコーディオン開閉制御（初期閉・閉じている間は上のパネルを下まで詰めて表示）
+// サイド辞書パネルのアコーディオン開閉制御（初期開・閉じている間は上のパネルを下まで詰めて表示）
 // ===================================================================
 
-let isDictAccordionOpen = false;
+let isDictAccordionOpen = true;
 
 /**
  * 辞書アコーディオンの見た目（開閉クラス・ARIA属性）を現在の状態へ同期する

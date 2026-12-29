@@ -908,9 +908,11 @@ function applyAutocompleteItem(index = autocompleteState.selectedIndex) {
     }
 
     editor.focus();
+    if (typeof commitEditorHistorySnapshot === 'function') commitEditorHistorySnapshot(true);
     editor.setRangeText(rawInsert, start, end, 'end');
     const nextCursorPos = start + cursorOffset;
     editor.setSelectionRange(nextCursorPos, nextCursorPos);
+    if (typeof commitEditorHistorySnapshot === 'function') commitEditorHistorySnapshot(true);
 
     hideAutocomplete();
 
@@ -935,8 +937,11 @@ function handleAutocompleteKeydown(e, editor) {
     const mode = getAutocompleteMode();
     if (mode === 'off') return false;
 
-    // Ctrl+Space でいつでも補完を手動表示
-    if (e.ctrlKey && e.code === 'Space') {
+    // カスタムショートカット（既定: Ctrl+Space）でいつでも補完を手動表示
+    const matchedAuto = typeof matchesShortcut === 'function'
+        ? matchesShortcut('autocomplete', e)
+        : (e.ctrlKey && e.code === 'Space');
+    if (matchedAuto) {
         e.preventDefault();
         updateAutocompleteForEditor(editor, true);
         return true;

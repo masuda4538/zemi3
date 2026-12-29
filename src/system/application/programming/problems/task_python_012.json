@@ -1,0 +1,62 @@
+{
+  "id": 12,
+  "taskId": "task_python_012",
+  "category": "calc",
+  "difficulty": "easy",
+  "diffLabel": "初級",
+  "title": "課題12: 3教科の平均点",
+  "desc": "変数 a(80), b(90), c(70) の平均を整数で計算し、「平均: 80」と出力します。",
+  "time": "6分",
+  "expected": "平均: 80",
+  "code": "a = 80\nb = 90\nc = 70\navg = (a + b + c) // 3\nprint(\"平均: \" + str(avg))\n",
+  "relatedDictIds": [
+    "print",
+    "str",
+    "int"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "変数 a, b, c を定義・使用していること",
+      "points": 20,
+      "checkType": "contains_identifier",
+      "tokens": [
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "割り算（// または /）で平均を計算していること",
+      "points": 15,
+      "checkType": "contains_any",
+      "tokens": [
+        "//",
+        "/"
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "print() 関数で平均を出力していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "平均: 80",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

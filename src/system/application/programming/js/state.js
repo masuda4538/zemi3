@@ -2,7 +2,9 @@
 // 共有状態変数 & ゼミ共通基盤 / Tauri v2 通信・共通ユーティリティ・履歴永続化
 // ===================================================================
 
-let isKidMode = true;
+let audienceMode = 'adult'; // 'adult' | 'kid_high' | 'kid_low'
+let isKidMode = false;
+let isRubyEnabled = false;
 let isDetailOpen = false;
 let activeMode = 'task';
 let currentProjectKey = 'janken_game';
@@ -18,6 +20,9 @@ let selectedCategory = 'all';
 let selectedDifficulty = 'all';
 let selectedCompletionFilter = 'all'; // 'all' | 'incomplete' | 'completed'
 let selectedHistoryStatusFilter = 'all'; // 'all' | 'passed' | 'runtime' | 'logic' | 'other'
+let historyCalendarYear = new Date().getFullYear();
+let historyCalendarMonth = new Date().getMonth(); // 0-11
+let selectedHistoryDateKey = null; // 'YYYY/MM/DD' | null
 let resumeFloatingDismissed = false;
 
 // AI 段階的ヒント・実行回数連動の段階解放管理（0: 未取得 -> 1: 着眼点 -> 2: 原因・考え方 -> 3: 具体的な修正コード）
@@ -364,6 +369,7 @@ function escapeHtml(str) {
 
 function formatHintMarkdown(text) {
     return escapeHtml(text)
+        .replace(/&lt;ruby&gt;([^&<>]+?)&lt;rt&gt;([^&<>]+?)&lt;\/rt&gt;&lt;\/ruby&gt;/g, '<ruby>$1<rt>$2</rt></ruby>')
         .replace(/```python\s*([\s\S]*?)```/g, '<pre class="bg-slate-900 text-emerald-300 p-2 rounded my-1.5 font-mono text-[11px] overflow-x-auto whitespace-pre-wrap">$1</pre>')
         .replace(/```([\s\S]*?)```/g, '<pre class="bg-slate-900 text-slate-200 p-2 rounded my-1.5 font-mono text-[11px] overflow-x-auto whitespace-pre-wrap">$1</pre>')
         .replace(/\*\*(.*?)\*\*/g, '<strong class="text-slate-900 dark:text-white">$1</strong>')
@@ -510,6 +516,7 @@ function recordStudyLog(entry) {
         errorFile: entry.errorFile || null,
         errorLine: entry.errorLine || null,
         codeHash: entry.codeHash || null,
+        codeSnippet: String(entry.codeForHash || lastRunState?.code || '').slice(0, 6000),
         memo: entry.memo || '',
         syncStatus: entry.syncStatus || 'pending',
         syncError: null
@@ -740,11 +747,11 @@ function classifyHistoryRecordBucket(rec) {
 function setHistoryStatusFilter(filter) {
     selectedHistoryStatusFilter = filter || 'all';
     document.querySelectorAll('.hist-filter-btn').forEach(btn => {
-        btn.className = 'hist-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all';
+        btn.className = 'hist-filter-btn px-3 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors';
     });
     const activeBtn = document.getElementById(`histFilter-${selectedHistoryStatusFilter}`);
     if (activeBtn) {
-        activeBtn.className = 'hist-filter-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-brand-600 text-white shadow-xs transition-all';
+        activeBtn.className = 'hist-filter-btn px-3 py-1 rounded-md text-xs font-semibold bg-white dark:bg-slate-800 text-slate-900 dark:text-white transition-colors';
     }
     renderStudyHistory();
 }
@@ -763,172 +770,450 @@ function formatTimeOnly(isoStr) {
     return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function formatDateKeyFromParts(year, monthIndex, day) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${year}/${pad(monthIndex + 1)}/${pad(day)}`;
+}
+
+function parseDateKeyParts(dateKey) {
+    if (!dateKey || typeof dateKey !== 'string') return null;
+    const m = dateKey.match(/^(\d{4})\/(\d{2})\/(\d{2})$/);
+    if (!m) return null;
+    return {
+        year: Number(m[1]),
+        monthIndex: Number(m[2]) - 1,
+        day: Number(m[3])
+    };
+}
+
 /**
- * 学習履歴サマリーカードと日付グループ一覧を描画する
+ * 履歴画面を開いたときの初期状態へ整える（今月のカレンダーを先に出し、今日の日付をハイライト表示する）
+ */
+function resetHistoryCalendarSelection() {
+    selectedHistoryDateKey = null;
+    const now = new Date();
+    historyCalendarYear = now.getFullYear();
+    historyCalendarMonth = now.getMonth();
+}
+
+/**
+ * カレンダーの表示月を前後へ移動する
+ * @param {number} delta
+ */
+function changeHistoryCalendarMonth(delta) {
+    const d = new Date(historyCalendarYear, historyCalendarMonth + delta, 1);
+    historyCalendarYear = d.getFullYear();
+    historyCalendarMonth = d.getMonth();
+    renderStudyHistory();
+}
+
+/**
+ * カレンダーの表示月を今月へ戻す
+ */
+function jumpHistoryCalendarToday() {
+    const now = new Date();
+    historyCalendarYear = now.getFullYear();
+    historyCalendarMonth = now.getMonth();
+    renderStudyHistory();
+}
+
+/**
+ * 最新の記録がある日付へ移動して選択表示する
+ */
+function jumpHistoryCalendarLatest() {
+    const filtered = studyHistoryRecords.filter(rec => {
+        if (selectedHistoryStatusFilter === 'all') return true;
+        return classifyHistoryRecordBucket(rec) === selectedHistoryStatusFilter;
+    });
+    const targetRec = filtered[0] || studyHistoryRecords[0];
+    if (!targetRec) return;
+    const dateKey = getDateGroupKey(targetRec.timestamp);
+    const parts = parseDateKeyParts(dateKey);
+    if (parts) {
+        historyCalendarYear = parts.year;
+        historyCalendarMonth = parts.monthIndex;
+    }
+    selectHistoryCalendarDate(dateKey);
+}
+
+/**
+ * カレンダー上の日付を選択して、その日の実行結果・エラー詳細画面へ切り替える
+ * @param {string} dateKey
+ */
+function selectHistoryCalendarDate(dateKey, recordSwipe = true) {
+    if (recordSwipe && selectedHistoryDateKey !== (dateKey || null) && typeof recordNavHistoryStep === 'function') {
+        recordNavHistoryStep();
+    }
+    selectedHistoryDateKey = dateKey || null;
+    renderStudyHistory();
+    const historyView = document.getElementById('view-history-container');
+    if (historyView) historyView.scrollTop = 0;
+}
+
+/**
+ * カレンダーの日付選択を解除してカレンダー画面へ戻る
+ */
+function clearHistoryCalendarSelection(recordSwipe = true) {
+    if (recordSwipe && selectedHistoryDateKey && typeof recordNavHistoryStep === 'function') {
+        recordNavHistoryStep();
+    }
+    selectedHistoryDateKey = null;
+    renderStudyHistory();
+    const historyView = document.getElementById('view-history-container');
+    if (historyView) historyView.scrollTop = 0;
+}
+
+/**
+ * 学習履歴の月間カレンダーを描画する
+ * @param {Map<string, Array>} dateGroups
+ * @param {string|null} latestDateKey
+ */
+function renderHistoryCalendar(dateGroups, latestDateKey) {
+    const monthLabelEl = document.getElementById('historyCalendarMonthLabel');
+    const weekdaysEl = document.getElementById('historyCalendarWeekdays');
+    const gridEl = document.getElementById('historyCalendarGrid');
+    const latestBtn = document.getElementById('btnHistoryJumpLatest');
+    if (!gridEl) return;
+
+    if (monthLabelEl) {
+        monthLabelEl.innerHTML = tHtml('history.calendarMonthLabel', {
+            year: historyCalendarYear,
+            month: historyCalendarMonth + 1
+        });
+    }
+    if (latestBtn) {
+        latestBtn.classList.toggle('hidden', !latestDateKey);
+    }
+
+    if (weekdaysEl) {
+        const weekdays = t('history.calendarWeekdays').split(',');
+        weekdaysEl.innerHTML = weekdays.map((label, idx) => {
+            const colorCls = idx === 0
+                ? 'text-rose-500 dark:text-rose-400'
+                : (idx === 6 ? 'text-sky-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400');
+            return `<div class="py-1 text-[11px] font-extrabold ${colorCls}">${escapeHtml(label)}</div>`;
+        }).join('');
+    }
+
+    const firstDayOfWeek = new Date(historyCalendarYear, historyCalendarMonth, 1).getDay();
+    const daysInMonth = new Date(historyCalendarYear, historyCalendarMonth + 1, 0).getDate();
+    const todayKey = getDateGroupKey(new Date().toISOString());
+
+    const cells = [];
+    for (let i = 0; i < firstDayOfWeek; i++) {
+        cells.push('<div class="h-full min-h-[56px] rounded-xl bg-slate-50/40 dark:bg-slate-950/30 border border-transparent"></div>');
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+        const dateKey = formatDateKeyFromParts(historyCalendarYear, historyCalendarMonth, day);
+        const dayRecs = dateGroups.get(dateKey) || [];
+        const hasRecs = dayRecs.length > 0;
+        const isToday = dateKey === todayKey;
+        const isSelected = selectedHistoryDateKey === dateKey;
+        const dow = (firstDayOfWeek + day - 1) % 7;
+
+        let passedCount = 0;
+        let runtimeCount = 0;
+        let logicCount = 0;
+        let otherCount = 0;
+        dayRecs.forEach(r => {
+            const b = classifyHistoryRecordBucket(r);
+            if (b === 'passed') passedCount++;
+            else if (b === 'runtime') runtimeCount++;
+            else if (b === 'logic') logicCount++;
+            else otherCount++;
+        });
+
+        const dots = [];
+        if (passedCount > 0) dots.push('<span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span>');
+        if (runtimeCount > 0) dots.push('<span class="w-2 h-2 rounded-full bg-rose-500 inline-block"></span>');
+        if (logicCount > 0) dots.push('<span class="w-2 h-2 rounded-full bg-amber-500 inline-block"></span>');
+        if (otherCount > 0) dots.push('<span class="w-2 h-2 rounded-full bg-slate-400 inline-block"></span>');
+
+        const dayNumColor = isSelected || isToday
+            ? 'text-brand-600 dark:text-brand-400'
+            : (dow === 0 ? 'text-rose-500 dark:text-rose-400' : (dow === 6 ? 'text-sky-600 dark:text-sky-400' : 'text-slate-700 dark:text-slate-200'));
+
+        const cellCls = isSelected
+            ? 'history-cal-cell-selected border border-brand-500 bg-brand-500/[0.08] dark:bg-brand-500/[0.14]'
+            : isToday
+                ? 'history-cal-cell-today border border-brand-500/60 bg-brand-500/[0.05] dark:bg-brand-500/[0.10]'
+                : hasRecs
+                    ? 'border border-slate-900/[0.10] dark:border-white/[0.10] bg-slate-900/[0.025] dark:bg-white/[0.04] hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.07]'
+                    : 'border border-slate-900/[0.06] dark:border-white/[0.06] bg-white dark:bg-[#12161f] hover:bg-slate-50 dark:hover:bg-white/[0.03]';
+
+        const dayNumHtml = isToday
+            ? `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-semibold font-mono tabular-nums">${day}</span>`
+            : `<span class="text-xs font-semibold font-mono tabular-nums ${dayNumColor}">${day}</span>`;
+
+        const todayBadge = isToday
+            ? `<span class="px-1.5 py-0.5 rounded bg-brand-500/10 text-brand-600 dark:text-brand-400 text-[9px] font-semibold leading-none">${tHtml('history.calendarTodayTag')}</span>`
+            : '';
+
+        const countBadgeHtml = hasRecs
+            ? `<span class="text-[10px] font-medium text-slate-500 dark:text-slate-400 font-mono tabular-nums">${tHtml('history.countItems', { count: dayRecs.length })}</span>`
+            : '';
+
+        cells.push(`
+            <button type="button" onclick="selectHistoryCalendarDate('${dateKey}')"
+                class="history-cal-cell h-full min-h-[56px] p-2.5 rounded-lg text-left flex flex-col justify-between cursor-pointer ${cellCls}">
+                <div class="flex items-center justify-between gap-1 w-full">
+                    ${dayNumHtml}
+                    ${todayBadge}
+                </div>
+                <div class="flex items-center justify-between gap-1 w-full mt-1">
+                    <div class="flex items-center gap-1 flex-wrap">${dots.join('')}</div>
+                    ${countBadgeHtml}
+                </div>
+            </button>
+        `);
+    }
+
+    const totalCells = firstDayOfWeek + daysInMonth;
+    const rowCount = Math.ceil(totalCells / 7);
+    const trailing = (7 - (totalCells % 7)) % 7;
+    for (let i = 0; i < trailing; i++) {
+        cells.push('<div class="h-full min-h-[56px] rounded-xl bg-slate-50/40 dark:bg-slate-950/30 border border-transparent"></div>');
+    }
+
+    gridEl.style.gridTemplateRows = `repeat(${rowCount}, minmax(0, 1fr))`;
+    gridEl.innerHTML = cells.join('');
+    gridEl.classList.remove('anim-calendar-grid');
+    void gridEl.offsetWidth;
+    gridEl.classList.add('anim-calendar-grid');
+}
+
+/**
+ * 学習履歴の月間カレンダー画面 ↔ 選択日の実行結果/エラー詳細画面を切り替えて描画する
  */
 function renderStudyHistory() {
+    const calendarSec = document.getElementById('historyCalendarSection');
     const container = document.getElementById('historyGroupedContainer');
     const countBadge = document.getElementById('historyCountBadge');
     const filteredLabel = document.getElementById('historyFilteredCountLabel');
     if (countBadge) {
-        countBadge.innerText = `${studyHistoryRecords.length} 件`;
+        countBadge.innerHTML = tHtml('history.countItems', { count: studyHistoryRecords.length });
     }
     updateHistorySyncSummaryBadge();
     refreshGuestMergeBanner();
-
-    // サマリーカード更新
-    const clearedEl = document.getElementById('historySummaryCleared');
-    const totalRunsEl = document.getElementById('historySummaryTotalRuns');
-    const topErrEl = document.getElementById('historySummaryTopError');
-    const lastDateEl = document.getElementById('historySummaryLastDate');
-
-    const passedIds = getPassedTaskIds();
-    const totalTasksCount = (typeof tasks !== 'undefined' && Array.isArray(tasks)) ? tasks.length : 10;
-    const clearedCount = passedIds.filter(id =>
-        typeof tasks === 'undefined' || tasks.some(t => t.id === id)
-    ).length;
-
-    if (clearedEl) clearedEl.innerText = `${clearedCount} / ${totalTasksCount} 問`;
-    if (totalRunsEl) totalRunsEl.innerText = `${studyHistoryRecords.length} 回`;
-
-    if (topErrEl) {
-        const errCounts = {};
-        studyHistoryRecords.forEach(r => {
-            if (r.errorType && r.errorType !== 'AIError') {
-                errCounts[r.errorType] = (errCounts[r.errorType] || 0) + 1;
-            }
-        });
-        const sortedErrs = Object.entries(errCounts).sort((a, b) => b[1] - a[1]);
-        topErrEl.innerText = sortedErrs.length > 0
-            ? `${formatErrorTypeLabel(sortedErrs[0][0])} (${sortedErrs[0][1]}回)`
-            : 'まだなし';
-    }
-
-    if (lastDateEl) {
-        lastDateEl.innerText = studyHistoryRecords.length > 0
-            ? formatDisplayTimestamp(studyHistoryRecords[0].timestamp)
-            : '—';
-    }
-
-    if (!container) return;
 
     const filtered = studyHistoryRecords.filter(rec => {
         if (selectedHistoryStatusFilter === 'all') return true;
         return classifyHistoryRecordBucket(rec) === selectedHistoryStatusFilter;
     });
 
+    // 日付ごとにグルーピング（カレンダーのドット表示と選択日の詳細画面の両方に使用）
+    const dateGroups = new Map();
+    filtered.forEach(rec => {
+        const dKey = getDateGroupKey(rec.timestamp);
+        if (!dateGroups.has(dKey)) dateGroups.set(dKey, []);
+        dateGroups.get(dKey).push(rec);
+    });
+
+    const latestFilteredDateKey = filtered.length > 0 ? getDateGroupKey(filtered[0].timestamp) : null;
+    renderHistoryCalendar(dateGroups, latestFilteredDateKey);
+
     if (filteredLabel) {
-        filteredLabel.innerText = `${filtered.length} 件表示`;
+        const activeCount = selectedHistoryDateKey
+            ? (dateGroups.get(selectedHistoryDateKey)?.length || 0)
+            : filtered.length;
+        filteredLabel.innerHTML = tHtml('history.countDisplayed', { count: activeCount });
     }
 
-    if (filtered.length === 0) {
-        container.innerHTML = `
-            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 p-8 text-center text-xs text-slate-400">
-                ${studyHistoryRecords.length === 0
-                    ? 'まだ学習履歴がありません。課題や自由制作を実行すると日付ごとに自動記録されます。'
-                    : 'この条件に一致する履歴はありません。'}
-            </div>
-        `;
+    if (!container) return;
+
+    // 1. 日付未選択時：絞り込みバー＋カレンダー画面のみ表示（下の案内カード等は表示しない）
+    if (!selectedHistoryDateKey) {
+        if (calendarSec) calendarSec.classList.remove('hidden');
+        container.classList.add('hidden');
+        container.innerHTML = '';
+        if (window.lucide) lucide.createIcons();
         return;
     }
 
-    // 日付ごとにグルーピング
+    // 2. 日付選択時：カレンダーを隠し、その日の実行結果・エラー詳細を別画面として表示
+    if (calendarSec) calendarSec.classList.add('hidden');
+    container.classList.remove('hidden');
+
     const todayKey = getDateGroupKey(new Date().toISOString());
-    const groups = new Map();
-    filtered.forEach(rec => {
-        const dKey = getDateGroupKey(rec.timestamp);
-        if (!groups.has(dKey)) groups.set(dKey, []);
-        groups.get(dKey).push(rec);
-    });
+    const recs = dateGroups.get(selectedHistoryDateKey) || [];
+    const dateHeadingHtml = selectedHistoryDateKey === todayKey
+        ? `${escapeHtml(selectedHistoryDateKey)}${tHtml('history.selectedDayTodaySuffix')}`
+        : escapeHtml(selectedHistoryDateKey);
+
+    const backBtnHtml = `
+        <button type="button" onclick="clearHistoryCalendarSelection()"
+            class="focus-ring h-8 px-3 rounded-lg bg-white dark:bg-[#12161f] hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-900/[0.09] dark:border-white/[0.09] text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors">
+            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+            <span>${tHtml('history.selectedDayClearBtn')}</span>
+        </button>
+    `;
+
+    if (recs.length === 0) {
+        container.innerHTML = `
+            <div class="anim-panel-reveal bg-white dark:bg-[#12161f] rounded-xl border border-slate-900/[0.08] dark:border-white/[0.08] overflow-hidden">
+                <div class="px-5 py-3.5 border-b border-slate-900/[0.07] dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-2.5">
+                    <div class="flex items-center gap-3 flex-wrap">
+                        ${backBtnHtml}
+                        <span class="text-sm font-semibold text-slate-900 dark:text-white font-mono tabular-nums">${dateHeadingHtml}</span>
+                    </div>
+                </div>
+                <div class="p-12 text-center text-xs text-slate-400">
+                    ${tHtml('history.selectedDayEmpty', { date: selectedHistoryDateKey })}
+                </div>
+            </div>
+        `;
+        if (window.lucide) lucide.createIcons();
+        return;
+    }
 
     const syncBadgeMap = {
-        synced: { text: '同期済み', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' },
-        pending: { text: '同期待ち', cls: 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' },
-        failed: { text: '同期失敗', cls: 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' }
+        synced: { text: tHtml('history.syncSynced'), cls: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' },
+        pending: { text: tHtml('history.syncPending'), cls: 'bg-amber-500/10 text-amber-700 dark:text-amber-400' },
+        failed: { text: tHtml('history.syncFailed'), cls: 'bg-rose-500/10 text-rose-700 dark:text-rose-400' }
     };
 
-    const htmlBlocks = [];
-    groups.forEach((recs, dateKey) => {
-        const dateHeading = dateKey === todayKey ? `${dateKey}（本日）` : dateKey;
-        const rowsHtml = recs.map(rec => {
-            const bucket = classifyHistoryRecordBucket(rec);
-            const statusStyle = bucket === 'passed'
-                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800'
-                : bucket === 'runtime'
-                    ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-200/80 dark:border-rose-800'
-                    : bucket === 'logic'
-                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800'
-                        : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700';
+    const rowsHtml = recs.map((rec, rowIdx) => {
+        const bucket = classifyHistoryRecordBucket(rec);
+        const statusStyle = bucket === 'passed'
+            ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
+            : bucket === 'runtime'
+                ? 'bg-rose-500/12 text-rose-700 dark:text-rose-400'
+                : bucket === 'logic'
+                    ? 'bg-amber-500/12 text-amber-700 dark:text-amber-400'
+                    : 'bg-slate-900/[0.05] dark:bg-white/[0.07] text-slate-600 dark:text-slate-300';
 
-            const sync = syncBadgeMap[rec.syncStatus] || syncBadgeMap.pending;
-            const scoreLabel = typeof rec.score === 'number' ? ` ${rec.score}点` : '';
-            const syncTitle = rec.syncError ? ` title="${escapeHtml(rec.syncError)}"` : '';
-            const jumpTarget = resolveHistoryJumpTarget(rec);
+        const sync = syncBadgeMap[rec.syncStatus] || syncBadgeMap.pending;
+        const scoreLabel = typeof rec.score === 'number' ? ` ${t('history.scoreUnit', { score: rec.score })}` : '';
+        const syncTitle = rec.syncError ? ` title="${escapeHtml(rec.syncError)}"` : '';
+        const jumpTarget = resolveHistoryJumpTarget(rec);
 
-            let jumpBtnHtml = '';
-            if (jumpTarget?.type === 'task') {
-                if (!rec.isPassed) {
-                    jumpBtnHtml = `
-                        <button type="button" onclick="jumpToHistoryRecord('${escapeHtml(rec.recordId)}')" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold flex items-center gap-1 shadow-xs transition-all active:scale-95">
-                            <i data-lucide="rotate-cw" class="w-3 h-3"></i>
-                            <span>この課題を開く（再挑戦）</span>
-                        </button>
-                    `;
-                } else {
-                    jumpBtnHtml = `
-                        <button type="button" onclick="jumpToHistoryRecord('${escapeHtml(rec.recordId)}')" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-colors">
-                            <i data-lucide="external-link" class="w-3 h-3"></i>
-                            <span>課題を開く</span>
-                        </button>
-                    `;
-                }
-            } else if (jumpTarget?.type === 'free') {
-                const freeBtnStyle = !rec.isPassed
-                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
-                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200';
-                const freeBtnText = !rec.isPassed ? 'この制作を開く（修正）' : '制作を開く';
+        const displayTitleHtml = (jumpTarget?.type === 'task' && typeof getLocalizedTaskTitleHtml === 'function')
+            ? getLocalizedTaskTitleHtml(jumpTarget.task)
+            : escapeHtml(rec.title);
+
+        let jumpBtnHtml = '';
+        if (jumpTarget?.type === 'task') {
+            if (!rec.isPassed) {
                 jumpBtnHtml = `
-                    <button type="button" onclick="jumpToHistoryRecord('${escapeHtml(rec.recordId)}')" class="px-2.5 py-1 ${freeBtnStyle} rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all active:scale-95">
-                        <i data-lucide="folder-open" class="w-3 h-3"></i>
-                        <span>${freeBtnText}</span>
+                    <button type="button" onclick="jumpToHistoryRecord('${escapeHtml(rec.recordId)}')" class="px-3 py-1 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 rounded-md text-[11px] font-semibold transition-colors">
+                        <span>${tHtml('history.retryTaskBtn')}</span>
+                    </button>
+                `;
+            } else {
+                jumpBtnHtml = `
+                    <button type="button" onclick="jumpToHistoryRecord('${escapeHtml(rec.recordId)}')" class="px-2.5 py-1 bg-transparent hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] text-slate-600 dark:text-slate-300 border border-slate-900/[0.09] dark:border-white/[0.09] rounded-md text-[11px] font-medium transition-colors">
+                        <span>${tHtml('history.openTaskBtn')}</span>
                     </button>
                 `;
             }
+        } else if (jumpTarget?.type === 'free') {
+            const freeBtnStyle = !rec.isPassed
+                ? 'bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 font-semibold'
+                : 'bg-transparent hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] text-slate-600 dark:text-slate-300 border border-slate-900/[0.09] dark:border-white/[0.09] font-medium';
+            const freeBtnText = !rec.isPassed ? tHtml('history.retryFreeBtn') : tHtml('history.openFreeBtn');
+            jumpBtnHtml = `
+                <button type="button" onclick="jumpToHistoryRecord('${escapeHtml(rec.recordId)}')" class="px-2.5 py-1 ${freeBtnStyle} rounded-md text-[11px] transition-colors">
+                    <span>${freeBtnText}</span>
+                </button>
+            `;
+        }
 
-            return `
-                <div class="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+        const hasCode = Boolean((rec.codeSnippet || '').trim());
+        const recDomId = `histCodeBox-${String(rec.recordId).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+        const toggleCodeBtnHtml = hasCode
+            ? `<button type="button" onclick="toggleHistoryCodePreview('${escapeHtml(rec.recordId)}', this)"
+                    class="px-2.5 py-1 bg-transparent hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] text-slate-600 dark:text-slate-300 border border-slate-900/[0.09] dark:border-white/[0.09] rounded-md text-[11px] font-medium transition-colors">
+                    <span class="hist-code-btn-label">${tHtml('history.showCodeBtn')}</span>
+               </button>`
+            : '';
+
+        const highlightedCodeHtml = hasCode
+            ? (typeof highlightPythonCode === 'function' ? highlightPythonCode(rec.codeSnippet) : escapeHtml(rec.codeSnippet))
+            : `<span class="text-slate-500">${tHtml('history.codeEmptyNote')}</span>`;
+
+        return `
+            <div class="anim-list-item px-5 py-4 space-y-2.5 hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors" style="--anim-delay:${Math.min(rowIdx * 30, 240)}ms">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <div class="min-w-0 flex-1 space-y-1">
                         <div class="flex items-center gap-2 flex-wrap">
-                            <span class="text-[11px] font-mono text-slate-400">${escapeHtml(formatTimeOnly(rec.timestamp))}</span>
-                            <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${statusStyle}">${escapeHtml(rec.statusText)}${escapeHtml(scoreLabel)}</span>
-                            <span class="text-xs font-bold text-slate-900 dark:text-white truncate">${escapeHtml(rec.title)}</span>
+                            <span class="text-[11px] font-mono text-slate-400 tabular-nums">${escapeHtml(formatTimeOnly(rec.timestamp))}</span>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-semibold tabular-nums ${statusStyle}">${escapeHtml(rec.statusText)}${escapeHtml(scoreLabel)}</span>
+                            <span class="text-[13px] font-semibold text-slate-900 dark:text-white truncate">${displayTitleHtml}</span>
                         </div>
-                        <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed pl-0 sm:pl-12">${escapeHtml(rec.memo || '記録あり')}</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed pl-0 sm:pl-12">${escapeHtml(rec.memo || t('history.memoDefault'))}</p>
                     </div>
                     <div class="flex items-center gap-2 shrink-0 self-end sm:self-center flex-wrap justify-end">
+                        ${toggleCodeBtnHtml}
                         ${jumpBtnHtml}
-                        ${rec.errorType ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">${escapeHtml(formatErrorTypeLabel(rec.errorType))}</span>` : ''}
-                        <span class="px-1.5 py-0.5 rounded ${sync.cls} text-[10px] font-bold"${syncTitle}>${sync.text}</span>
+                        ${rec.errorType ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900/[0.04] dark:bg-white/[0.06] text-slate-500 dark:text-slate-400">${escapeHtml(formatErrorTypeLabel(rec.errorType))}</span>` : ''}
+                        <span class="px-1.5 py-0.5 rounded ${sync.cls} text-[10px] font-medium"${syncTitle}>${sync.text}</span>
                     </div>
                 </div>
-            `;
-        }).join('');
-
-        htmlBlocks.push(`
-            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs overflow-hidden">
-                <div class="px-4 py-2 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
-                    <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200 font-mono">📅 ${escapeHtml(dateHeading)}</span>
-                    <span class="text-[10px] font-bold text-slate-400">${recs.length} 件</span>
-                </div>
-                <div class="divide-y divide-slate-100 dark:divide-slate-800/80">
-                    ${rowsHtml}
-                </div>
+                ${hasCode ? `
+                <div id="${recDomId}" class="hidden anim-panel-reveal ml-0 sm:ml-12 rounded-lg bg-slate-950 border border-slate-800 overflow-hidden">
+                    <div class="px-3 py-1.5 bg-slate-900 border-b border-slate-800 flex items-center justify-between text-[10px]">
+                        <span class="font-mono text-slate-400 font-medium">Python Code</span>
+                        <button type="button" onclick="copyHistoryRecordCode('${escapeHtml(rec.recordId)}', this)"
+                            class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium transition-colors">
+                            ${tHtml('history.copyCodeBtn')}
+                        </button>
+                    </div>
+                    <pre class="code-font text-xs p-3 text-slate-100 overflow-x-auto max-h-60 leading-relaxed whitespace-pre">${highlightedCodeHtml}</pre>
+                </div>` : ''}
             </div>
-        `);
-    });
+        `;
+    }).join('');
 
-    container.innerHTML = htmlBlocks.join('');
+    container.innerHTML = `
+        <div class="anim-panel-reveal bg-white dark:bg-[#12161f] rounded-xl border border-slate-900/[0.08] dark:border-white/[0.08] overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-900/[0.07] dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-2.5">
+                <div class="flex items-center gap-3 flex-wrap">
+                    ${backBtnHtml}
+                    <span class="text-sm font-semibold text-slate-900 dark:text-white font-mono tabular-nums">${dateHeadingHtml}</span>
+                </div>
+                <span class="text-xs font-medium text-slate-400 tabular-nums">${tHtml('history.countItems', { count: recs.length })}</span>
+            </div>
+            <div class="divide-y divide-slate-100 dark:divide-slate-800/80">
+                ${rowsHtml}
+            </div>
+        </div>
+    `;
     if (window.lucide) lucide.createIcons();
+}
+
+/**
+ * 履歴行のコードプレビューを展開／折りたたみする
+ */
+function toggleHistoryCodePreview(recordId, btnEl) {
+    const domId = `histCodeBox-${String(recordId).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    const box = document.getElementById(domId);
+    if (!box) return;
+    const willOpen = box.classList.contains('hidden');
+    box.classList.toggle('hidden', !willOpen);
+    const labelEl = btnEl?.querySelector('.hist-code-btn-label');
+    if (labelEl) {
+        labelEl.innerHTML = willOpen ? tHtml('history.hideCodeBtn') : tHtml('history.showCodeBtn');
+    }
+}
+
+/**
+ * 履歴行に保存されたコードをクリップボードへコピーする
+ */
+async function copyHistoryRecordCode(recordId, btnEl) {
+    const rec = studyHistoryRecords.find(r => r.recordId === recordId);
+    if (!rec || !rec.codeSnippet) return;
+    try {
+        await navigator.clipboard.writeText(rec.codeSnippet);
+        if (btnEl) {
+            btnEl.innerHTML = tHtml('history.copiedCodeBtn');
+            setTimeout(() => {
+                btnEl.innerHTML = tHtml('history.copyCodeBtn');
+            }, 1400);
+        }
+    } catch (e) {
+        console.warn('コードコピー失敗:', e);
+    }
 }
 
 /**
@@ -1004,6 +1289,7 @@ async function jumpToHistoryRecord(recordId) {
 function clearStudyHistory() {
     if (!confirm('保存されている学習履歴をすべて削除しますか？')) return;
     studyHistoryRecords = [];
+    selectedHistoryDateKey = null;
     saveStudyHistory();
     sqliteClearStudyLogsOnDisk();
     renderStudyHistory();
@@ -1127,9 +1413,15 @@ function sqliteSaveSetting(settingKey, value) {
 }
 
 const SQLITE_MIRRORED_SETTING_KEYS = [
+    'codelab_audience_mode',
+    'codelab_ruby_enabled',
     'codelab_kid_mode',
+    'codelab_audience_mode',
+    'codelab_ruby_enabled',
+    'codelab_sound_enabled',
     'codelab_theme',
     'codelab_editor_pref',
+    'codelab_shortcuts',
     'codelab_ai_pref',
     'codelab_layout',
     'codelab_custom_layouts',

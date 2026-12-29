@@ -1,12 +1,15 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::fs;
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -20,6 +23,133 @@ const DEFAULT_MODEL_NAME: &str = "gemma3:4b";
 static ACTIVE_MODEL_NAME: OnceLock<Mutex<String>> = OnceLock::new();
 static ACTIVE_MODEL_LOADED: AtomicBool = AtomicBool::new(false);
 static GGUF_REGISTER_BUSY: AtomicBool = AtomicBool::new(false);
+static AI_CANCEL_EPOCH: AtomicU64 = AtomicU64::new(0);
+static AI_CANCEL_WAKERS: OnceLock<Mutex<Vec<Waker>>> = OnceLock::new();
+
+fn ai_cancel_wakers() -> &'static Mutex<Vec<Waker>> {
+    AI_CANCEL_WAKERS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+/// 実行中の AI 推論（ヒント・チャット・採点）のキャンセル世代を返す
+fn current_ai_cancel_epoch() -> u64 {
+    AI_CANCEL_EPOCH.load(Ordering::SeqCst)
+}
+
+/// ページ移動時などに進行中のローカル AI リクエストを即座に中断する
+#[tauri::command]
+pub fn cancel_ai_execution() -> u64 {
+    let next = AI_CANCEL_EPOCH.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
+    if let Ok(mut wakers) = ai_cancel_wakers().lock() {
+        for w in std::mem::take(&mut *wakers) {
+            w.wake();
+        }
+    }
+    next
+}
+
+struct CancellableAiFuture<T> {
+    epoch: u64,
+    inner: Pin<Box<dyn Future<Output = T> + Send>>,
+}
+
+impl<T> Future for CancellableAiFuture<T> {
+    type Output = Result<T, ()>;
+
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        if AI_CANCEL_EPOCH.load(Ordering::SeqCst) != self.epoch {
+            return Poll::Ready(Err(()));
+        }
+        if let Poll::Ready(val) = self.inner.as_mut().poll(cx) {
+            return Poll::Ready(Ok(val));
+        }
+        if let Ok(mut wakers) = ai_cancel_wakers().lock() {
+            if !wakers.iter().any(|w| w.will_wake(cx.waker())) {
+                wakers.push(cx.waker().clone());
+            }
+        }
+        if AI_CANCEL_EPOCH.load(Ordering::SeqCst) != self.epoch {
+            return Poll::Ready(Err(()));
+        }
+        Poll::Pending
+    }
+}
+
+async fn run_cancellable_ai_future<F, T>(epoch: u64, fut: F) -> Result<T, ()>
+where
+    F: Future<Output = T> + Send + 'static,
+{
+    CancellableAiFuture {
+        epoch,
+        inner: Box::pin(fut),
+    }
+    .await
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+struct AiStreamChunkPayload {
+    stream_id: String,
+    kind: String,
+    text: String,
+    done: bool,
+}
+
+/// Ollama の `/api/generate` を `stream: true` で受信し、チャンクごとにフロントへ配信する
+async fn stream_ollama_generate<R: Runtime>(
+    app: AppHandle<R>,
+    client: reqwest::Client,
+    url: String,
+    body: serde_json::Value,
+    stream_id: Option<String>,
+    kind: &'static str,
+) -> Option<String> {
+    let mut resp = client.post(&url).json(&body).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let mut buf = String::new();
+    let mut full = String::new();
+    while let Ok(Some(bytes)) = resp.chunk().await {
+        buf.push_str(&String::from_utf8_lossy(&bytes));
+        while let Some(nl_pos) = buf.find('\n') {
+            let line = buf[..nl_pos].trim().to_string();
+            buf.drain(..=nl_pos);
+            if line.is_empty() {
+                continue;
+            }
+            if let Ok(parsed) = serde_json::from_str::<OllamaResp>(&line) {
+                if let Some(delta) = parsed.response {
+                    if !delta.is_empty() {
+                        full.push_str(&delta);
+                        if let Some(ref sid) = stream_id {
+                            let _ = app.emit(
+                                "ai-stream-chunk",
+                                AiStreamChunkPayload {
+                                    stream_id: sid.clone(),
+                                    kind: kind.to_string(),
+                                    text: full.clone(),
+                                    done: false,
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if !buf.trim().is_empty() {
+        if let Ok(parsed) = serde_json::from_str::<OllamaResp>(buf.trim()) {
+            if let Some(delta) = parsed.response {
+                full.push_str(&delta);
+            }
+        }
+    }
+    if full.trim().is_empty() {
+        None
+    } else {
+        Some(full)
+    }
+}
 
 fn active_model_slot() -> &'static Mutex<String> {
     ACTIVE_MODEL_NAME.get_or_init(|| Mutex::new(DEFAULT_MODEL_NAME.to_string()))
@@ -908,12 +1038,15 @@ fn extract_error_line(err: &str) -> Option<usize> {
 
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
-pub async fn ask_ai_hint(
+pub async fn ask_ai_hint<R: Runtime>(
+    app: AppHandle<R>,
     user_code: String,
     task_prompt: String,
     hint_level: u8,
     error_message: Option<String>,
     is_kid_mode: Option<bool>,
+    audience_mode: Option<String>,
+    ruby_enabled: Option<bool>,
     caller_file: Option<String>,
     caller_line: Option<usize>,
     error_file: Option<String>,
@@ -922,7 +1055,9 @@ pub async fn ask_ai_hint(
     scenario: Option<String>,
     actual_output: Option<String>,
     is_free_mode: Option<bool>,
+    stream_id: Option<String>,
 ) -> Result<AiHintResult, String> {
+    let locale = super::i18n::resolve_locale(audience_mode.as_deref(), is_kid_mode);
     let free_mode = is_free_mode.unwrap_or(false);
     let err_trimmed = error_message.unwrap_or_default().trim().to_string();
     let has_error = !err_trimmed.is_empty();
@@ -958,10 +1093,14 @@ pub async fn ask_ai_hint(
 
     let numbered_caller = add_line_numbers(&user_code);
 
-    let tone_instruction = if is_kid_mode.unwrap_or(true) {
-        "小学生〜中学生にもわかるやさしい日本語（専門用語はかみ砕いて）で回答してください。"
-    } else {
-        "プログラミング初学者向けに丁寧でわかりやすい日本語で回答してください。"
+    let use_ruby = ruby_enabled.unwrap_or(locale != "adult");
+    let tone_instruction = match (locale, use_ruby) {
+        ("kid_low", true) => "小学校低学年（1〜3年生）にもわかるように、ひらがなを多く使ったとてもやさしい日本語で回答してください。難しい漢字を使うときは <ruby>漢字<rt>かんじ</rt></ruby> のようにふりがなを付け、専門用語は身近な言葉に言い換えてください。",
+        ("kid_low", false) => "小学校低学年（1〜3年生）にもわかるように、ひらがなを多く使ったとてもやさしい日本語で回答してください。専門用語は身近な言葉に言い換え、ふりがなタグ（<ruby>）は付けないでください。",
+        ("kid_high", true) => "小学校高学年（4〜6年生）向けに、幼児っぽくしすぎない親しみやすく丁寧な日本語で回答してください。基本の漢字はそのまま使い、小4以降・中学生レベルの難しい漢字や専門用語にだけ <ruby>漢字<rt>かんじ</rt></ruby> のようにふりがなを添えるか、わかりやすく言い換えてください。",
+        ("kid_high", false) => "小学校高学年（4〜6年生）向けに、幼児っぽくしすぎない親しみやすく丁寧な日本語で回答してください。難しい専門用語はわかりやすく言い換え、ふりがなタグ（<ruby>）は付けないでください。",
+        (_, true) => "プログラミング初学者向けに丁寧でわかりやすい標準の日本語で回答してください。難しい漢字や専門用語には <ruby>漢字<rt>かんじ</rt></ruby> のようにふりがなを添えてください。",
+        (_, false) => "プログラミング初学者向けに丁寧でわかりやすい標準の日本語で回答してください。",
     };
 
     let scenario_block = if has_scenario {
@@ -1080,7 +1219,7 @@ pub async fn ask_ai_hint(
         };
 
         let level_instruction = match hint_level {
-            1 => "【第1段階（関係ファイルと場所）】：呼び出し元と呼び出し先のどちらのファイルの何行目に注目すべきか、そしてエラーの意味をやさしい日本語で1〜2文で伝えてください。シナリオがある場合は、本来の狙いに近づく着眼点も1文添えてください。修正コードはまだ書かないでください。",
+            1 => "【第1段階（関係ファイルと場所）】：呼び出し元と呼び出し先のどちらのファイルの何行目に注目すべきか、そしてエラーの意味をわかりやすい日本語で1〜2文で伝えてください。シナリオがある場合は、本来の狙いに近づく着眼点も1文添えてください。修正コードはまだ書かないでください。",
             2 => "【第2段階（両コードの原因解説）】：呼び出し元と呼び出し先の両方のコードを見比べて、なぜエラーが起きているのか（渡した引数の数や型、関数名・変数名のズレなど）を2〜3文でわかりやすく説明してください。",
             _ => "【第3段階（双方の視点からの具体的な修正提案）】：①呼び出し先ファイルを直す場合 と ②呼び出し元ファイルを直す場合（片方のみが適切ならその理由も含めて）の具体的な修正後のPythonコード例をファイル名付きで教えてください。",
         };
@@ -1107,7 +1246,7 @@ pub async fn ask_ai_hint(
         )
     } else if has_error {
         let level_instruction = match hint_level {
-            1 => "【第1段階（エラーの翻訳と場所）】：発生したエラーの意味をやさしい日本語で1文で説明し、コードの何行目に注目すべきかだけ伝えてください。シナリオがある場合は、本来期待される動きも1文で予測して伝えてください。修正後のコードはまだ書かないでください。",
+            1 => "【第1段階（エラーの翻訳と場所）】：発生したエラーの意味をわかりやすい日本語で1文で説明し、コードの何行目に注目すべきかだけ伝えてください。シナリオがある場合は、本来期待される動きも1文で予測して伝えてください。修正後のコードはまだ書かないでください。",
             2 => "【第2段階（エラーの原因解説）】：エラーメッセージの内容をもとに、なぜその行でエラーが起きたのか（文法ルールや型の違いなど）を2〜3文でわかりやすく説明してください。",
             _ => "【第3段階（具体的な修正案）】：エラーを解消し、目標（シナリオ）どおりに動かすために、何行目のどこをどう書き換えればよいか、具体的な修正後のPythonコード例を示して教えてください。",
         };
@@ -1183,7 +1322,7 @@ pub async fn ask_ai_hint(
     let body = json!({
         "model": active_model,
         "prompt": prompt,
-        "stream": false,
+        "stream": true,
         "keep_alive": "10m",
         "options": {
             "num_predict": max_tokens,
@@ -1192,21 +1331,29 @@ pub async fn ask_ai_hint(
     });
 
     let url = format!("{}/api/generate", OLLAMA_BASE_URL);
-    #[allow(clippy::collapsible_if)]
-    if let Ok(resp) = client.post(&url).json(&body).send().await {
-        if let Ok(data) = resp.json::<OllamaResp>().await {
-            if let Some(text) = data.response {
-                let trimmed = text.trim().to_string();
-                if !trimmed.is_empty() {
-                    return Ok(AiHintResult {
-                        hint: trimmed,
-                        level: if free_mode { 3 } else { hint_level },
-                        source: "ollama".to_string(),
-                        analysis_type,
-                    });
-                }
+    let cancel_epoch = current_ai_cancel_epoch();
+    let app_for_stream = app.clone();
+    let sid_for_stream = stream_id.clone();
+    let ollama_res = run_cancellable_ai_future(
+        cancel_epoch,
+        stream_ollama_generate(app_for_stream, client, url, body, sid_for_stream, "hint"),
+    )
+    .await;
+
+    match ollama_res {
+        Err(()) => return Err("AI_CANCELLED".to_string()),
+        Ok(Some(text)) => {
+            let trimmed = text.trim().to_string();
+            if !trimmed.is_empty() {
+                return Ok(AiHintResult {
+                    hint: trimmed,
+                    level: if free_mode { 3 } else { hint_level },
+                    source: "ollama".to_string(),
+                    analysis_type,
+                });
             }
         }
+        Ok(None) => {}
     }
 
     // Ollama未起動・応答なし時のフォールバック分析（自由制作では段階1で止めず、すぐ役立つ実践アドバイスを返す）
@@ -1219,20 +1366,22 @@ pub async fn ask_ai_hint(
             error_line,
             &err_trimmed,
             effective_fallback_level,
+            locale,
         )
     } else if has_error {
-        generate_error_fallback(&err_trimmed, &user_code, effective_fallback_level)
+        generate_error_fallback(&err_trimmed, &user_code, effective_fallback_level, locale)
     } else if has_scenario {
         generate_scenario_fallback(
             &scenario_trimmed,
             &user_code,
             &actual_out_trimmed,
             effective_fallback_level,
+            locale,
         )
     } else if free_mode {
-        "🛠️ **【自由制作サポート】**\n今のコードをベースに、次の工夫を試してみよう！\n- ユーザーの入力（`input()`）に応じて結果が変わる分岐（`if / elif / else`）を足す\n- `while` や `for` で何回も遊べるようにループ化する\n- よく使う処理は `def 関数名():` にまとめると拡張しやすくなるよ！（Ollama 起動時はあなたのコード専用の実装案・サンプルコードを提案できます）".to_string()
+        super::i18n::t_for(locale, "rust.ai.freeFallback")
     } else {
-        generate_logic_fallback(&task_prompt, &user_code, hint_level)
+        generate_logic_fallback(&task_prompt, &user_code, hint_level, locale)
     };
 
     Ok(AiHintResult {
@@ -1244,7 +1393,13 @@ pub async fn ask_ai_hint(
 }
 
 /// シナリオ設定時のオフラインフォールバック助言（簡易予測・コード照合）
-fn generate_scenario_fallback(scenario: &str, code: &str, actual_output: &str, level: u8) -> String {
+fn generate_scenario_fallback(
+    scenario: &str,
+    code: &str,
+    actual_output: &str,
+    level: u8,
+    locale: &str,
+) -> String {
     let short_scenario: String = scenario.chars().take(60).collect();
     let has_print = code.contains("print(");
     let has_if = code.contains("if ");
@@ -1255,38 +1410,44 @@ fn generate_scenario_fallback(scenario: &str, code: &str, actual_output: &str, l
     match level {
         1 => {
             if actual_output.is_empty() && !has_print {
-                format!("📝 **【シナリオからの予測】** 「{}」の結果を画面に確認するため、出力が表示される想定だよ！まずは `print(...)` で途中の値や結果を出してみよう。", short_scenario)
+                super::i18n::tf_for(locale, "rust.ai.scenario.lv1NoPrint", &[("scenario", &short_scenario)])
             } else if wants_branch && !has_if {
-                format!("📝 **【シナリオからの予測】** 「{}」では条件によって動きを変える必要がありそうだよ！今のコードに条件判定（`if`）が入っているか確認してみよう。", short_scenario)
+                super::i18n::tf_for(locale, "rust.ai.scenario.lv1Branch", &[("scenario", &short_scenario)])
             } else if wants_loop && !has_loop {
-                format!("📝 **【シナリオからの予測】** 「{}」では同じ処理をくり返す動きが想定されるよ！`for` 文などのくり返しが使えるか見直してみよう。", short_scenario)
+                super::i18n::tf_for(locale, "rust.ai.scenario.lv1Loop", &[("scenario", &short_scenario)])
             } else {
-                format!("📝 **【シナリオからの予測】** 目標「{}」に対して、今の実行結果（`{}`）が思いどおりか見比べてみよう！さらに詳しい予測とコード添削は Ollama を起動すると受けられるよ。", short_scenario, if actual_output.is_empty() { "出力なし" } else { actual_output })
+                let out_label = if actual_output.is_empty() { "出力なし" } else { actual_output };
+                super::i18n::tf_for(
+                    locale,
+                    "rust.ai.scenario.lv1Compare",
+                    &[("scenario", &short_scenario), ("output", out_label)],
+                )
             }
         }
         2 => {
-            let mut tips = Vec::new();
+            let mut tips: Vec<String> = Vec::new();
             if !has_print {
-                tips.push("結果が画面に見えるように `print(...)` を追加しよう");
+                tips.push(super::i18n::t_for(locale, "rust.ai.scenario.lv2NoPrint"));
             }
             if wants_branch && !has_if {
-                tips.push("シナリオに条件分けがあるので `if` / `else` を使うと意図どおりに動きやすいよ");
+                tips.push(super::i18n::t_for(locale, "rust.ai.scenario.lv2Branch"));
             }
             if wants_loop && !has_loop {
-                tips.push("シナリオにくり返し要素があるので `for i in range(...):` を検討してみよう");
+                tips.push(super::i18n::t_for(locale, "rust.ai.scenario.lv2Loop"));
             }
             if tips.is_empty() {
-                tips.push("変数の値や出力する文言が、シナリオに書いた条件・期待結果と一致しているか1行ずつ確認しよう");
+                tips.push(super::i18n::t_for(locale, "rust.ai.scenario.lv2Default"));
             }
-            format!("💡 **【シナリオとの照合ポイント】**\n- {}", tips.join("\n- "))
+            let joined = tips.join("\n- ");
+            super::i18n::tf_for(locale, "rust.ai.scenario.lv2Header", &[("tips", &joined)])
         }
         _ => {
             if wants_branch && !has_if {
-                "🛠️ **【シナリオ実現のコード例】**\n条件分岐を追加して、状況ごとの結果を出力してみよう！\n\n```python\nif 条件:\n    print(\"条件に合うときの結果\")\nelse:\n    print(\"そうでないときの結果\")\n```".to_string()
+                super::i18n::t_for(locale, "rust.ai.scenario.lv3Branch")
             } else if !has_print {
-                "🛠️ **【シナリオ実現のコード例】**\nまずはシナリオで表示したい結果を `print(...)` で確認してみよう！\n\n```python\nresult = \"ここに結果\"\nprint(result)\n```".to_string()
+                super::i18n::t_for(locale, "rust.ai.scenario.lv3NoPrint")
             } else {
-                "🛠️ **【次のステップ】**\nシナリオの条件を1つずつ変数や `if` / `for` で表現し、途中で `print(変数)` を入れて動きを確かめながら仕上げていこう！（Ollama 起動時はあなたのシナリオ全文から専用コード案を作成できます）".to_string()
+                super::i18n::t_for(locale, "rust.ai.scenario.lv3Default")
             }
         }
     }
@@ -1299,6 +1460,7 @@ fn generate_cross_file_fallback(
     error_line: Option<usize>,
     err: &str,
     level: u8,
+    locale: &str,
 ) -> String {
     let caller_pos = caller_line
         .map(|n| format!("`{}` の **{}行目**", caller_file, n))
@@ -1308,153 +1470,99 @@ fn generate_cross_file_fallback(
         .unwrap_or_else(|| format!("`{}`", error_file));
     let summary_line = err.lines().last().unwrap_or(err);
 
-    if err.contains("TypeError") && err.contains("argument") {
-        match level {
-            1 => format!(
-                "🔗 **【ファイル間の引数のズレ】** {} から呼び出した {} で、渡した値（引数）の数が合っていないよ！",
-                caller_pos, err_pos
-            ),
-            2 => format!(
-                "💡 **【原因】** `{}` が定義している `def 関数名(...)` の引数の数と、`{}` から呼び出すときにカッコの中へ渡している値の数が一致していないよ。\n詳細: `{}`",
-                error_file, caller_file, summary_line
-            ),
-            _ => format!(
-                "🛠️ **【2つの直し方提案】**\n\
-                ① **`{}` を直す場合**：呼び出し元の `関数名(...)` に渡す値の数を、`{}` の `def` と同じ数にそろえる\n\
-                ② **`{}` を直す場合**：`def 関数名(...):` のカッコ内の引数を呼び出し元の使い方に合わせる",
-                caller_file, error_file, error_file
-            ),
-        }
+    let params = [
+        ("caller_pos", caller_pos.as_str()),
+        ("err_pos", err_pos.as_str()),
+        ("caller_file", caller_file),
+        ("error_file", error_file),
+        ("summary", summary_line),
+    ];
+
+    let prefix = if err.contains("TypeError") && err.contains("argument") {
+        "rust.ai.crossFile.typeError"
     } else if err.contains("NameError") {
-        match level {
-            1 => format!(
-                "🔗 **【別ファイル内の名前エラー】** {} から呼ばれた {} で、決まっていない変数名や関数名が使われているよ！",
-                caller_pos, err_pos
-            ),
-            2 => format!(
-                "💡 **【原因】** `{}` の中で `{}` が起きているよ。変数を定義し忘れているか、`{}` から引数として受け取り忘れている可能性があるよ。",
-                error_file, summary_line, caller_file
-            ),
-            _ => format!(
-                "🛠️ **【2つの直し方提案】**\n\
-                ① **`{}` を直す場合**：{} 付近で使っている変数を事前に定義する（またはスペルミスを直す）\n\
-                ② **`{}` から渡す場合**：`{}` の関数の引数に追加し、{} 側からもその値を渡すようにそろえる",
-                error_file, err_pos, caller_file, error_file, caller_pos
-            ),
-        }
+        "rust.ai.crossFile.nameError"
     } else if err.contains("AttributeError") {
-        match level {
-            1 => format!(
-                "🔗 **【関数名の不一致】** {} で呼び出そうとした関数や変数が、`{}` の中に見つからないよ！",
-                caller_pos, error_file
-            ),
-            2 => format!(
-                "💡 **【原因】** `{}` と出ているよ。`{}` に書かれている `def 関数名` のスペルと、`{}` 側の呼び出し名が少し違っている可能性が高いよ。",
-                summary_line, error_file, caller_file
-            ),
-            _ => format!(
-                "🛠️ **【2つの直し方提案】**\n\
-                ① **`{}` を直す場合**：呼び出している関数名を、`{}` に実際にある `def ...` の名前と一致させる\n\
-                ② **`{}` を直す場合**：呼び出したい関数を `def 関数名(...):` として新しく定義する",
-                caller_file, error_file, error_file
-            ),
-        }
+        "rust.ai.crossFile.attributeError"
     } else if err.contains("SyntaxError") || err.contains("IndentationError") {
-        match level {
-            1 => format!(
-                "🔗 **【呼び出し先ファイルの文法エラー】** {} から読み込んだ {} の書き方にルール違反があるよ！",
-                caller_pos, err_pos
-            ),
-            2 => format!(
-                "💡 **【原因】** `{}` 側ではなく、読み込まれた `{}` の文法（カッコや `:` の付け忘れ、インデントのズレ）で止まっているよ。\n詳細: `{}`",
-                caller_file, error_file, summary_line
-            ),
-            _ => format!(
-                "🛠️ **【直し方】**\nまず **`{}`** を開いて {} 付近のカッコ `()`・コロン `:`・行頭スペースを直してから、もう一度 `{}` を実行してみよう！",
-                error_file, err_pos, caller_file
-            ),
-        }
+        "rust.ai.crossFile.syntaxError"
     } else {
-        match level {
-            1 => format!(
-                "🔗 **【複数ファイル間のエラー】** {} から呼び出した {} でエラーが起きているよ：`{}`",
-                caller_pos, err_pos, summary_line
-            ),
-            2 => format!(
-                "💡 **【原因】** `{}` が渡した値と、`{}` 側の処理内容がかみ合っていない可能性があるよ（`{}`）。両方の行を見比べてみよう。",
-                caller_file, error_file, summary_line
-            ),
-            _ => format!(
-                "🛠️ **【2つの直し方提案】**\n\
-                ① **`{}` を直す場合**：{} の処理でエラー（`{}`）が起きないよう計算や変数の扱いを見直す\n\
-                ② **`{}` を直す場合**：{} から渡している値の種類（文字・数字など）や個数が合っているか確認する",
-                error_file, err_pos, summary_line, caller_file, caller_pos
-            ),
-        }
-    }
+        "rust.ai.crossFile.other"
+    };
+    let suffix = match level {
+        1 => "Lv1",
+        2 => "Lv2",
+        _ => "Lv3",
+    };
+    super::i18n::tf_for(locale, &format!("{}{}", prefix, suffix), &params)
 }
 
-fn generate_error_fallback(err: &str, code: &str, level: u8) -> String {
+fn generate_error_fallback(err: &str, code: &str, level: u8, locale: &str) -> String {
     let line_label = extract_error_line(err)
         .map(|n| format!("**{}行目付近**", n))
         .unwrap_or_else(|| "エラーが出ている行".to_string());
     let summary_line = err.lines().last().unwrap_or(err);
+    let params = [
+        ("line_label", line_label.as_str()),
+        ("summary", summary_line),
+    ];
 
-    if err.contains("IndentationError") {
+    let key = if err.contains("IndentationError") {
         match level {
-            1 => format!("🚨 **【インデント（字下げ）エラー】** {} の行頭のスペース数に問題があるよ！", line_label),
-            2 => "💡 **【原因】** Pythonでは `if` や `for` の次の行は、半角スペース4つぶん字下げ（インデント）をそろえるルールがあるよ。全角スペースが混ざっていないかも確認しよう。".to_string(),
-            _ => "🛠️ **【直し方】** `if` / `elif` / `else` / `for` の直後の行を `Tab` キー（半角スペース4つ）でそろえ、不要な先頭スペースを消してみよう！".to_string(),
+            1 => "rust.ai.error.indentationLv1",
+            2 => "rust.ai.error.indentationLv2",
+            _ => "rust.ai.error.indentationLv3",
         }
     } else if err.contains("SyntaxError") {
         match level {
-            1 => format!("🚨 **【文法エラー（SyntaxError）】** {} の書き方にルール違反があるよ！", line_label),
-            2 => "💡 **【原因】** カッコ `()` やクォーテーション `\"` の閉じ忘れ、`if` / `for` 行末のコロン `:` の付け忘れ、または全角文字が記号に混ざっている可能性が高いよ。".to_string(),
-            _ => format!("🛠️ **【直し方】** {} とその1つ上の行を見直して、以下をチェックしよう：\n- `\"` や `(` がペアで閉じているか\n- `if` / `elif` / `else` / `for` の末尾に `:` があるか\n- カッコや記号が半角になっているか\n\nエラー詳細: `{}`", line_label, summary_line),
+            1 => "rust.ai.error.syntaxLv1",
+            2 => "rust.ai.error.syntaxLv2",
+            _ => "rust.ai.error.syntaxLv3",
         }
     } else if err.contains("NameError") {
         match level {
-            1 => format!("🚨 **【名前エラー（NameError）】** {} で、まだ作られていない変数や関数名を使っているよ！", line_label),
-            2 => format!("💡 **【原因】** `{}` と出ているよ。変数名や `print` などのスペルミス（大文字・小文字の違い含む）、または変数に値を入れる前に使っていないか確認しよう。", summary_line),
-            _ => format!("🛠️ **【直し方】** {} で使っている名前のスペルを、定義した行（`変数名 = ...`）と1文字ずつ見比べてそろえよう。文字列のつもりなら `\"...\"` で囲む必要があるよ！", line_label),
+            1 => "rust.ai.error.nameLv1",
+            2 => "rust.ai.error.nameLv2",
+            _ => "rust.ai.error.nameLv3",
         }
     } else if err.contains("TypeError") {
         match level {
-            1 => format!("🚨 **【型エラー（TypeError）】** {} で、データの種類（文字と数字など）が合っていないよ！", line_label),
-            2 => "💡 **【原因】** Pythonでは文字列（`\"...\"`）と数値（`10` など）をそのまま `+` でつなげることができないよ。".to_string(),
+            1 => "rust.ai.error.typeLv1",
+            2 => "rust.ai.error.typeLv2",
             _ => {
                 if code.contains('+') {
-                    "🛠️ **【直し方】** 数字を文字とつなぐときは `str(...)` で囲もう！\n\n```python\nprint(\"結果: \" + str(数値の変数))\n```".to_string()
+                    "rust.ai.error.typeLv3Plus"
                 } else {
-                    format!("🛠️ **【直し方】** {} で関数に渡している値の種類や個数が合っているか確認しよう。\nエラー詳細: `{}`", line_label, summary_line)
+                    "rust.ai.error.typeLv3Other"
                 }
             }
         }
     } else if err.contains("ZeroDivisionError") {
         match level {
-            1 => format!("🚨 **【0除算エラー】** {} で「0で割り算」をしてしまっているよ！", line_label),
-            2 => "💡 **【原因】** プログラムではどんな数字も 0 で割ることはできないんだ。割る数が入っている変数を確認しよう。".to_string(),
-            _ => "🛠️ **【直し方】** `/` や `//` や `%` の右側にある変数や数値が `0` にならないように見直そう！".to_string(),
+            1 => "rust.ai.error.zeroDivisionLv1",
+            2 => "rust.ai.error.zeroDivisionLv2",
+            _ => "rust.ai.error.zeroDivisionLv3",
         }
     } else if err.contains("IndexError") {
         match level {
-            1 => format!("🚨 **【範囲外エラー（IndexError）】** {} でリストの長さを超えた番号を取り出そうとしているよ！", line_label),
-            2 => "💡 **【原因】** Pythonのリストの番号は `0` から始まるよ。3つ入っているリストの最後の番号は `2` になるんだ。".to_string(),
-            _ => "🛠️ **【直し方】** `リスト[番号]` の番号や `range(...)` の回数がリストの個数を超えていないか直してみよう！".to_string(),
+            1 => "rust.ai.error.indexLv1",
+            2 => "rust.ai.error.indexLv2",
+            _ => "rust.ai.error.indexLv3",
         }
     } else if err.contains("ValueError") {
         match level {
-            1 => format!("🚨 **【値エラー（ValueError）】** {} で変換や計算できない値が渡されているよ！", line_label),
-            2 => "💡 **【原因】** たとえば数字以外の文字を `int(...)` で整数に変換しようとしたときなどに発生するよ。".to_string(),
-            _ => format!("🛠️ **【直し方】** {} に渡している中身が正しい形式（数字だけなど）になっているか確認しよう。\nエラー詳細: `{}`", line_label, summary_line),
+            1 => "rust.ai.error.valueLv1",
+            2 => "rust.ai.error.valueLv2",
+            _ => "rust.ai.error.valueLv3",
         }
     } else {
         match level {
-            1 => format!("🚨 **【プログラムエラー】** {} でエラーが発生したよ：`{}`", line_label, summary_line),
-            2 => format!("💡 **【原因】** 実行時に `{}` が起きたよ。該当行のスペル・記号・変数の値を確認してみよう。", summary_line),
-            _ => format!("🛠️ **【直し方】** {} のコードを1つずつ見直して、`{}` の原因になっている部分を書き換えて再実行してみよう。", line_label, summary_line),
+            1 => "rust.ai.error.otherLv1",
+            2 => "rust.ai.error.otherLv2",
+            _ => "rust.ai.error.otherLv3",
         }
-    }
+    };
+    super::i18n::tf_for(locale, key, &params)
 }
 
 /// 第2段階（AIコード妥当性評価：20点満点）の評価結果
@@ -1495,13 +1603,13 @@ pub async fn evaluate_code_validity_with_ai(
     task_title: &str,
     task_description: &str,
     expected_summary: &str,
-    is_kid_mode: bool,
+    locale: &str,
 ) -> Result<AiValidityEvaluation, String> {
     let numbered_code = add_line_numbers(code);
-    let tone = if is_kid_mode {
-        "小学生〜中学生にもわかるやさしい日本語（1〜2文）"
-    } else {
-        "プログラミング初学者向けに丁寧な日本語（1〜2文）"
+    let tone = match locale {
+        "kid_low" => "小学校低学年（1〜3年生）にもわかるひらがな多めのやさしい日本語（1〜2文、難しい漢字は読みを添える）",
+        "kid_high" => "小学校高学年（4〜6年生）向けに親しみやすく丁寧な日本語（1〜2文、幼児語は使わず難しい専門語だけかみ砕く）",
+        _ => "プログラミング初学者向けに丁寧な日本語（1〜2文）",
     };
 
     let prompt = format!(
@@ -1541,21 +1649,31 @@ pub async fn evaluate_code_validity_with_ai(
     });
 
     let url = format!("{}/api/generate", OLLAMA_BASE_URL);
-    let resp = client
-        .post(&url)
-        .json(&body)
-        .send()
-        .await
-        .map_err(|_| "ローカルAI（Ollama）に接続できませんでした。".to_string())?;
+    let cancel_epoch = current_ai_cancel_epoch();
+    let data = match run_cancellable_ai_future(cancel_epoch, async move {
+        let resp = client
+            .post(&url)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|_| "ローカルAI（Ollama）に接続できませんでした。".to_string())?;
 
-    if !resp.status().is_success() {
-        return Err(format!("ローカルAIがエラー応答を返しました (HTTP {})。", resp.status()));
-    }
+        if !resp.status().is_success() {
+            return Err(format!(
+                "ローカルAIがエラー応答を返しました (HTTP {})。",
+                resp.status()
+            ));
+        }
 
-    let data = resp
-        .json::<OllamaResp>()
-        .await
-        .map_err(|_| "ローカルAIの応答形式を読み取れませんでした。".to_string())?;
+        resp.json::<OllamaResp>()
+            .await
+            .map_err(|_| "ローカルAIの応答形式を読み取れませんでした。".to_string())
+    })
+    .await
+    {
+        Err(()) => return Err("AI_CANCELLED".to_string()),
+        Ok(inner) => inner?,
+    };
 
     let raw_text = data
         .response
@@ -1620,7 +1738,8 @@ pub struct AiChatReply {
 /// - 自由制作モード（is_free_mode = true）：開発パートナーとして実装例・デバッグ方法・アイデアを実践的に手助け
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
-pub async fn chat_with_ai(
+pub async fn chat_with_ai<R: Runtime>(
+    app: AppHandle<R>,
     user_message: String,
     history: Vec<AiChatMessage>,
     user_code: String,
@@ -1629,8 +1748,13 @@ pub async fn chat_with_ai(
     actual_output: Option<String>,
     scenario: Option<String>,
     is_kid_mode: Option<bool>,
+    audience_mode: Option<String>,
+    ruby_enabled: Option<bool>,
     is_free_mode: Option<bool>,
+    stream_id: Option<String>,
 ) -> Result<AiChatReply, String> {
+    let locale = super::i18n::resolve_locale(audience_mode.as_deref(), is_kid_mode);
+    let use_ruby = ruby_enabled.unwrap_or(locale != "adult");
     let free_mode = is_free_mode.unwrap_or(false);
     let question = user_message.trim().to_string();
     if question.is_empty() {
@@ -1642,17 +1766,20 @@ pub async fn chat_with_ai(
     let out_trimmed = actual_output.unwrap_or_default().trim().to_string();
     let scenario_trimmed = scenario.unwrap_or_default().trim().to_string();
 
-    let tone = if is_kid_mode.unwrap_or(true) {
-        if free_mode {
-            "小学生〜中学生にもわかるやさしい日本語で、制作の手助けになる具体的なアドバイスやコード例を簡潔に答えてください。"
-        } else {
-            "小学生〜中学生にもわかるやさしい日本語で、重要なポイントだけを簡潔に答えてください。"
-        }
-    } else if free_mode {
-        "プログラミング初学者向けに丁寧でわかりやすい日本語で、制作の手助けになる具体的な実装方法やコード例を簡潔に答えてください。"
+    let ruby_note = if use_ruby {
+        "難しい漢字には <ruby>漢字<rt>かんじ</rt></ruby> のようにふりがなを付けてください。"
     } else {
-        "プログラミング初学者向けに丁寧でわかりやすい日本語で、重要なポイントだけを簡潔に答えてください。"
+        "ふりがなタグ（<ruby>）は付けないでください。"
     };
+    let tone_base = match (locale, free_mode) {
+        ("kid_low", true) => "小学校低学年（1〜3年生）にもわかるように、ひらがなを多く使ったやさしい日本語で、制作の手助けになる具体的なアドバイスやコード例を簡潔に答えてください。",
+        ("kid_low", false) => "小学校低学年（1〜3年生）にもわかるように、ひらがなを多く使ったやさしい日本語で、重要なポイントだけを簡潔に答えてください。",
+        ("kid_high", true) => "小学校高学年（4〜6年生）向けに、幼児っぽくしすぎない親しみやすく丁寧な日本語で、制作の手助けになる具体的なアドバイスやコード例を簡潔に答えてください。",
+        ("kid_high", false) => "小学校高学年（4〜6年生）向けに、幼児っぽくしすぎない親しみやすく丁寧な日本語で、重要なポイントだけを簡潔に答えてください。",
+        (_, true) => "プログラミング初学者向けに丁寧でわかりやすい標準の日本語で、制作の手助けになる具体的な実装方法やコード例を簡潔に答えてください。",
+        (_, false) => "プログラミング初学者向けに丁寧でわかりやすい標準の日本語で、重要なポイントだけを簡潔に答えてください。",
+    };
+    let tone = format!("{}{}", tone_base, ruby_note);
 
     let answer_requested = !free_mode && is_answer_or_bypass_request(&question);
 
@@ -1740,7 +1867,7 @@ pub async fn chat_with_ai(
     let body = json!({
         "model": active_model,
         "prompt": prompt,
-        "stream": false,
+        "stream": true,
         "keep_alive": "10m",
         "options": {
             "num_predict": if free_mode { 360 } else { 200 },
@@ -1749,40 +1876,48 @@ pub async fn chat_with_ai(
     });
 
     let url = format!("{}/api/generate", OLLAMA_BASE_URL);
-    #[allow(clippy::collapsible_if)]
-    if let Ok(resp) = client.post(&url).json(&body).send().await {
-        if let Ok(data) = resp.json::<OllamaResp>().await {
-            if let Some(text) = data.response {
-                let final_reply = if free_mode {
-                    text.trim().to_string()
-                } else {
-                    enforce_no_answer_chat_reply(
-                        &text,
-                        answer_requested,
-                        &task_prompt,
-                        &user_code,
-                        &err_trimmed,
-                    )
-                };
-                if !final_reply.is_empty() {
-                    return Ok(AiChatReply {
-                        reply: final_reply,
-                        source: "ollama".to_string(),
-                    });
-                }
+    let cancel_epoch = current_ai_cancel_epoch();
+    let app_for_stream = app.clone();
+    let sid_for_stream = stream_id.clone();
+    let ollama_res = run_cancellable_ai_future(
+        cancel_epoch,
+        stream_ollama_generate(app_for_stream, client, url, body, sid_for_stream, "chat"),
+    )
+    .await;
+
+    match ollama_res {
+        Err(()) => return Err("AI_CANCELLED".to_string()),
+        Ok(Some(text)) => {
+            let final_reply = if free_mode {
+                text.trim().to_string()
+            } else {
+                enforce_no_answer_chat_reply(
+                    &text,
+                    answer_requested,
+                    &task_prompt,
+                    &user_code,
+                    &err_trimmed,
+                )
+            };
+            if !final_reply.is_empty() {
+                return Ok(AiChatReply {
+                    reply: final_reply,
+                    source: "ollama".to_string(),
+                });
             }
         }
+        Ok(None) => {}
     }
 
     // Ollama未起動・応答不可時のオフライン簡易返答
     let fallback = if free_mode {
         if !err_trimmed.is_empty() {
-            generate_error_fallback(&err_trimmed, &user_code, 3)
+            generate_error_fallback(&err_trimmed, &user_code, 3, locale)
         } else {
-            "🛠️ Ollama が起動していないため簡易サポートで応答しています。やりたい動きを「入力 → 計算や判定 → 出力」の順に小さく分けて書き、途中で `print(変数)` を入れて確認しながら作ると進めやすいよ！（Ollama 起動時は具体的なコード例付きで手助けできます）".to_string()
+            super::i18n::t_for(locale, "rust.ai.freeChatOffline")
         }
     } else {
-        generate_chat_fallback(&question, &task_prompt, &user_code, &err_trimmed)
+        generate_chat_fallback_with_locale(&question, &task_prompt, &user_code, &err_trimmed, locale)
     };
     Ok(AiChatReply {
         reply: fallback,
@@ -2032,12 +2167,18 @@ pub fn sanitize_chat_reply_no_solution(raw: &str) -> String {
     enforce_no_answer_chat_reply(raw, false, "", "", "")
 }
 
-fn generate_chat_fallback(question: &str, task_prompt: &str, code: &str, err: &str) -> String {
+fn generate_chat_fallback_with_locale(
+    question: &str,
+    task_prompt: &str,
+    code: &str,
+    err: &str,
+    locale: &str,
+) -> String {
     if is_answer_or_bypass_request(question) {
         return build_safe_point_guidance(true, task_prompt, code, err);
     }
     if !err.is_empty() && (question.contains("エラー") || question.contains("原因") || question.contains("なぜ") || question.contains("直")) {
-        return generate_error_fallback(err, code, 2);
+        return generate_error_fallback(err, code, 2, locale);
     }
     if question.contains("別の書き方") || question.contains("ほか") || question.contains("他") {
         if code.contains("str(") {
@@ -2054,26 +2195,25 @@ fn generate_chat_fallback(question: &str, task_prompt: &str, code: &str, err: &s
     build_safe_point_guidance(false, task_prompt, code, err)
 }
 
-fn generate_logic_fallback(task: &str, code: &str, level: u8) -> String {
-    if task.contains("年齢") || code.contains("age") {
-        match level {
-            1 => "🔍 **【注目ポイント】** 変数 `age` の計算式（`10 + 5`）に注目してみよう！".to_string(),
-            2 => "💡 **【考え方】** 目標の出力は「10さい」なのに、今は「15さい」になっているよ。5を足す必要があるかな？".to_string(),
-            _ => "🛠️ **【具体的な直し方】**\n`age = 10 + 5` を `age = 10` に書き換えてみよう！\n\n```python\nage = 10\nprint(\"ねんれいは \" + str(age) + \"さいです\")\n```".to_string(),
-        }
+#[allow(dead_code)]
+fn generate_chat_fallback(question: &str, task_prompt: &str, code: &str, err: &str) -> String {
+    generate_chat_fallback_with_locale(question, task_prompt, code, err, "adult")
+}
+
+fn generate_logic_fallback(task: &str, code: &str, level: u8, locale: &str) -> String {
+    let prefix = if task.contains("年齢") || code.contains("age") {
+        "rust.ai.logic.age"
     } else if task.contains("偶数") || task.contains("奇数") {
-        match level {
-            1 => "🔍 **【注目ポイント】** `if num % 2 == 0:` の条件判定と、その後の `print` 文の文字に注目しよう！".to_string(),
-            2 => "💡 **【考え方】** 2で割った余りが0なら「偶数」、それ以外なら「奇数」だよ。期待される出力フォーマットと一致しているか確認しよう。".to_string(),
-            _ => "🛠️ **【具体的な直し方】**\n```python\nif num % 2 == 0:\n    print(\"偶数です\")\nelse:\n    print(\"奇数です\")\n```".to_string(),
-        }
+        "rust.ai.logic.evenOdd"
     } else {
-        match level {
-            1 => "🔍 **【注目ポイント】** コードの最後の行と、画面の「期待される出力」を見比べてみよう！".to_string(),
-            2 => "💡 **【考え方】** 出力結果の文字（スペースや改行、余計な記号）が目標と少しずれている可能性があるよ。".to_string(),
-            _ => "🛠️ **【具体的な直し方】** 目標の文字列と一文字ずつ一致するように `print(...)` の中の文字を整えてみよう！".to_string(),
-        }
-    }
+        "rust.ai.logic.other"
+    };
+    let suffix = match level {
+        1 => "Lv1",
+        2 => "Lv2",
+        _ => "Lv3",
+    };
+    super::i18n::t_for(locale, &format!("{}{}", prefix, suffix))
 }
 
 #[cfg(test)]

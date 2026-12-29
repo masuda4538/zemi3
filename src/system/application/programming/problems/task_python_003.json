@@ -4,11 +4,11 @@
   "category": "calc",
   "difficulty": "easy",
   "diffLabel": "初級",
-  "title": "課題03: 年齢を表示しよう",
-  "desc": "変数 age に 10 を代入し、「ねんれいは 10さいです」と出力します。",
+  "title": "課題03: 年齢の表示",
+  "desc": "変数 age に 10 を代入し、「年齢は 10歳です」と出力します。",
   "time": "5分",
-  "expected": "ねんれいは 10さいです",
-  "code": "# 年齢(10歳)を表示するプログラムを作ろう！\nage = 10\nprint(\"ねんれいは \" + str(age) + \"さいです\")\n",
+  "expected": "年齢は 10歳です",
+  "code": "# 年齢(10歳)を表示するプログラム\nage = 10\nprint(\"年齢は \" + str(age) + \"歳です\")\n",
   "relatedDictIds": [
     "print",
     "str"
@@ -48,7 +48,7 @@
     {
       "caseId": "tc_1",
       "input": "",
-      "expectedOutput": "ねんれいは 10さいです",
+      "expectedOutput": "年齢は 10歳です",
       "points": 30,
       "isHidden": false
     }

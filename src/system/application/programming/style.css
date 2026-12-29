@@ -1,70 +1,196 @@
+/* ===================================================================
+   HIG 準拠デザイントークン（フラット・ヘアライン・セマンティックカラー・整列基盤）
+   =================================================================== */
+:root {
+    --hig-canvas: #f6f7f9;
+    --hig-surface: #ffffff;
+    --hig-surface-subtle: #f1f3f6;
+    --hig-surface-elevated: rgba(255, 255, 255, 0.88);
+    --hig-hairline: rgba(15, 23, 42, 0.08);
+    --hig-hairline-strong: rgba(15, 23, 42, 0.14);
+    --hig-text-primary: #0f172a;
+    --hig-text-secondary: #475569;
+    --hig-text-tertiary: #64748b;
+    --hig-shadow-subtle: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --hig-shadow-floating: 0 4px 16px -4px rgba(15, 23, 42, 0.10), 0 1px 3px rgba(15, 23, 42, 0.05);
+    --hig-shadow-modal: 0 16px 40px -12px rgba(15, 23, 42, 0.22), 0 2px 8px rgba(15, 23, 42, 0.06);
+    --hig-radius-sm: 6px;
+    --hig-radius-md: 8px;
+    --hig-radius-lg: 12px;
+}
+
+.dark {
+    --hig-canvas: #0b0e14;
+    --hig-surface: #12161f;
+    --hig-surface-subtle: #181d29;
+    --hig-surface-elevated: rgba(18, 22, 31, 0.86);
+    --hig-hairline: rgba(255, 255, 255, 0.08);
+    --hig-hairline-strong: rgba(255, 255, 255, 0.14);
+    --hig-text-primary: #f1f5f9;
+    --hig-text-secondary: #94a3b8;
+    --hig-text-tertiary: #64748b;
+    --hig-shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --hig-shadow-floating: 0 6px 20px -6px rgba(0, 0, 0, 0.50), 0 1px 3px rgba(0, 0, 0, 0.30);
+    --hig-shadow-modal: 0 20px 48px -12px rgba(0, 0, 0, 0.65), 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+/* タイポグラフィック・ヒエラルキーと描画品質の最適化 */
+html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "palt" 1, "cv02" 1, "cv03" 1, "cv04" 1;
+}
+
+body {
+    background-color: var(--hig-canvas);
+    color: var(--hig-text-primary);
+    letter-spacing: -0.005em;
+}
+
+h1, h2, h3, h4,
+.hig-heading {
+    letter-spacing: -0.018em;
+}
+
+/* 数値・スコア・件数・日付の等幅整列（オプティカルアライメント） */
+.tabular-nums,
+.font-mono,
+#matchCountBadge,
+#projectCountBadge,
+#dictMatchCountBadge,
+#historyCountBadge,
+#historyFilteredCountLabel,
+#taskProgressSummaryBadge,
+#navTasksCountBadge,
+#historyCalendarMonthLabel,
+.history-cal-cell {
+    font-variant-numeric: tabular-nums;
+}
+
+/* オプティカルアライメント：アイコン・ボタン・ラベルの視覚的中央揃え */
+button svg,
+a svg,
+span svg {
+    display: block;
+    flex-shrink: 0;
+}
+
+button,
+[role="button"] {
+    line-height: 1.35;
+}
+
 /* Custom Scrollbars for Desktop Native feel (aligned with research app) */
 ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
 }
 
 ::-webkit-scrollbar-track {
-    background: rgba(0, 0, 0, 0.03);
+    background: transparent;
 }
 
 .dark ::-webkit-scrollbar-track {
-    background: rgba(255, 255, 255, 0.03);
+    background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-    background: rgba(0, 0, 0, 0.18);
+    background: rgba(15, 23, 42, 0.14);
     border-radius: 9999px;
     border: 2px solid transparent;
     background-clip: padding-box;
 }
 
 .dark ::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.2);
+    background: rgba(255, 255, 255, 0.16);
     border-radius: 9999px;
     border: 2px solid transparent;
     background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: rgba(0, 0, 0, 0.35);
+    background: rgba(15, 23, 42, 0.28);
     background-clip: padding-box;
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.4);
+    background: rgba(255, 255, 255, 0.30);
     background-clip: padding-box;
 }
 
-/* Glassmorphism Header & Micro-Interactions */
+/* HIG Translucent Header & Hairline Separation */
 .glass-header {
-    background: rgba(255, 255, 255, 0.85);
-    backdrop-filter: blur(12px);
+    background: var(--hig-surface-elevated);
+    backdrop-filter: saturate(180%) blur(16px);
+    -webkit-backdrop-filter: saturate(180%) blur(16px);
+    border-bottom: 1px solid var(--hig-hairline) !important;
+    box-shadow: none !important;
 }
 
-.dark .glass-header {
-    background: rgba(15, 23, 42, 0.85);
-    backdrop-filter: blur(12px);
+/* HIG フラット＆ヘアライン基盤ユーティリティ */
+.hig-surface {
+    background-color: var(--hig-surface);
+    border: 1px solid var(--hig-hairline);
 }
 
-/* Accessible Focus Ring */
+.hig-surface-subtle {
+    background-color: var(--hig-surface-subtle);
+    border: 1px solid var(--hig-hairline);
+}
+
+.hig-floating {
+    box-shadow: var(--hig-shadow-floating);
+}
+
+.hig-modal-panel {
+    box-shadow: var(--hig-shadow-modal);
+    border-color: var(--hig-hairline-strong) !important;
+}
+
+/* プログレッシブ・ディスクロージャー（<details> 段階開示のクリーンな見た目） */
+details.hig-disclosure > summary {
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+}
+
+details.hig-disclosure > summary::-webkit-details-marker {
+    display: none;
+}
+
+details.hig-disclosure > summary .hig-disclosure-chevron {
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+details.hig-disclosure[open] > summary .hig-disclosure-chevron {
+    transform: rotate(90deg);
+}
+
+/* セクション区切り：罫線に頼らずタイポグラフィと余白で階層を示す */
+.hig-section-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--hig-text-tertiary);
+}
+
+/* Accessible Focus Ring (HIG 風の抑制的フォーカスリング) */
 .focus-ring:focus-visible {
-    outline: 2px solid #3b82f6;
+    outline: 2px solid rgba(37, 99, 235, 0.72);
     outline-offset: 2px;
 }
 
-/* Card Hover Animation */
+/* Card Hover Animation（控えめなリフトと極薄境界強調） */
 .card-hover-effect {
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.18s ease,
+        background-color 0.18s ease;
 }
 
 .card-hover-effect:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 10px 20px -8px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.04);
-}
-
-.dark .card-hover-effect:hover {
-    box-shadow: 0 10px 20px -8px rgba(0, 0, 0, 0.6);
+    transform: translateY(-1px);
+    box-shadow: var(--hig-shadow-floating);
 }
 
 /* ===================================================================
@@ -161,59 +287,56 @@
     border-bottom-color: #334155 !important;
 }
 
-/* 左右ドック内のAI・お題・辞書ペイン：丸い紫グラデカードを廃しシャープなIDEペインへ */
+/* 左右ドック内のAI・お題・辞書ペイン：カラフルな太枠を廃し1pxヘアライン＆フラットなIDEペインへ */
 #view-editor-container #rightAiBox {
-    background: #ffffff !important;
+    background: var(--hig-surface) !important;
     background-image: none !important;
-    border: 1px solid #cbd5e1 !important;
-    border-top: 3px solid #4f46e5 !important;
-    padding: 10px 12px !important;
+    border: 1px solid var(--hig-hairline-strong) !important;
+    padding: 12px 14px !important;
 }
 
 .dark #view-editor-container #rightAiBox {
-    background: #111827 !important;
+    background: var(--hig-surface) !important;
     background-image: none !important;
-    border: 1px solid #334155 !important;
-    border-top: 3px solid #6366f1 !important;
+    border: 1px solid var(--hig-hairline-strong) !important;
 }
 
 #view-editor-container #rightTaskBox {
-    background: #ffffff !important;
-    border: 1px solid #cbd5e1 !important;
-    border-top: 3px solid #2563eb !important;
-    padding: 10px 12px !important;
+    background: var(--hig-surface) !important;
+    border: 1px solid var(--hig-hairline-strong) !important;
+    padding: 12px 14px !important;
 }
 
 .dark #view-editor-container #rightTaskBox {
-    background: #111827 !important;
-    border: 1px solid #334155 !important;
-    border-top: 3px solid #3b82f6 !important;
+    background: var(--hig-surface) !important;
+    border: 1px solid var(--hig-hairline-strong) !important;
 }
 
 #view-editor-container #rightDictBox {
-    background: #ffffff;
-    border: 1px solid #cbd5e1;
-    border-top: 3px solid #0ea5e9;
-    padding: 10px 12px;
+    background: var(--hig-surface);
+    border: 1px solid var(--hig-hairline-strong);
+    padding: 12px 14px;
 }
 
 .dark #view-editor-container #rightDictBox {
-    background: #111827;
-    border: 1px solid #334155;
-    border-top: 3px solid #38bdf8;
+    background: var(--hig-surface);
+    border: 1px solid var(--hig-hairline-strong);
 }
 
 .user-select-text {
     user-select: text !important;
 }
 
-/* Keyboard Shortcut Keycap */
+/* Keyboard Shortcut Keycap（HIG 準拠のフラット・ヘアラインキーキャップ） */
 kbd {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.68rem;
-    padding: 0.125rem 0.35rem;
-    border-radius: 0.25rem;
-    box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+    font-weight: 600;
+    line-height: 1.2;
+    padding: 0.14rem 0.38rem;
+    border-radius: 5px;
+    border: 1px solid var(--hig-hairline-strong);
+    box-shadow: none;
 }
 
 /* Code Editor Font（設定画面から選択したフォント変数を全レイヤーで共有） */
@@ -1899,22 +2022,26 @@ html:not(.dark) #settingsPreviewColumn .layout-draggable-chip {
 }
 
 /* ===================================================================
-   課題選択カード（鋭めの微角丸＋合格／満点の洗練アクセントデザイン）
+   課題・プロジェクト・辞書カード（HIG 準拠角丸・1px ヘアライン・抑制的リフト）
    =================================================================== */
 .task-card-item {
     position: relative;
-    border-radius: 5px;
+    border-radius: var(--hig-radius-lg);
     overflow: hidden;
-    transition: transform 0.16s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.18s ease,
+        border-color 0.16s ease,
+        background-color 0.16s ease;
 }
 
 .task-card-item:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 18px -10px rgba(15, 23, 42, 0.18), 0 2px 6px -2px rgba(15, 23, 42, 0.06);
+    transform: translateY(-1.5px);
+    box-shadow: var(--hig-shadow-floating);
+    border-color: var(--hig-hairline-strong);
 }
 
-.dark .task-card-item:hover {
-    box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.65);
+.task-card-item:active {
+    transform: translateY(0);
 }
 
 /* 通常合格（80〜99点）：フラット単色＋左3pxイエローライン（グラデーションなし） */
@@ -2031,4 +2158,394 @@ html:not(.dark) #settingsPreviewColumn .layout-draggable-chip {
 .perfect-score-toast.toast-anim-out {
     animation: codelabPerfectToastOut 0.2s cubic-bezier(0.4, 0, 1, 1) both;
     pointer-events: none;
+}
+
+/* ふりがな（<ruby><rt>）表示制御＆オプティカルアライメント（ルビあり／なし設定に連動） */
+html:not(.ruby-enabled) ruby rt,
+html:not(.ruby-enabled) ruby rp {
+    display: none;
+}
+
+html.ruby-enabled ruby {
+    ruby-align: center;
+}
+
+html.ruby-enabled ruby rt {
+    font-size: 0.6em;
+    font-weight: 500;
+    line-height: 1.05;
+    letter-spacing: 0.01em;
+}
+
+html.ruby-enabled h1,
+html.ruby-enabled h2,
+html.ruby-enabled h3,
+html.ruby-enabled h4,
+html.ruby-enabled button {
+    line-height: 1.5;
+}
+
+/* ===================================================================
+   マイクロインタラクション ＆ モーション強化（HIG 風の抑制的で軽快な操作感）
+   =================================================================== */
+
+/* 1. カード順次（スタガー）登場アニメーション */
+@keyframes codelabCardRiseIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.anim-card-stagger {
+    animation: codelabCardRiseIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: var(--anim-delay, 0ms);
+}
+
+/* 2. 設定タブ・詳細パネル・リスト行のスムーズ展開 */
+@keyframes codelabTabPanelIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.anim-tab-panel-in {
+    animation: codelabTabPanelIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes codelabPanelReveal {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.99);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.anim-panel-reveal {
+    animation: codelabPanelReveal 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes codelabListSlideIn {
+    from {
+        opacity: 0;
+        transform: translateX(-8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+.anim-list-item {
+    animation: codelabListSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: var(--anim-delay, 0ms);
+}
+
+/* 3. カレンダー月切替・日付セル操作・選択リング */
+@keyframes codelabCalendarSwap {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.anim-calendar-grid {
+    animation: codelabCalendarSwap 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.history-cal-cell {
+    transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.15s ease,
+        background-color 0.15s ease;
+}
+
+.history-cal-cell:hover {
+    transform: translateY(-1px);
+    border-color: var(--hig-hairline-strong);
+}
+
+.history-cal-cell:active {
+    transform: scale(0.985);
+}
+
+.history-cal-cell-selected {
+    box-shadow: 0 0 0 1.5px rgba(37, 99, 235, 0.55);
+}
+
+.history-cal-cell-today {
+    box-shadow: inset 0 0 0 1.5px rgba(37, 99, 235, 0.55);
+}
+
+.dark .history-cal-cell-today {
+    box-shadow: inset 0 0 0 1.5px rgba(96, 165, 250, 0.55);
+}
+
+/* 4. ボタン・バッジ切替の控えめなトランジション */
+@keyframes codelabPopIn {
+    0% {
+        transform: scale(0.97);
+        opacity: 0.85;
+    }
+
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+.anim-pop-in {
+    animation: codelabPopIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 5. サイドバーナビ・再開カードの抑制的なマイクロモーション（HIG 準拠） */
+#desktopSidebar nav button {
+    transition: background-color 0.15s ease,
+        color 0.15s ease,
+        border-color 0.15s ease;
+}
+
+#resumeTaskSection {
+    box-shadow: var(--hig-shadow-floating);
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.18s ease,
+        border-color 0.18s ease;
+}
+
+#resumeTaskSection:hover {
+    transform: translateY(-1.5px);
+}
+
+/* 6. 実行ボタンの光沢スイープ＆コンソール結果フィードバック */
+#tour-run-btn {
+    position: relative;
+    overflow: hidden;
+}
+
+#tour-run-btn::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -120%;
+    width: 75%;
+    height: 100%;
+    background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.32) 50%, transparent 80%);
+    transition: left 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+}
+
+#tour-run-btn:hover::after {
+    left: 140%;
+}
+
+@keyframes codelabErrorShake {
+    0%, 100% {
+        transform: translateX(0);
+    }
+
+    20% {
+        transform: translateX(-5px);
+    }
+
+    45% {
+        transform: translateX(4px);
+    }
+
+    70% {
+        transform: translateX(-2px);
+    }
+}
+
+.anim-error-shake {
+    animation: codelabErrorShake 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes codelabSuccessGlow {
+    0% {
+        box-shadow: inset 0 0 0 0 rgba(16, 185, 129, 0.45);
+    }
+
+    40% {
+        box-shadow: inset 0 0 0 2px rgba(16, 185, 129, 0.75);
+    }
+
+    100% {
+        box-shadow: inset 0 0 0 0 rgba(16, 185, 129, 0);
+    }
+}
+
+.anim-success-glow {
+    animation: codelabSuccessGlow 0.75s ease-out both;
+}
+
+/* 7. AIチャット吹き出しの登場アニメーション */
+@keyframes codelabChatBubbleIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.97);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.anim-chat-bubble-in {
+    animation: codelabChatBubbleIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 8. 合格・100点満点時の軽量紙吹雪（コンフェッティ） */
+#codelabConfettiLayer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 9999;
+}
+
+@keyframes codelabConfettiFall {
+    0% {
+        opacity: 1;
+        transform: translate3d(0, -16px, 0) rotate(0deg) scale(1);
+    }
+
+    80% {
+        opacity: 1;
+    }
+
+    100% {
+        opacity: 0;
+        transform: translate3d(var(--confetti-dx, 0px), var(--confetti-dy, 78vh), 0) rotate(var(--confetti-rot, 540deg)) scale(0.85);
+    }
+}
+
+.codelab-confetti-piece {
+    position: absolute;
+    top: -12px;
+    border-radius: 2px;
+    animation: codelabConfettiFall var(--confetti-dur, 1.5s) cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+    animation-delay: var(--confetti-delay, 0ms);
+    will-change: transform, opacity;
+}
+
+/* エディタツールバー用：極細横スクロールバー（狭い画面でも1行崩れゼロ） */
+.toolbar-thin-scroll::-webkit-scrollbar {
+    height: 4px;
+}
+
+.toolbar-thin-scroll::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.35);
+    border-radius: 9999px;
+}
+
+/* エディタ：エラー行の赤透過ハイライト帯 ＆ 行番号エラーマーク */
+.editor-error-line-band {
+    position: absolute;
+    left: 0;
+    right: 0;
+    background: rgba(244, 63, 94, 0.2);
+    border-left: 3px solid #f43f5e;
+    pointer-events: none;
+    z-index: 1;
+    transition: top 0.12s ease;
+}
+
+#editorLineNumbers .line-num-row {
+    display: block;
+    position: relative;
+}
+
+#editorLineNumbers .line-num-row.line-num-error {
+    color: #fda4af !important;
+    font-weight: 800;
+    background: rgba(244, 63, 94, 0.24);
+    border-radius: 2px;
+}
+
+#editorLineNumbers .line-num-row.line-num-error::before {
+    content: "●";
+    color: #fb7185;
+    font-size: 7px;
+    margin-right: 3px;
+    vertical-align: middle;
+}
+
+/* 課題カード ホバー浮き出しプレビューアニメーション */
+@keyframes codelabHoverFloatIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.96);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+#taskHoverPreviewPopover.hover-popover-show {
+    animation: codelabHoverFloatIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* AIストリーミング出力中の点滅カーソル */
+@keyframes codelabStreamBlink {
+    0%, 50% { opacity: 1; }
+    51%, 100% { opacity: 0; }
+}
+
+.ai-stream-cursor {
+    display: inline-block;
+    width: 6px;
+    height: 12px;
+    margin-left: 2px;
+    vertical-align: -1px;
+    background: currentColor;
+    border-radius: 1px;
+    animation: codelabStreamBlink 0.8s step-end infinite;
+}
+
+/* 9. OSの「視覚効果を減らす」設定を尊重 */
+@media (prefers-reduced-motion: reduce) {
+    .anim-card-stagger,
+    .anim-tab-panel-in,
+    .anim-panel-reveal,
+    .anim-list-item,
+    .anim-calendar-grid,
+    .anim-pop-in,
+    .anim-error-shake,
+    .anim-success-glow,
+    .anim-chat-bubble-in,
+    .history-cal-cell-selected,
+    .codelab-confetti-piece {
+        animation: none !important;
+    }
+
+    .task-card-item,
+    .history-cal-cell,
+    #desktopSidebar nav button,
+    #resumeTaskSection {
+        transition: none !important;
+        transform: none !important;
+    }
 }

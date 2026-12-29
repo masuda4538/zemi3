@@ -1,0 +1,60 @@
+{
+  "id": 13,
+  "taskId": "task_python_013",
+  "category": "branch",
+  "difficulty": "medium",
+  "diffLabel": "中級",
+  "title": "課題13: 入場料の区分判定",
+  "desc": "変数 age(12) に応じて if / elif / else で「小学生以下: 500円」（12以下）、「中高生: 800円」（18以下）、「大人: 1200円」に分けます。",
+  "time": "10分",
+  "expected": "小学生以下: 500円",
+  "code": "age = 12\nif age <= 12:\n    print(\"小学生以下: 500円\")\nelif age <= 18:\n    print(\"中高生: 800円\")\nelse:\n    print(\"大人: 1200円\")\n",
+  "relatedDictIds": [
+    "if",
+    "print"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "変数 age を定義・使用していること",
+      "points": 15,
+      "checkType": "contains_identifier",
+      "tokens": [
+        "age"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "if / elif / else で3分岐していること",
+      "points": 20,
+      "checkType": "contains_keyword",
+      "tokens": [
+        "if",
+        "elif",
+        "else"
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "print() 関数で料金を出力していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "小学生以下: 500円",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

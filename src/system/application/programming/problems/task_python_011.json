@@ -1,0 +1,58 @@
+{
+  "id": 11,
+  "taskId": "task_python_011",
+  "category": "output",
+  "difficulty": "easy",
+  "diffLabel": "初級",
+  "title": "課題11: 文字数のカウント",
+  "desc": "変数 word に \"python\" を入れ、len() 関数を使って文字数「6」を出力します。",
+  "time": "5分",
+  "expected": "6",
+  "code": "word = \"python\"\nprint(len(word))\n",
+  "relatedDictIds": [
+    "len",
+    "print"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "変数 word を定義・使用していること",
+      "points": 15,
+      "checkType": "contains_identifier",
+      "tokens": [
+        "word"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "len() 関数で文字数を数えていること",
+      "points": 20,
+      "checkType": "contains_call",
+      "tokens": [
+        "len"
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "print() 関数で結果を出力していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "6",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

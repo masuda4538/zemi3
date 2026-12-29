@@ -1,0 +1,60 @@
+{
+  "id": 18,
+  "taskId": "task_python_018",
+  "category": "calc",
+  "difficulty": "hard",
+  "diffLabel": "上級",
+  "title": "課題18: 合計を返す関数",
+  "desc": "def で関数 calc_total(price, count) を定義して return で合計を返し、calc_total(250, 4) を使って「合計: 1000円」と出力します。",
+  "time": "12分",
+  "expected": "合計: 1000円",
+  "code": "def calc_total(price, count):\n    return price * count\n\ntotal = calc_total(250, 4)\nprint(\"合計: \" + str(total) + \"円\")\n",
+  "relatedDictIds": [
+    "def",
+    "str",
+    "print"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "def と return を使って関数を作っていること",
+      "points": 25,
+      "checkType": "contains_keyword",
+      "tokens": [
+        "def",
+        "return"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "calc_total 関数を呼び出していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "calc_total"
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "print() 関数で合計金額を出力していること",
+      "points": 10,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "合計: 1000円",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

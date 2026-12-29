@@ -209,48 +209,59 @@ function syncEditorScroll() {
     if (lineNumbers) {
         lineNumbers.scrollTop = editor.scrollTop;
     }
+    if (typeof syncErrorLineOverlayPosition === 'function') {
+        syncErrorLineOverlayPosition();
+    }
 }
 
 /**
- * 設定画面のカテゴリ（'display': 画面設定 / 'layout': レイアウト設定 / 'ai': AI設定）を切り替える
- * ドラッグ配置プレビューは「レイアウト設定」を開いているときのみ表示する
+ * 設定画面のカテゴリ（display / editor / layout / ai / models）を切り替える
+ * ドラッグ配置プレビューは「レイアウト」を開いているときのみ表示する
  */
 function switchSettingsCategory(category) {
-    currentSettingsCategory = ['display', 'layout', 'ai'].includes(category) ? category : 'display';
-    const isDisplay = currentSettingsCategory === 'display';
+    const validCategories = ['display', 'editor', 'layout', 'shortcuts', 'ai', 'models'];
+    currentSettingsCategory = validCategories.includes(category) ? category : 'display';
     const isLayout = currentSettingsCategory === 'layout';
-    const isAi = currentSettingsCategory === 'ai';
 
-    const displayPanel = document.getElementById('settingsPanel-display');
-    const layoutPanel = document.getElementById('settingsPanel-layout');
-    const aiPanel = document.getElementById('settingsPanel-ai');
     const previewCol = document.getElementById('settingsPreviewColumn');
     const mainCol = document.getElementById('settingsMainColumn');
-    const btnDisplay = document.getElementById('settingsTabBtn-display');
-    const btnLayout = document.getElementById('settingsTabBtn-layout');
-    const btnAi = document.getElementById('settingsTabBtn-ai');
 
-    if (displayPanel) displayPanel.classList.toggle('hidden', !isDisplay);
-    if (layoutPanel) layoutPanel.classList.toggle('hidden', !isLayout);
-    if (aiPanel) aiPanel.classList.toggle('hidden', !isAi);
+    const activeCls = 'px-3 py-1.5 rounded-md text-xs font-semibold bg-white dark:bg-slate-800 text-slate-900 dark:text-white transition-colors whitespace-nowrap';
+    const idleCls = 'px-3 py-1.5 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap';
+
+    validCategories.forEach(cat => {
+        const panel = document.getElementById(`settingsPanel-${cat}`);
+        const btn = document.getElementById(`settingsTabBtn-${cat}`);
+        const isCurrent = currentSettingsCategory === cat;
+        if (panel) {
+            panel.classList.toggle('hidden', !isCurrent);
+            if (isCurrent) {
+                panel.classList.remove('anim-tab-panel-in');
+                void panel.offsetWidth;
+                panel.classList.add('anim-tab-panel-in');
+            }
+        }
+        if (btn) btn.className = isCurrent ? activeCls : idleCls;
+    });
+
     if (previewCol) previewCol.classList.toggle('hidden', !isLayout);
     if (mainCol) {
         mainCol.className = isLayout ? 'lg:col-span-7 space-y-4' : 'lg:col-span-12 space-y-4';
     }
 
-    const activeCls = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-brand-600 dark:text-white shadow-xs flex items-center gap-1.5 transition-all whitespace-nowrap';
-    const idleCls = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5 transition-all whitespace-nowrap';
-    if (btnDisplay) btnDisplay.className = isDisplay ? activeCls : idleCls;
-    if (btnLayout) btnLayout.className = isLayout ? activeCls : idleCls;
-    if (btnAi) btnAi.className = isAi ? activeCls : idleCls;
-
+    if (currentSettingsCategory === 'shortcuts' && typeof renderShortcutSettingsUi === 'function') {
+        renderShortcutSettingsUi();
+    }
     if (isLayout) {
         updateMiniPreview();
         renderCustomLayoutUi();
         if (typeof syncPanelSizeSettingsUi === 'function') syncPanelSizeSettingsUi();
     }
-    if (isAi && typeof refreshLocalGgufModels === 'function') {
+    if (currentSettingsCategory === 'models' && typeof refreshLocalGgufModels === 'function') {
         refreshLocalGgufModels(false);
+    }
+    if (currentSettingsCategory === 'ai' && typeof checkAiConnectionStatus === 'function') {
+        checkAiConnectionStatus(false);
     }
     if (window.lucide) lucide.createIcons();
 }
@@ -268,18 +279,76 @@ function updateAiBehaviorSettings() {
     }
 }
 
+let currentEditorErrorLine = null;
+
+/**
+ * エラーメッセージ文字列から行番号を抽出する（line N / N行目 に対応）
+ * @param {string} msg
+ * @returns {number|null}
+ */
+function extractErrorLineFromText(msg) {
+    if (!msg) return null;
+    const s = String(msg);
+    const m = s.match(/line\s+(\d+)/i) || s.match(/(\d+)\s*行目/);
+    if (!m) return null;
+    const n = parseInt(m[1], 10);
+    return Number.isNaN(n) || n < 1 ? null : n;
+}
+
+/**
+ * エディタ上のエラー行ハイライト帯と行番号マークを設定／解除する
+ * @param {number|null} lineNum
+ */
+function setEditorErrorLine(lineNum) {
+    const normalized = (typeof lineNum === 'number' && !Number.isNaN(lineNum) && lineNum >= 1)
+        ? Math.floor(lineNum)
+        : null;
+    if (currentEditorErrorLine === normalized) {
+        syncErrorLineOverlayPosition();
+        return;
+    }
+    currentEditorErrorLine = normalized;
+    updateLineNumbers();
+}
+
+function syncErrorLineOverlayPosition() {
+    const overlay = document.getElementById('codeErrorLineOverlay');
+    const editor = document.getElementById('codeEditor');
+    if (!overlay || !editor) return;
+    if (!currentEditorErrorLine) {
+        overlay.classList.add('hidden');
+        return;
+    }
+    const cs = window.getComputedStyle(editor);
+    const padTop = parseFloat(cs.paddingTop) || 12;
+    let lineH = parseFloat(cs.lineHeight);
+    if (Number.isNaN(lineH) || lineH <= 0) {
+        const fontSize = parseFloat(cs.fontSize) || 15;
+        lineH = fontSize * 1.625;
+    }
+    const topPx = padTop + (currentEditorErrorLine - 1) * lineH - editor.scrollTop;
+    overlay.style.top = `${Math.round(topPx)}px`;
+    overlay.style.height = `${Math.round(lineH)}px`;
+    overlay.classList.remove('hidden');
+}
+
 function updateLineNumbers() {
     const editor = document.getElementById('codeEditor');
     const lineNumbers = document.getElementById('editorLineNumbers');
     if (!editor || !lineNumbers) return;
 
-    const lineCount = editor.value.split('\n').length;
-    let linesText = '';
-    for (let i = 1; i <= Math.max(1, lineCount); i++) {
-        linesText += i + '\n';
+    const lineCount = Math.max(1, editor.value.split('\n').length);
+    if (currentEditorErrorLine && currentEditorErrorLine > lineCount) {
+        currentEditorErrorLine = null;
     }
-    lineNumbers.textContent = linesText;
+    let linesHtml = '';
+    for (let i = 1; i <= lineCount; i++) {
+        const isErr = currentEditorErrorLine === i;
+        linesHtml += `<span class="line-num-row${isErr ? ' line-num-error' : ''}">${i}</span>`;
+    }
+    lineNumbers.innerHTML = linesHtml;
     updateCodeHighlight();
+    syncErrorLineOverlayPosition();
 }
 
 function updateLineNumberSetting() {
@@ -515,6 +584,93 @@ function updateEditorPaddingSetting() {
     }
 }
 
+function updateAutoIndentCloseSetting() {
+    const select = document.getElementById('settingAutoIndentClose');
+    if (!select) return;
+    editorPreferences.autoIndentAndClose = (select.value !== 'false');
+    try {
+        localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
+    } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting('codelab_editor_pref', editorPreferences);
+    }
+}
+
+// ===================================================================
+// 効果音（Web Audio API・音声ファイル不要・設定でON/OFF切替）
+// ===================================================================
+
+let soundEffectsEnabled = true;
+let codelabAudioCtx = null;
+
+function setSoundEffectsEnabled(enabled, save = true) {
+    soundEffectsEnabled = Boolean(enabled);
+    const onBtn = document.getElementById('soundSelectOnBtn');
+    const offBtn = document.getElementById('soundSelectOffBtn');
+    const activeCls = 'px-3.5 py-1.5 rounded-lg border border-slate-900 dark:border-slate-100 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-semibold text-xs transition-colors';
+    const inactiveCls = 'px-3.5 py-1.5 rounded-lg border border-slate-900/[0.09] dark:border-white/[0.09] bg-slate-50 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 font-medium text-xs transition-colors';
+    if (onBtn) onBtn.className = soundEffectsEnabled ? activeCls : inactiveCls;
+    if (offBtn) offBtn.className = !soundEffectsEnabled ? activeCls : inactiveCls;
+
+    if (save) {
+        try {
+            localStorage.setItem('codelab_sound_enabled', soundEffectsEnabled.toString());
+        } catch (e) {}
+        if (typeof sqliteSaveSetting === 'function') {
+            sqliteSaveSetting('codelab_sound_enabled', soundEffectsEnabled.toString());
+        }
+        if (soundEffectsEnabled) playFeedbackSound('pass');
+    }
+}
+
+/**
+ * 合格・100点満点・エラー時に Web Audio API で軽快な効果音を再生する
+ * @param {'pass'|'perfect'|'error'} kind
+ */
+function playFeedbackSound(kind = 'pass') {
+    if (!soundEffectsEnabled) return;
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!codelabAudioCtx) codelabAudioCtx = new AudioCtx();
+        if (codelabAudioCtx.state === 'suspended') {
+            codelabAudioCtx.resume().catch(() => {});
+        }
+        const now = codelabAudioCtx.currentTime;
+        const playTone = (freq, startOffset, duration, type = 'sine', peakGain = 0.09) => {
+            const osc = codelabAudioCtx.createOscillator();
+            const gain = codelabAudioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now + startOffset);
+            gain.gain.setValueAtTime(0.0001, now + startOffset);
+            gain.gain.exponentialRampToValueAtTime(peakGain, now + startOffset + 0.018);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+            osc.connect(gain);
+            gain.connect(codelabAudioCtx.destination);
+            osc.start(now + startOffset);
+            osc.stop(now + startOffset + duration + 0.02);
+        };
+
+        if (kind === 'perfect') {
+            // 100点満点：明るいファンファーレ（C5 -> E5 -> G5 -> C6）
+            playTone(523.25, 0.0, 0.16, 'triangle', 0.1);
+            playTone(659.25, 0.09, 0.16, 'triangle', 0.1);
+            playTone(783.99, 0.18, 0.18, 'triangle', 0.11);
+            playTone(1046.5, 0.27, 0.36, 'sine', 0.12);
+        } else if (kind === 'pass') {
+            // 合格：爽やかな「ピンポーン♪」（G5 -> C6）
+            playTone(783.99, 0.0, 0.14, 'sine', 0.09);
+            playTone(1046.5, 0.11, 0.28, 'sine', 0.1);
+        } else if (kind === 'error') {
+            // エラー：控えめでやさしい低い2音（E3 -> C3）
+            playTone(220.0, 0.0, 0.12, 'triangle', 0.06);
+            playTone(174.61, 0.09, 0.18, 'triangle', 0.06);
+        }
+    } catch (e) {
+        // 再生不可環境では静かにスキップ
+    }
+}
+
 function applyEditorPaddingSetting() {
     const container = document.getElementById('view-editor-container');
     if (!container) return;
@@ -536,64 +692,468 @@ function formatFullscreenKeyLabel(key) {
 }
 
 function updateFullscreenExitKeyUi() {
-    const key = editorPreferences.fullscreenExitKey || 'Escape';
-    const label = formatFullscreenKeyLabel(key);
-    const settingBadge = document.getElementById('settingFullscreenKeyLabel');
+    const binding = (typeof getShortcutBinding === 'function')
+        ? getShortcutBinding('fullscreenExit')
+        : { ctrl: false, shift: false, alt: false, key: editorPreferences.fullscreenExitKey || 'Escape' };
+    const label = (typeof formatShortcutLabel === 'function')
+        ? formatShortcutLabel(binding)
+        : formatFullscreenKeyLabel(editorPreferences.fullscreenExitKey || 'Escape');
     const hintText = document.getElementById('fullscreenExitHintText');
-    const btn = document.getElementById('btnRecordFullscreenKey');
-
-    if (settingBadge) settingBadge.innerText = label;
     if (hintText) hintText.innerText = `集中モード中 — [${label}] キーで終了`;
-    if (btn && !isRecordingFullscreenExitKey) {
-        btn.className = 'px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold transition-colors';
-        btn.innerText = 'キーを変更';
-    }
-}
-
-function startRecordingFullscreenExitKey() {
-    isRecordingFullscreenExitKey = true;
-    const btn = document.getElementById('btnRecordFullscreenKey');
-    if (btn) {
-        btn.className = 'px-2.5 py-1.5 bg-amber-500 text-white rounded-lg text-[11px] font-bold animate-pulse';
-        btn.innerText = '押したいキーを入力...';
-    }
-}
-
-function captureFullscreenExitKey(e) {
-    if (!isRecordingFullscreenExitKey) return false;
-    if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) {
-        return true;
-    }
-    e.preventDefault();
-    e.stopPropagation();
-
-    editorPreferences.fullscreenExitKey = e.key || 'Escape';
-    isRecordingFullscreenExitKey = false;
-    try {
-        localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
-    } catch (err) {}
-    updateFullscreenExitKeyUi();
-    return true;
-}
-
-function resetFullscreenExitKey() {
-    isRecordingFullscreenExitKey = false;
-    editorPreferences.fullscreenExitKey = 'Escape';
-    try {
-        localStorage.setItem('codelab_editor_pref', JSON.stringify(editorPreferences));
-    } catch (e) {}
-    if (typeof sqliteSaveSetting === 'function') {
-        sqliteSaveSetting('codelab_editor_pref', editorPreferences);
-    }
-    updateFullscreenExitKeyUi();
 }
 
 function matchesFullscreenExitKey(e) {
+    if (typeof matchesShortcut === 'function') {
+        return matchesShortcut('fullscreenExit', e);
+    }
     const targetKey = editorPreferences.fullscreenExitKey || 'Escape';
     if (targetKey.length === 1 && e.key.length === 1) {
         return e.key.toLowerCase() === targetKey.toLowerCase();
     }
     return e.key === targetKey;
+}
+
+// ===================================================================
+// カスタムショートカットキー設定（記録・保存・判定・サイドバー連動）
+// ===================================================================
+
+const SHORTCUTS_STORAGE_KEY = 'codelab_shortcuts';
+
+const DEFAULT_SHORTCUT_KEYS = {
+    runCode: { ctrl: true, shift: false, alt: false, key: 'Enter' },
+    editorUndo: { ctrl: true, shift: false, alt: false, key: 'z' },
+    editorRedo: { ctrl: true, shift: false, alt: false, key: 'y' },
+    toggleComment: { ctrl: true, shift: false, alt: false, key: '/' },
+    search: { ctrl: true, shift: false, alt: false, key: 'k' },
+    autocomplete: { ctrl: true, shift: false, alt: false, key: 'Space' },
+    toggleSidebar: { ctrl: true, shift: false, alt: false, key: 'b' },
+    fontSizeUp: { ctrl: true, shift: false, alt: false, key: '+' },
+    fontSizeDown: { ctrl: true, shift: false, alt: false, key: '-' },
+    fontSizeReset: { ctrl: true, shift: false, alt: false, key: '0' },
+    closePanel: { ctrl: false, shift: false, alt: false, key: 'Escape' },
+    fullscreenExit: { ctrl: false, shift: false, alt: false, key: 'Escape' }
+};
+
+const SHORTCUT_ACTION_META = [
+    { id: 'runCode', i18nKey: 'settings.scRunCode' },
+    { id: 'editorUndo', i18nKey: 'settings.scEditorUndo' },
+    { id: 'editorRedo', i18nKey: 'settings.scEditorRedo' },
+    { id: 'toggleComment', i18nKey: 'settings.scToggleComment' },
+    { id: 'search', i18nKey: 'settings.scSearch' },
+    { id: 'autocomplete', i18nKey: 'settings.scAutocomplete' },
+    { id: 'toggleSidebar', i18nKey: 'settings.scToggleSidebar' },
+    { id: 'fontSizeUp', i18nKey: 'settings.scFontSizeUp' },
+    { id: 'fontSizeDown', i18nKey: 'settings.scFontSizeDown' },
+    { id: 'fontSizeReset', i18nKey: 'settings.scFontSizeReset' },
+    { id: 'closePanel', i18nKey: 'settings.scClosePanel' },
+    { id: 'fullscreenExit', i18nKey: 'settings.scFullscreenExit' }
+];
+
+let userShortcutKeys = JSON.parse(JSON.stringify(DEFAULT_SHORTCUT_KEYS));
+let recordingShortcutAction = null;
+
+function isShortcutRecordingActive() {
+    return Boolean(recordingShortcutAction) || Boolean(isRecordingFullscreenExitKey);
+}
+
+function getShortcutBinding(actionId) {
+    return userShortcutKeys[actionId] || DEFAULT_SHORTCUT_KEYS[actionId] || null;
+}
+
+function isSameShortcutBinding(a, b) {
+    if (!a || !b) return false;
+    return Boolean(a.ctrl) === Boolean(b.ctrl)
+        && Boolean(a.shift) === Boolean(b.shift)
+        && Boolean(a.alt) === Boolean(b.alt)
+        && String(a.key || '').toLowerCase() === String(b.key || '').toLowerCase();
+}
+
+function formatShortcutKeyPart(key) {
+    if (!key) return '';
+    if (key === 'Escape') return 'Esc';
+    if (key === ' ' || key === 'Space') return 'Space';
+    if (key === 'ArrowUp') return '↑';
+    if (key === 'ArrowDown') return '↓';
+    if (key === 'ArrowLeft') return '←';
+    if (key === 'ArrowRight') return '→';
+    if (key.length === 1) return key.toUpperCase();
+    return key;
+}
+
+function formatShortcutLabel(binding) {
+    if (!binding || !binding.key) return '';
+    const parts = [];
+    if (binding.ctrl) parts.push('Ctrl');
+    if (binding.alt) parts.push('Alt');
+    if (binding.shift) parts.push('Shift');
+    parts.push(formatShortcutKeyPart(binding.key));
+    return parts.join('+');
+}
+
+function normalizeKeyEventToShortcut(e) {
+    if (!e) return null;
+    const rawKey = e.key || '';
+    if (['Shift', 'Control', 'Alt', 'Meta', 'OS', 'Process', 'Unidentified'].includes(rawKey)) {
+        return null;
+    }
+    let normKey = rawKey;
+    if (e.code === 'Space' || rawKey === ' ') {
+        normKey = 'Space';
+    } else if (rawKey.length === 1) {
+        normKey = rawKey.toLowerCase();
+    }
+    return {
+        ctrl: Boolean(e.ctrlKey || e.metaKey),
+        shift: Boolean(e.shiftKey),
+        alt: Boolean(e.altKey),
+        key: normKey
+    };
+}
+
+/**
+ * 指定アクションのカスタムショートカットが押下イベントと一致するか判定する
+ * @param {string} actionId
+ * @param {KeyboardEvent} e
+ * @returns {boolean}
+ */
+function matchesShortcut(actionId, e) {
+    const binding = getShortcutBinding(actionId);
+    if (!binding || !e) return false;
+
+    const def = DEFAULT_SHORTCUT_KEYS[actionId];
+    const isDefault = def && isSameShortcutBinding(binding, def);
+    const evCtrl = Boolean(e.ctrlKey || e.metaKey);
+    const evAlt = Boolean(e.altKey);
+    const evShift = Boolean(e.shiftKey);
+    const code = e.code || '';
+    const key = e.key || '';
+    const kc = e.keyCode || e.which || 0;
+
+    // 既定の文字サイズ拡大・縮小・標準キーは JIS/US/テンキー差異も吸収
+    if (isDefault && actionId === 'fontSizeUp') {
+        if (!evCtrl || evAlt) return false;
+        return key === '+' || key === '=' || key === ';' || code === 'Equal' || code === 'NumpadAdd' || code === 'Semicolon' || kc === 187 || kc === 107;
+    }
+    if (isDefault && actionId === 'fontSizeDown') {
+        if (!evCtrl || evAlt) return false;
+        return key === '-' || key === '_' || code === 'Minus' || code === 'NumpadSubtract' || kc === 189 || kc === 109;
+    }
+    if (isDefault && actionId === 'fontSizeReset') {
+        if (!evCtrl || evAlt) return false;
+        return key === '0' || code === 'Digit0' || code === 'Numpad0' || kc === 48 || kc === 96;
+    }
+
+    if (Boolean(binding.ctrl) !== evCtrl) return false;
+    if (Boolean(binding.alt) !== evAlt) return false;
+    if (Boolean(binding.shift) !== evShift) return false;
+
+    const targetKey = String(binding.key || '');
+    if (targetKey === 'Space') {
+        return code === 'Space' || key === ' ';
+    }
+    if (targetKey.length === 1 && key.length === 1) {
+        return key.toLowerCase() === targetKey.toLowerCase();
+    }
+    return key === targetKey;
+}
+
+function saveShortcutKeys() {
+    try {
+        localStorage.setItem(SHORTCUTS_STORAGE_KEY, JSON.stringify(userShortcutKeys));
+    } catch (e) {}
+    if (typeof sqliteSaveSetting === 'function') {
+        sqliteSaveSetting(SHORTCUTS_STORAGE_KEY, userShortcutKeys);
+    }
+}
+
+function loadShortcutKeysFromStorage() {
+    userShortcutKeys = JSON.parse(JSON.stringify(DEFAULT_SHORTCUT_KEYS));
+    let hasSavedFullscreen = false;
+    try {
+        const raw = localStorage.getItem(SHORTCUTS_STORAGE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+                Object.keys(DEFAULT_SHORTCUT_KEYS).forEach(actionId => {
+                    const b = parsed[actionId];
+                    if (b && typeof b === 'object' && typeof b.key === 'string' && b.key) {
+                        if (actionId === 'fullscreenExit') hasSavedFullscreen = true;
+                        userShortcutKeys[actionId] = {
+                            ctrl: Boolean(b.ctrl),
+                            shift: Boolean(b.shift),
+                            alt: Boolean(b.alt),
+                            key: b.key
+                        };
+                    }
+                });
+            }
+        }
+        // 旧設定（editorPreferences.fullscreenExitKey）からの引き継ぎ
+        if (!hasSavedFullscreen && editorPreferences?.fullscreenExitKey && editorPreferences.fullscreenExitKey !== 'Escape') {
+            userShortcutKeys.fullscreenExit = {
+                ctrl: false,
+                shift: false,
+                alt: false,
+                key: editorPreferences.fullscreenExitKey
+            };
+        }
+    } catch (e) {
+        console.warn('ショートカット設定読込エラー:', e);
+    }
+    updateFullscreenExitKeyUi();
+    renderShortcutSettingsUi();
+}
+
+
+function startRecordingShortcutKey(actionId) {
+    isRecordingFullscreenExitKey = false;
+    recordingShortcutAction = (recordingShortcutAction === actionId) ? null : actionId;
+    renderShortcutSettingsUi();
+}
+
+
+function captureCustomShortcutKey(e) {
+    if (!recordingShortcutAction) return false;
+    const binding = normalizeKeyEventToShortcut(e);
+    if (!binding) {
+        return true; // 修飾キー単体押下時は録音継続
+    }
+    e.preventDefault();
+    e.stopPropagation();
+
+    const targetAction = recordingShortcutAction;
+    recordingShortcutAction = null;
+    userShortcutKeys[targetAction] = binding;
+    saveShortcutKeys();
+    renderShortcutSettingsUi();
+    return true;
+}
+
+function resetShortcutKey(actionId) {
+    if (!DEFAULT_SHORTCUT_KEYS[actionId]) return;
+    if (recordingShortcutAction === actionId) recordingShortcutAction = null;
+    userShortcutKeys[actionId] = { ...DEFAULT_SHORTCUT_KEYS[actionId] };
+    saveShortcutKeys();
+    renderShortcutSettingsUi();
+}
+
+
+function resetAllShortcutKeys() {
+    recordingShortcutAction = null;
+    userShortcutKeys = JSON.parse(JSON.stringify(DEFAULT_SHORTCUT_KEYS));
+    saveShortcutKeys();
+    renderShortcutSettingsUi();
+}
+
+// ===================================================================
+// データバックアップ（設定・カスタムキー・自作課題・履歴の書き出し／復元）
+// ===================================================================
+
+const BACKUP_STORAGE_KEYS = [
+    'codelab_theme',
+    'codelab_audience_mode',
+    'codelab_ruby_enabled',
+    'codelab_sound_enabled',
+    'codelab_kid_mode',
+    'codelab_editor_pref',
+    'codelab_shortcuts',
+    'codelab_ai_pref',
+    'codelab_layout',
+    'codelab_custom_layouts',
+    'codelab_panel_sizes',
+    'codelab_custom_tasks',
+    'codelab_dict_favorites',
+    'codelab_passed_tasks',
+    'codelab_passed_scores',
+    'codelab_task_codes',
+    'codelab_study_history'
+];
+
+/**
+ * 設定・ショートカット・自作課題・学習履歴を JSON ファイルとしてダウンロード出力する
+ */
+function exportAppBackupJson() {
+    const data = {};
+    BACKUP_STORAGE_KEYS.forEach(k => {
+        try {
+            const raw = localStorage.getItem(k);
+            if (raw !== null) {
+                try {
+                    data[k] = JSON.parse(raw);
+                } catch {
+                    data[k] = raw;
+                }
+            }
+        } catch (e) {}
+    });
+
+    const payload = {
+        app: 'CodeLab',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        data
+    };
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const now = new Date();
+    const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    a.href = url;
+    a.download = `codelab_backup_${ymd}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (typeof showNavSwipeToast === 'function') {
+        showNavSwipeToast(t('settings.backupExportDone'));
+    }
+}
+
+function triggerImportAppBackup() {
+    const input = document.getElementById('backupImportFileInput');
+    if (input) {
+        input.value = '';
+        input.click();
+    }
+}
+
+/**
+ * 選択されたバックアップ JSON ファイルを検証し、設定・自作課題・履歴を一括復元する
+ */
+async function handleImportAppBackupFile(event) {
+    const file = event?.target?.files?.[0];
+    if (!file) return;
+    try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (!parsed || parsed.app !== 'CodeLab' || !parsed.data || typeof parsed.data !== 'object') {
+            alert(t('settings.backupImportError'));
+            return;
+        }
+        if (!confirm(t('settings.backupImportConfirm'))) {
+            return;
+        }
+
+        BACKUP_STORAGE_KEYS.forEach(k => {
+            if (!Object.prototype.hasOwnProperty.call(parsed.data, k)) return;
+            const val = parsed.data[k];
+            const strVal = typeof val === 'string' ? val : JSON.stringify(val);
+            try {
+                localStorage.setItem(k, strVal);
+            } catch (e) {}
+            if (typeof sqliteSaveSetting === 'function' && k !== 'codelab_study_history' && k !== 'codelab_task_codes') {
+                sqliteSaveSetting(k, val);
+            }
+        });
+
+        loadSavedPreferences();
+        if (typeof loadCustomTasksFromStorage === 'function') loadCustomTasksFromStorage();
+        if (typeof loadStudyHistory === 'function') loadStudyHistory();
+        if (typeof loadDictionaryFavorites === 'function') loadDictionaryFavorites();
+        refreshLocalizedDynamicViews();
+        if (typeof renderDynamicLayout === 'function') renderDynamicLayout();
+        alert(t('settings.backupImportDone'));
+    } catch (e) {
+        console.warn('バックアップ復元エラー:', e);
+        alert(t('settings.backupImportError'));
+    }
+}
+
+/**
+ * サイドバー下部のショートカット早見表と設定画面のショートカット一覧を最新値で同期描画する
+ */
+function syncSidebarShortcutLabels() {
+    const setKbd = (id, text) => {
+        const el = document.getElementById(id);
+        if (el) el.innerText = text;
+    };
+    const searchLabel = formatShortcutLabel(getShortcutBinding('search'));
+    const isDefaultSearch = isSameShortcutBinding(getShortcutBinding('search'), DEFAULT_SHORTCUT_KEYS.search);
+    setKbd('sidebarScSearch', isDefaultSearch ? `/ または ${searchLabel}` : searchLabel);
+    setKbd('sidebarScAutocomplete', formatShortcutLabel(getShortcutBinding('autocomplete')));
+    setKbd('sidebarScRun', formatShortcutLabel(getShortcutBinding('runCode')));
+    setKbd('sidebarScFontSize', `${formatShortcutLabel(getShortcutBinding('fontSizeUp'))} / ${formatShortcutLabel(getShortcutBinding('fontSizeDown'))}`);
+    setKbd('sidebarScSidebar', formatShortcutLabel(getShortcutBinding('toggleSidebar')));
+    setKbd('sidebarScClosePanel', formatShortcutLabel(getShortcutBinding('closePanel')));
+
+    const runBtn = document.getElementById('tour-run-btn');
+    if (runBtn) {
+        runBtn.setAttribute('title', `${t('editor.run')} (${formatShortcutLabel(getShortcutBinding('runCode'))})`);
+    }
+}
+
+function renderShortcutSettingsUi() {
+    syncSidebarShortcutLabels();
+    updateFullscreenExitKeyUi();
+
+    const listEl = document.getElementById('shortcutSettingsList');
+    const conflictEl = document.getElementById('shortcutConflictNotice');
+    if (!listEl) return;
+
+    // 重複キー検知（closePanel と fullscreenExit は発火場面が異なるため2者間のみ重複対象外）
+    const labelToActions = new Map();
+    SHORTCUT_ACTION_META.forEach(meta => {
+        const lbl = formatShortcutLabel(getShortcutBinding(meta.id));
+        if (!labelToActions.has(lbl)) labelToActions.set(lbl, []);
+        labelToActions.get(lbl).push(meta);
+    });
+    const duplicatedIds = new Set();
+    const duplicatedNames = [];
+    labelToActions.forEach((metas) => {
+        if (metas.length > 1) {
+            const ids = metas.map(m => m.id).sort().join(',');
+            if (ids === 'closePanel,fullscreenExit') return;
+            metas.forEach(m => {
+                duplicatedIds.add(m.id);
+                duplicatedNames.push(t(m.i18nKey));
+            });
+        }
+    });
+
+    if (conflictEl) {
+        if (duplicatedNames.length > 0) {
+            conflictEl.innerHTML = tHtml('settings.shortcutDupNotice', { names: duplicatedNames.join(' / ') });
+            conflictEl.classList.remove('hidden');
+        } else {
+            conflictEl.classList.add('hidden');
+            conflictEl.textContent = '';
+        }
+    }
+
+    listEl.innerHTML = SHORTCUT_ACTION_META.map(meta => {
+        const binding = getShortcutBinding(meta.id);
+        const label = formatShortcutLabel(binding);
+        const isRec = recordingShortcutAction === meta.id;
+        const isDup = duplicatedIds.has(meta.id);
+        const isChanged = !isSameShortcutBinding(binding, DEFAULT_SHORTCUT_KEYS[meta.id]);
+
+        const kbdCls = isRec
+            ? 'px-2.5 py-1 bg-amber-100 dark:bg-amber-950/70 border border-amber-400 text-amber-800 dark:text-amber-200 text-xs font-bold animate-pulse'
+            : isDup
+                ? 'px-2.5 py-1 bg-rose-50 dark:bg-rose-950/60 border border-rose-400 text-rose-700 dark:text-rose-200 text-xs font-bold'
+                : 'px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100';
+
+        const changeBtnCls = isRec
+            ? 'px-2.5 py-1 bg-amber-500 text-white rounded-lg text-[11px] font-bold animate-pulse'
+            : 'px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold transition-colors';
+
+        const changeBtnText = isRec ? tHtml('settings.shortcutRecording') : tHtml('settings.shortcutChangeBtn');
+        const resetBtnCls = isChanged
+            ? 'px-2 py-1 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-[10px] font-bold transition-colors'
+            : 'px-2 py-1 bg-slate-200/50 dark:bg-slate-800/50 text-slate-400 dark:text-slate-500 rounded-lg text-[10px] font-bold opacity-60 cursor-default';
+
+        return `
+            <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap hover:bg-white/70 dark:hover:bg-slate-800/60 transition-colors">
+                <span class="text-xs font-bold text-slate-800 dark:text-slate-200">${tHtml(meta.i18nKey)}</span>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <kbd class="${kbdCls}">${escapeHtml(label)}</kbd>
+                    <button type="button" onclick="startRecordingShortcutKey('${meta.id}')" class="${changeBtnCls}">${changeBtnText}</button>
+                    <button type="button" onclick="resetShortcutKey('${meta.id}')" class="${resetBtnCls}" ${isChanged ? '' : 'disabled'}>${tHtml('settings.shortcutResetBtn')}</button>
+                </div>
+            </div>
+        `;
+    }).join('');
 }
 
 function enterEditorFullscreen() {
@@ -649,9 +1209,13 @@ function resetAllSettingsToDefault() {
 
     try {
         localStorage.removeItem('codelab_theme');
+        localStorage.removeItem('codelab_audience_mode');
+        localStorage.removeItem('codelab_ruby_enabled');
+        localStorage.removeItem('codelab_sound_enabled');
         localStorage.removeItem('codelab_kid_mode');
         localStorage.removeItem('codelab_layout');
         localStorage.removeItem('codelab_editor_pref');
+        localStorage.removeItem(SHORTCUTS_STORAGE_KEY);
         localStorage.removeItem('codelab_ai_pref');
         localStorage.removeItem('codelab_tour_done');
         localStorage.removeItem(PANEL_SIZES_STORAGE_KEY);
@@ -660,9 +1224,11 @@ function resetAllSettingsToDefault() {
     }
 
     setThemeMode('light', false);
-    setAudienceMode(true, false);
+    setAudienceMode('adult', false);
+    setRubyMode(false, false);
+    setSoundEffectsEnabled(true, false);
     layoutConfig = { editorStyle: 'standard', activeLayoutKey: 'preset:standard', taskPos: 'right', aiPos: 'right', chatPos: 'right', dictPos: 'right' };
-    editorPreferences = { showLineNumbers: true, fontSize: 'medium', fontSizePx: 15, fontFamily: 'default', autocompleteMode: 'off', padding: 'normal', fullscreenExitKey: 'Escape' };
+    editorPreferences = { showLineNumbers: true, fontSize: 'medium', fontSizePx: 15, fontFamily: 'default', autocompleteMode: 'off', autoIndentAndClose: true, padding: 'normal', fullscreenExitKey: 'Escape' };
     aiPreferences = { autoHintOnError: true, defaultHintLevel: 1 };
     panelSizes = {
         sidebarWidth: null,
@@ -685,6 +1251,7 @@ function resetAllSettingsToDefault() {
     if (document.getElementById('settingFontSize')) document.getElementById('settingFontSize').value = 'medium';
     if (document.getElementById('settingEditorFontFamily')) document.getElementById('settingEditorFontFamily').value = 'default';
     if (document.getElementById('settingAutocompleteMode')) document.getElementById('settingAutocompleteMode').value = 'off';
+    if (document.getElementById('settingAutoIndentClose')) document.getElementById('settingAutoIndentClose').value = 'true';
     if (document.getElementById('settingEditorPadding')) document.getElementById('settingEditorPadding').value = 'normal';
     if (document.getElementById('settingAiAutoHint')) document.getElementById('settingAiAutoHint').value = 'true';
     if (document.getElementById('settingAiDefaultLevel')) document.getElementById('settingAiDefaultLevel').value = '1';
@@ -695,6 +1262,7 @@ function resetAllSettingsToDefault() {
     applyEditorFontFamily();
     applyEditorPaddingSetting();
     updateFullscreenExitKeyUi();
+    resetAllShortcutKeys();
     if (typeof hideAutocomplete === 'function') hideAutocomplete();
     renderDynamicLayout();
 
@@ -706,8 +1274,23 @@ function loadSavedPreferences() {
         const savedTheme = localStorage.getItem('codelab_theme') || 'light';
         setThemeMode(savedTheme, false);
 
-        const savedKidMode = localStorage.getItem('codelab_kid_mode');
-        setAudienceMode(savedKidMode !== null ? (savedKidMode === 'true') : true, false);
+        const savedAudience = localStorage.getItem('codelab_audience_mode');
+        if (savedAudience) {
+            setAudienceMode(savedAudience, false);
+        } else {
+            const savedKidMode = localStorage.getItem('codelab_kid_mode');
+            setAudienceMode(savedKidMode === 'true' ? 'kid_high' : 'adult', false);
+        }
+
+        const savedRuby = localStorage.getItem('codelab_ruby_enabled');
+        if (savedRuby !== null) {
+            setRubyMode(savedRuby === 'true', false);
+        } else {
+            setRubyMode(audienceMode !== 'adult', false);
+        }
+
+        const savedSound = localStorage.getItem('codelab_sound_enabled');
+        setSoundEffectsEnabled(savedSound === null ? true : savedSound === 'true', false);
 
         const savedEditorPref = localStorage.getItem('codelab_editor_pref');
         if (savedEditorPref) {
@@ -718,6 +1301,7 @@ function loadSavedPreferences() {
                 fontSizePx: EDITOR_FONT_PRESET_PX[parsedEditorPref.fontSize] || 15,
                 fontFamily: 'default',
                 autocompleteMode: 'off',
+                autoIndentAndClose: true,
                 padding: 'normal',
                 fullscreenExitKey: 'Escape',
                 ...parsedEditorPref
@@ -734,6 +1318,9 @@ function loadSavedPreferences() {
             if (document.getElementById('settingAutocompleteMode')) {
                 document.getElementById('settingAutocompleteMode').value = editorPreferences.autocompleteMode || 'off';
             }
+            if (document.getElementById('settingAutoIndentClose')) {
+                document.getElementById('settingAutoIndentClose').value = (editorPreferences.autoIndentAndClose !== false).toString();
+            }
             if (document.getElementById('settingEditorPadding')) {
                 document.getElementById('settingEditorPadding').value = editorPreferences.padding || 'normal';
             }
@@ -743,6 +1330,7 @@ function loadSavedPreferences() {
         applyEditorFontFamily();
         applyEditorPaddingSetting();
         updateFullscreenExitKeyUi();
+        loadShortcutKeysFromStorage();
 
         const savedAiPref = localStorage.getItem('codelab_ai_pref');
         if (savedAiPref) {
@@ -801,32 +1389,114 @@ function loadSavedPreferences() {
     }
 }
 
-function setAudienceMode(isKid, save = true) {
-    isKidMode = isKid;
-    const kidBtn = document.getElementById('audienceSelectKidBtn');
-    const adultBtn = document.getElementById('audienceSelectAdultBtn');
+/**
+ * 表示モード（adult / kid_high / kid_low）を切り替えて保存・反映する
+ * （後方互換のため boolean の true=kid_high / false=adult も受け付ける）
+ */
+function setAudienceMode(mode, save = true) {
+    const normalized = (typeof normalizeI18nLocale === 'function')
+        ? normalizeI18nLocale(mode)
+        : (mode === 'kid_low' ? 'kid_low' : (mode === 'kid_high' || mode === true || mode === 'kid' ? 'kid_high' : 'adult'));
 
-    if (kidBtn && adultBtn) {
-        if (isKidMode) {
-            kidBtn.className = 'flex-1 py-2.5 px-3 rounded-lg border-2 border-brand-500 bg-white text-slate-900 font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all';
-            adultBtn.className = 'flex-1 py-2.5 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center justify-center gap-2 transition-all';
-        } else {
-            adultBtn.className = 'flex-1 py-2.5 px-3 rounded-lg border-2 border-brand-500 bg-white text-slate-900 font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all';
-            kidBtn.className = 'flex-1 py-2.5 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs flex items-center justify-center gap-2 transition-all';
+    audienceMode = normalized;
+    isKidMode = normalized !== 'adult';
+
+    const btnMap = {
+        adult: document.getElementById('audienceSelectAdultBtn'),
+        kid_high: document.getElementById('audienceSelectKidHighBtn'),
+        kid_low: document.getElementById('audienceSelectKidLowBtn')
+    };
+    const activeCls = 'py-2.5 px-3 rounded-lg border border-slate-900 dark:border-slate-100 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-semibold text-xs flex items-center justify-center transition-colors';
+    const inactiveCls = 'py-2.5 px-3 rounded-lg border border-slate-900/[0.09] dark:border-white/[0.09] bg-slate-50 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 font-medium text-xs flex items-center justify-center transition-colors';
+
+    Object.entries(btnMap).forEach(([key, btn]) => {
+        if (btn) {
+            btn.className = (key === normalized) ? activeCls : inactiveCls;
         }
-    }
+    });
 
     if (save) {
         try {
+            localStorage.setItem('codelab_audience_mode', normalized);
             localStorage.setItem('codelab_kid_mode', isKidMode.toString());
         } catch (e) {}
         if (typeof sqliteSaveSetting === 'function') {
+            sqliteSaveSetting('codelab_audience_mode', normalized);
             sqliteSaveSetting('codelab_kid_mode', isKidMode.toString());
+        }
+        // ユーザーがモードを切り替えた際は、そのモードの標準ルビ設定（こども＝あり / 大人＝なし）へ連動
+        // その後「ルビあり／ルビなし」ボタンで自由に個別上書きできる
+        setRubyMode(normalized !== 'adult', true);
+    }
+
+    if (typeof setAppLocale === 'function') {
+        Promise.resolve(setAppLocale(normalized)).then(() => {
+            refreshLocalizedDynamicViews();
+        });
+    } else {
+        refreshLocalizedDynamicViews();
+    }
+}
+
+/**
+ * ロケール／ルビ切替後に、JS が動的描画している各ビューを一括再描画する
+ */
+function refreshLocalizedDynamicViews() {
+    if (typeof updateTaskFilterUi === 'function') updateTaskFilterUi();
+    if (typeof renderTasks === 'function') renderTasks();
+    if (typeof renderResumeTaskCard === 'function') renderResumeTaskCard();
+    if (typeof renderProjectCards === 'function') renderProjectCards();
+    if (typeof renderDictCards === 'function') renderDictCards();
+    if (typeof renderSideDictCards === 'function') renderSideDictCards();
+    if (typeof renderStudyHistory === 'function') renderStudyHistory();
+    if (typeof renderAiChatMessages === 'function') renderAiChatMessages();
+    if (typeof updateMiniPreview === 'function') updateMiniPreview();
+    if (typeof renderShortcutSettingsUi === 'function') renderShortcutSettingsUi();
+
+    if (typeof activeMode !== 'undefined' && activeMode === 'task' && typeof tasks !== 'undefined' && typeof getLocalizedTaskTitleHtml === 'function') {
+        const curTask = tasks.find(item => item.id === lastWorkedTaskId);
+        if (curTask) {
+            const bt = document.getElementById('taskBannerTitle');
+            const rt = document.getElementById('rightTaskTitle');
+            const rd = document.getElementById('rightTaskDesc');
+            if (bt) bt.innerHTML = getLocalizedTaskTitleHtml(curTask);
+            if (rt) rt.innerHTML = getLocalizedTaskTitleHtml(curTask);
+            if (rd) rd.innerHTML = getLocalizedTaskDescHtml(curTask);
+        }
+    }
+    if (typeof updateHeaderModeBadge === 'function') updateHeaderModeBadge();
+    if (window.lucide) lucide.createIcons();
+}
+
+/**
+ * ふりがな（ルビ）の表示あり／なしを切り替えて保存・反映する
+ * @param {boolean} enabled
+ * @param {boolean} [save=true]
+ */
+function setRubyMode(enabled, save = true) {
+    isRubyEnabled = Boolean(enabled);
+    if (document.documentElement) {
+        document.documentElement.classList.toggle('ruby-enabled', isRubyEnabled);
+        document.documentElement.dataset.ruby = isRubyEnabled ? 'on' : 'off';
+    }
+
+    const onBtn = document.getElementById('rubySelectOnBtn');
+    const offBtn = document.getElementById('rubySelectOffBtn');
+    const activeCls = 'px-3.5 py-1.5 rounded-lg border border-slate-900 dark:border-slate-100 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-semibold text-xs transition-colors';
+    const inactiveCls = 'px-3.5 py-1.5 rounded-lg border border-slate-900/[0.09] dark:border-white/[0.09] bg-slate-50 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 font-medium text-xs transition-colors';
+    if (onBtn) onBtn.className = isRubyEnabled ? activeCls : inactiveCls;
+    if (offBtn) offBtn.className = !isRubyEnabled ? activeCls : inactiveCls;
+
+    if (save) {
+        try {
+            localStorage.setItem('codelab_ruby_enabled', isRubyEnabled.toString());
+        } catch (e) {}
+        if (typeof sqliteSaveSetting === 'function') {
+            sqliteSaveSetting('codelab_ruby_enabled', isRubyEnabled.toString());
         }
     }
 
-    if (typeof renderDictCards === 'function') renderDictCards();
-    if (typeof renderSideDictCards === 'function') renderSideDictCards();
+    refreshLocalizedDynamicViews();
 }
 
 function setThemeMode(mode, save = true) {
@@ -837,14 +1507,14 @@ function setThemeMode(mode, save = true) {
     if (mode === 'dark') {
         html.classList.add('dark');
         if (darkBtn && lightBtn) {
-            darkBtn.className = 'flex-1 py-2 px-3 rounded-lg border-2 border-indigo-500 bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all';
-            lightBtn.className = 'flex-1 py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-400 font-bold text-xs flex items-center justify-center gap-2 transition-all';
+            darkBtn.className = 'flex-1 py-2 px-3 rounded-lg border border-slate-100 bg-slate-100 text-slate-900 font-semibold text-xs flex items-center justify-center gap-2 transition-colors';
+            lightBtn.className = 'flex-1 py-2 px-3 rounded-lg border border-white/[0.09] bg-white/[0.04] text-slate-300 font-medium text-xs flex items-center justify-center gap-2 transition-colors';
         }
     } else {
         html.classList.remove('dark');
         if (darkBtn && lightBtn) {
-            lightBtn.className = 'flex-1 py-2 px-3 rounded-lg border-2 border-brand-500 bg-white text-slate-900 font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all';
-            darkBtn.className = 'flex-1 py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-400 font-bold text-xs flex items-center justify-center gap-2 transition-all';
+            lightBtn.className = 'flex-1 py-2 px-3 rounded-lg border border-slate-900 bg-slate-900 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors';
+            darkBtn.className = 'flex-1 py-2 px-3 rounded-lg border border-slate-900/[0.09] bg-slate-50 text-slate-600 font-medium text-xs flex items-center justify-center gap-2 transition-colors';
         }
     }
 
@@ -870,8 +1540,8 @@ function changeGlobalLanguage(lang) {
         const btn = document.getElementById(`langBtn-${l}`);
         if (btn) {
             btn.className = (l === lang)
-                ? 'px-2 py-1 rounded text-[11px] font-bold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs transition-all'
-                : 'px-2 py-1 rounded text-[11px] font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all';
+                ? 'px-2.5 py-1 rounded-md text-xs font-semibold bg-white dark:bg-slate-800 text-slate-900 dark:text-white transition-colors'
+                : 'px-2.5 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors';
         }
     });
 
@@ -1006,8 +1676,8 @@ function highlightActivePresetCard() {
         if (el) {
             const isActive = p === activePreset;
             el.className = isActive
-                ? 'border-2 border-brand-500 rounded-xl p-3 cursor-pointer bg-brand-50/50 dark:bg-brand-950/20 block relative transition-all'
-                : 'border border-slate-300 dark:border-slate-700 rounded-xl p-3 cursor-pointer hover:border-brand-400 block relative transition-all';
+                ? 'border border-slate-900 dark:border-slate-100 rounded-lg p-3.5 cursor-pointer bg-slate-50/80 dark:bg-white/[0.04] block relative transition-colors'
+                : 'border border-slate-900/[0.09] dark:border-white/[0.09] rounded-lg p-3.5 cursor-pointer hover:border-slate-900/25 dark:hover:border-white/25 block relative transition-colors';
             const radio = el.querySelector('input[type="radio"]');
             if (radio) radio.checked = isActive;
         }
@@ -2229,7 +2899,7 @@ function updateMiniPreview() {
     if (!zones.top) return;
 
     const placeholders = {
-        top: '上エリア（お題バナーをドロップ）',
+        top: t('settings.dropZoneTop'),
         left: '左エリア<br>(コード左側)',
         right: '右エリア<br>(コード右側)',
         bottom: '下コンソール（AIタブをドロップ可）',

@@ -1,0 +1,67 @@
+{
+  "id": 20,
+  "taskId": "task_python_020",
+  "category": "branch",
+  "difficulty": "hard",
+  "diffLabel": "上級",
+  "title": "課題20: 価格表から金額を検索",
+  "desc": "辞書 prices({\"りんご\": 120, \"バナナ\": 100, \"メロン\": 500}) と input() を使い、「〇〇は △△円です」と出力します（採点時は「りんご」等が入力されます）。",
+  "time": "15分",
+  "stdin": "りんご",
+  "expected": "りんごは 120円です",
+  "code": "prices = {\"りんご\": 120, \"バナナ\": 100, \"メロン\": 500}\nitem = input()\nprint(item + \"は \" + str(prices[item]) + \"円です\")\n",
+  "relatedDictIds": [
+    "dict",
+    "input",
+    "print"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "辞書 prices を定義・使用していること",
+      "points": 20,
+      "checkType": "contains_identifier",
+      "tokens": [
+        "prices"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "input() 関数で商品名を受け取っていること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "input"
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "print() 関数で価格を出力していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "りんご",
+      "expectedOutput": "りんごは 120円です",
+      "points": 15,
+      "isHidden": false
+    },
+    {
+      "caseId": "tc_2",
+      "input": "メロン",
+      "expectedOutput": "メロンは 500円です",
+      "points": 15,
+      "isHidden": true
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

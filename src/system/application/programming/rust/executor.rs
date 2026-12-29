@@ -440,13 +440,14 @@ pub fn exec_python_blocking(
 
         let (execution_status, success) = if was_cancelled {
             if stderr.trim().is_empty() {
-                stderr = "実行を手動で停止しました。".to_string();
+                stderr = super::i18n::t("rust.executor.manualStopShort");
             }
             ("stopped".to_string(), false)
         } else if was_limit_hit {
-            let limit_msg = format!(
-                "出力サイズの上限（{} MiB）を超えたため実行を停止しました。無限ループなどで大量の print が出ていないか確認しよう。",
-                effective_max_bytes / 1_048_576
+            let limit_mib = (effective_max_bytes / 1_048_576).to_string();
+            let limit_msg = super::i18n::tf(
+                "rust.executor.outputLimitExceeded",
+                &[("limit_mib", &limit_mib)],
             );
             if stderr.trim().is_empty() {
                 stderr = limit_msg;
@@ -455,9 +456,10 @@ pub fn exec_python_blocking(
             }
             ("output_limit".to_string(), false)
         } else if timed_out {
-            stderr = format!(
-                "タイムアウト: {}秒以内に終了しなかったため停止しました。無限ループ（while True など）がないか確認しよう。",
-                effective_timeout.as_secs()
+            let timeout_sec = effective_timeout.as_secs().to_string();
+            stderr = super::i18n::tf(
+                "rust.executor.timeoutExceeded",
+                &[("timeout_sec", &timeout_sec)],
             );
             ("timeout".to_string(), false)
         } else {
@@ -948,16 +950,16 @@ pub async fn start_interactive_project(
             } else if was_limit_hit {
                 st.execution_status = "output_limit".to_string();
                 st.success = false;
-                let msg = "出力サイズの上限（1 MiB）を超えたため実行を停止しました。";
+                let msg = super::i18n::t("rust.executor.interactiveOutputLimit");
                 if st.error.trim().is_empty() {
-                    st.error = msg.to_string();
+                    st.error = msg;
                 } else {
                     st.error = format!("{}\n{}", st.error.trim_end(), msg);
                 }
             } else if timed_out {
                 st.execution_status = "timeout".to_string();
                 st.success = false;
-                st.error = "タイムアウト: 5秒以内に終了しなかったため停止しました。無限ループがないか確認しよう。".to_string();
+                st.error = super::i18n::t("rust.executor.interactiveTimeout");
             } else {
                 st.execution_status = "completed".to_string();
                 st.success = exit_success;
@@ -1660,21 +1662,19 @@ pub async fn grade_task_stage1(
 
     let (ai_reason, feedback) = if overall_exec_status == "stopped" {
         (
-            Some("実行を手動で停止したため、AI妥当性評価は未評価です。".to_string()),
-            "実行を手動で停止しました。コードを見直してからもう一度試してみよう。".to_string(),
+            Some(super::i18n::t("rust.executor.manualStopAiReason")),
+            super::i18n::t("rust.executor.manualStopFeedback"),
         )
     } else if has_execution_error {
         (
-            Some("プログラムエラーのため、AI妥当性評価は未評価です。".to_string()),
-            "エラーが発生したため不合格です。第1段階で評価できた項目のみ部分点を表示しています。".to_string(),
+            Some(super::i18n::t("rust.executor.runtimeErrorAiReason")),
+            super::i18n::t("rust.executor.runtimeErrorFeedback"),
         )
     } else {
+        let stage1_str = stage1_score.to_string();
         (
             None,
-            format!(
-                "第1段階（機械的採点）: {}/80点。続いてAIがコードの妥当性（20点）を確認しています...",
-                stage1_score
-            ),
+            super::i18n::tf("rust.executor.stage1EvaluatingAi", &[("score", &stage1_str)]),
         )
     };
 
@@ -1722,8 +1722,10 @@ pub async fn finalize_task_grade_with_ai(
     execution_result_score: u32,
     failed_tests: usize,
     is_kid_mode: Option<bool>,
+    audience_mode: Option<String>,
     ai_usage_count: Option<u32>,
 ) -> Result<AiGradeFinalizeResult, String> {
+    let locale = super::i18n::resolve_locale(audience_mode.as_deref(), is_kid_mode);
     let req_clamped = requirement_score.min(50);
     let exec_clamped = execution_result_score.min(30);
     let stage1_score = req_clamped + exec_clamped;
@@ -1735,7 +1737,7 @@ pub async fn finalize_task_grade_with_ai(
         &task_title,
         &task_description,
         &expected_summary,
-        is_kid_mode.unwrap_or(true),
+        locale,
     )
     .await
     {
@@ -1809,6 +1811,7 @@ pub async fn grade_task_detailed(
     test_cases: Vec<TaskTestCaseSpec>,
     limits: Option<TaskLimitsSpec>,
     is_kid_mode: Option<bool>,
+    audience_mode: Option<String>,
 ) -> Result<DetailedGradeResult, String> {
     let mut stage1 = grade_task_stage1(
         task_id.clone(),
@@ -1834,6 +1837,7 @@ pub async fn grade_task_detailed(
             stage1.evaluation_breakdown.execution_result,
             stage1.tests.failed,
             is_kid_mode,
+            audience_mode,
             None,
         )
         .await?;

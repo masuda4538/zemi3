@@ -4,7 +4,7 @@
   "category": "calc",
   "difficulty": "medium",
   "diffLabel": "中級",
-  "title": "課題10: 入力した数字を2倍しよう",
+  "title": "課題10: 入力値の2倍計算",
   "desc": "input() で受け取った数字を int() で整数に変換し、2倍にした結果を出力しましょう（採点時は自動で「7」などが入力されます）。",
   "time": "8分",
   "stdin": "7",

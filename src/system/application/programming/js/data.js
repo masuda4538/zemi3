@@ -51,11 +51,11 @@ const tasks = [
         category: 'calc',
         difficulty: 'easy',
         diffLabel: '初級',
-        title: '課題03: 年齢を表示しよう',
-        desc: '変数 age に 10 を代入し、「ねんれいは 10さいです」と出力します。',
+        title: '課題03: 年齢の表示',
+        desc: '変数 age に 10 を代入し、「年齢は 10歳です」と出力します。',
         time: '5分',
-        expected: 'ねんれいは 10さいです',
-        code: `# 年齢(10歳)を表示するプログラムを作ろう！\nage = 10\nprint("ねんれいは " + str(age) + "さいです")\n`,
+        expected: '年齢は 10歳です',
+        code: `# 年齢(10歳)を表示するプログラム\nage = 10\nprint("年齢は " + str(age) + "歳です")\n`,
         relatedDictIds: ['print', 'str'],
         requirements: [
             { reqId: 'req_1', description: '変数 age を定義・使用していること', points: 20, checkType: 'contains_identifier', tokens: ['age'] },
@@ -63,7 +63,7 @@ const tasks = [
             { reqId: 'req_3', description: 'str() または f文字列 で数値を文字とつないでいること', points: 15, checkType: 'contains_any', tokens: ['str(', 'f"', "f'"] }
         ],
         testCases: [
-            { caseId: 'tc_1', input: '', expectedOutput: 'ねんれいは 10さいです', points: 30, isHidden: false }
+            { caseId: 'tc_1', input: '', expectedOutput: '年齢は 10歳です', points: 30, isHidden: false }
         ],
         limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
     },
@@ -206,7 +206,7 @@ const tasks = [
         category: 'calc',
         difficulty: 'medium',
         diffLabel: '中級',
-        title: '課題10: 入力した数字を2倍しよう',
+        title: '課題10: 入力値の2倍計算',
         desc: 'input() で受け取った数字を int() で整数に変換し、2倍にした結果を出力しましょう（採点時は自動で「7」などが入力されます）。',
         time: '8分',
         stdin: '7',
@@ -221,6 +221,228 @@ const tasks = [
         testCases: [
             { caseId: 'tc_1', input: '7', expectedOutput: '14', points: 15, isHidden: false },
             { caseId: 'tc_2', input: '25', expectedOutput: '50', points: 15, isHidden: true }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 11,
+        taskId: 'task_python_011',
+        category: 'output',
+        difficulty: 'easy',
+        diffLabel: '初級',
+        title: '課題11: 文字数のカウント',
+        desc: '変数 word に "python" を入れ、len() 関数を使って文字数「6」を出力します。',
+        time: '5分',
+        expected: '6',
+        code: `word = "python"\nprint(len(word))\n`,
+        relatedDictIds: ['len', 'print'],
+        requirements: [
+            { reqId: 'req_1', description: '変数 word を定義・使用していること', points: 15, checkType: 'contains_identifier', tokens: ['word'] },
+            { reqId: 'req_2', description: 'len() 関数で文字数を数えていること', points: 20, checkType: 'contains_call', tokens: ['len'] },
+            { reqId: 'req_3', description: 'print() 関数で結果を出力していること', points: 15, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: '6', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 12,
+        taskId: 'task_python_012',
+        category: 'calc',
+        difficulty: 'easy',
+        diffLabel: '初級',
+        title: '課題12: 3教科の平均点',
+        desc: '変数 a(80), b(90), c(70) の平均を整数で計算し、「平均: 80」と出力します。',
+        time: '6分',
+        expected: '平均: 80',
+        code: `a = 80\nb = 90\nc = 70\navg = (a + b + c) // 3\nprint("平均: " + str(avg))\n`,
+        relatedDictIds: ['print', 'str', 'int'],
+        requirements: [
+            { reqId: 'req_1', description: '変数 a, b, c を定義・使用していること', points: 20, checkType: 'contains_identifier', tokens: ['a', 'b', 'c'] },
+            { reqId: 'req_2', description: '割り算（// または /）で平均を計算していること', points: 15, checkType: 'contains_any', tokens: ['//', '/'] },
+            { reqId: 'req_3', description: 'print() 関数で平均を出力していること', points: 15, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: '平均: 80', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 13,
+        taskId: 'task_python_013',
+        category: 'branch',
+        difficulty: 'medium',
+        diffLabel: '中級',
+        title: '課題13: 入場料の区分判定',
+        desc: '変数 age(12) に応じて if / elif / else で「小学生以下: 500円」（12以下）、「中高生: 800円」（18以下）、「大人: 1200円」に分けます。',
+        time: '10分',
+        expected: '小学生以下: 500円',
+        code: `age = 12\nif age <= 12:\n    print("小学生以下: 500円")\nelif age <= 18:\n    print("中高生: 800円")\nelse:\n    print("大人: 1200円")\n`,
+        relatedDictIds: ['if', 'print'],
+        requirements: [
+            { reqId: 'req_1', description: '変数 age を定義・使用していること', points: 15, checkType: 'contains_identifier', tokens: ['age'] },
+            { reqId: 'req_2', description: 'if / elif / else で3分岐していること', points: 20, checkType: 'contains_keyword', tokens: ['if', 'elif', 'else'] },
+            { reqId: 'req_3', description: 'print() 関数で料金を出力していること', points: 15, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: '小学生以下: 500円', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 14,
+        taskId: 'task_python_014',
+        category: 'loop',
+        difficulty: 'medium',
+        diffLabel: '中級',
+        title: '課題14: while文カウントダウン',
+        desc: 'while文を使って 3、2、1 とカウントダウンし、最後に「スタート！」と出力します。',
+        time: '10分',
+        expected: '3\n2\n1\nスタート！',
+        code: `count = 3\nwhile count > 0:\n    print(count)\n    count -= 1\nprint("スタート！")\n`,
+        relatedDictIds: ['while', 'print'],
+        requirements: [
+            { reqId: 'req_1', description: 'while文を使って繰り返していること', points: 25, checkType: 'contains_keyword', tokens: ['while'] },
+            { reqId: 'req_2', description: '「スタート！」を出力する記述があること', points: 10, checkType: 'contains_any', tokens: ['スタート！'] },
+            { reqId: 'req_3', description: 'print() 関数で出力していること', points: 15, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: '3\n2\n1\nスタート！', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 15,
+        taskId: 'task_python_015',
+        category: 'loop',
+        difficulty: 'medium',
+        diffLabel: '中級',
+        title: '課題15: リストの最大値',
+        desc: 'リスト scores([45, 82, 67, 91, 73]) の中から一番大きい値を調べ、「最大値: 91」と出力します。',
+        time: '10分',
+        expected: '最大値: 91',
+        code: `scores = [45, 82, 67, 91, 73]\nmax_score = scores[0]\nfor s in scores:\n    if s > max_score:\n        max_score = s\nprint("最大値: " + str(max_score))\n`,
+        relatedDictIds: ['list', 'for', 'if'],
+        requirements: [
+            { reqId: 'req_1', description: '変数 scores を定義・使用していること', points: 15, checkType: 'contains_identifier', tokens: ['scores'] },
+            { reqId: 'req_2', description: 'for文 または max() で最大値を求めていること', points: 20, checkType: 'contains_any', tokens: ['for ', 'max('] },
+            { reqId: 'req_3', description: 'print() 関数で結果を出力していること', points: 15, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: '最大値: 91', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 16,
+        taskId: 'task_python_016',
+        category: 'loop',
+        difficulty: 'medium',
+        diffLabel: '中級',
+        title: '課題16: リストへ要素を追加',
+        desc: 'リスト fruits(["りんご", "みかん"]) に append() で "ぶどう" を追加し、「個数: 3」と最後の要素「ぶどう」を2行で出力します。',
+        time: '8分',
+        expected: '個数: 3\nぶどう',
+        code: `fruits = ["りんご", "みかん"]\nfruits.append("ぶどう")\nprint("個数: " + str(len(fruits)))\nprint(fruits[-1])\n`,
+        relatedDictIds: ['list', 'len', 'print'],
+        requirements: [
+            { reqId: 'req_1', description: '変数 fruits を定義・使用していること', points: 15, checkType: 'contains_identifier', tokens: ['fruits'] },
+            { reqId: 'req_2', description: 'append() で要素を追加していること', points: 20, checkType: 'contains_any', tokens: ['.append('] },
+            { reqId: 'req_3', description: 'len() と print() を使っていること', points: 15, checkType: 'contains_call', tokens: ['len', 'print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: '個数: 3\nぶどう', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 17,
+        taskId: 'task_python_017',
+        category: 'calc',
+        difficulty: 'medium',
+        diffLabel: '中級',
+        title: '課題17: あいさつ関数の定義',
+        desc: 'def で関数 greet(name) を定義し、greet("さくら") を呼び出して「こんにちは、さくらさん！」と出力します。',
+        time: '10分',
+        expected: 'こんにちは、さくらさん！',
+        code: `def greet(name):\n    print("こんにちは、" + name + "さん！")\n\ngreet("さくら")\n`,
+        relatedDictIds: ['def', 'print'],
+        requirements: [
+            { reqId: 'req_1', description: 'def で関数を定義していること', points: 20, checkType: 'contains_keyword', tokens: ['def'] },
+            { reqId: 'req_2', description: 'greet 関数を呼び出していること', points: 15, checkType: 'contains_call', tokens: ['greet'] },
+            { reqId: 'req_3', description: 'print() 関数で出力していること', points: 15, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: 'こんにちは、さくらさん！', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 18,
+        taskId: 'task_python_018',
+        category: 'calc',
+        difficulty: 'hard',
+        diffLabel: '上級',
+        title: '課題18: 合計を返す関数',
+        desc: 'def で関数 calc_total(price, count) を定義して return で合計を返し、calc_total(250, 4) を使って「合計: 1000円」と出力します。',
+        time: '12分',
+        expected: '合計: 1000円',
+        code: `def calc_total(price, count):\n    return price * count\n\ntotal = calc_total(250, 4)\nprint("合計: " + str(total) + "円")\n`,
+        relatedDictIds: ['def', 'str', 'print'],
+        requirements: [
+            { reqId: 'req_1', description: 'def と return を使って関数を作っていること', points: 25, checkType: 'contains_keyword', tokens: ['def', 'return'] },
+            { reqId: 'req_2', description: 'calc_total 関数を呼び出していること', points: 15, checkType: 'contains_call', tokens: ['calc_total'] },
+            { reqId: 'req_3', description: 'print() 関数で合計金額を出力していること', points: 10, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: '合計: 1000円', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 19,
+        taskId: 'task_python_019',
+        category: 'loop',
+        difficulty: 'hard',
+        diffLabel: '上級',
+        title: '課題19: 偶数だけの合計',
+        desc: 'for文とif文を使い、1から10までのうち偶数だけを足し合わせて「偶数の合計: 30」と出力します。',
+        time: '12分',
+        expected: '偶数の合計: 30',
+        code: `total = 0\nfor i in range(1, 11):\n    if i % 2 == 0:\n        total += i\nprint("偶数の合計: " + str(total))\n`,
+        relatedDictIds: ['for', 'if', 'print'],
+        requirements: [
+            { reqId: 'req_1', description: 'for と if を使っていること', points: 20, checkType: 'contains_keyword', tokens: ['for', 'if'] },
+            { reqId: 'req_2', description: '余り演算子（%）で偶数を判定していること', points: 15, checkType: 'contains_any', tokens: ['%'] },
+            { reqId: 'req_3', description: 'print() 関数で合計を出力していること', points: 15, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: '', expectedOutput: '偶数の合計: 30', points: 30, isHidden: false }
+        ],
+        limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
+    },
+    {
+        id: 20,
+        taskId: 'task_python_020',
+        category: 'branch',
+        difficulty: 'hard',
+        diffLabel: '上級',
+        title: '課題20: 価格表から金額を検索',
+        desc: '辞書 prices({"りんご": 120, "バナナ": 100, "メロン": 500}) と input() を使い、「〇〇は △△円です」と出力します（採点時は「りんご」等が入力されます）。',
+        time: '15分',
+        stdin: 'りんご',
+        expected: 'りんごは 120円です',
+        code: `prices = {"りんご": 120, "バナナ": 100, "メロン": 500}\nitem = input()\nprint(item + "は " + str(prices[item]) + "円です")\n`,
+        relatedDictIds: ['dict', 'input', 'print'],
+        requirements: [
+            { reqId: 'req_1', description: '辞書 prices を定義・使用していること', points: 20, checkType: 'contains_identifier', tokens: ['prices'] },
+            { reqId: 'req_2', description: 'input() 関数で商品名を受け取っていること', points: 15, checkType: 'contains_call', tokens: ['input'] },
+            { reqId: 'req_3', description: 'print() 関数で価格を出力していること', points: 15, checkType: 'contains_call', tokens: ['print'] }
+        ],
+        testCases: [
+            { caseId: 'tc_1', input: 'りんご', expectedOutput: 'りんごは 120円です', points: 15, isHidden: false },
+            { caseId: 'tc_2', input: 'メロン', expectedOutput: 'メロンは 500円です', points: 15, isHidden: true }
         ],
         limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
     }
@@ -247,9 +469,9 @@ const dictionaryData = [
         summary: 'キーボードから文字を受け取る',
         desc: 'ユーザーがキーボードで打ち込んだテキストを受け取って変数に保存します。',
         langs: {
-            python: { name: 'input() 関数', kana: 'インプット', syntax: 'name = input("お名前は？")', example: 'age = input("年齢を入れてね: ")\nprint(age + "歳ですね")', snippet: 'name = input("お名前は？: ")', note: '入力された値は常に「文字列(str)」型になります。' },
+            python: { name: 'input() 関数', kana: 'インプット', syntax: 'name = input("お名前は？")', example: 'age = input("年齢を入力してください: ")\nprint(age + "歳ですね")', snippet: 'name = input("お名前は？: ")', note: '入力された値は常に「文字列(str)」型になります。' },
             java: { name: 'Scanner.nextLine()', kana: 'スキャナー・ネクストライン', syntax: 'Scanner sc = new Scanner(System.in);\nString name = sc.nextLine();', example: 'Scanner sc = new Scanner(System.in);\nString age = sc.nextLine();\nSystem.out.println(age + "歳ですね");', snippet: 'Scanner sc = new Scanner(System.in);\nString name = sc.nextLine();', note: 'import java.util.Scanner; が必要です。' },
-            javascript: { name: 'prompt()', kana: 'プロンプト', syntax: 'let name = prompt("お名前は？");', example: 'let age = prompt("年齢を入れてね:");\nconsole.log(age + "歳ですね");', snippet: 'let name = prompt("お名前は？:");', note: 'ブラウザでは prompt() ダイアログで入力できます。' },
+            javascript: { name: 'prompt()', kana: 'プロンプト', syntax: 'let name = prompt("お名前は？");', example: 'let age = prompt("年齢を入力してください:");\nconsole.log(age + "歳ですね");', snippet: 'let name = prompt("お名前は？:");', note: 'ブラウザでは prompt() ダイアログで入力できます。' },
             c: { name: 'scanf() 関数', kana: 'スキャン・エフ', syntax: 'scanf("%d", &変数名);', example: 'int age;\nscanf("%d", &age);', snippet: 'scanf("%d", &age);', note: '変数のアドレス（&変数名）を指定します。' }
         },
         relatedTaskIds: [9, 10],
@@ -258,7 +480,7 @@ const dictionaryData = [
     {
         id: 'str',
         category: 'types',
-        summary: '数字を文字の仲間に変換する',
+        summary: '数値を文字列に変換する',
         desc: '数値を文字列データに変換して文字同士をつなげられるようにします。',
         langs: {
             python: { name: 'str() 関数', kana: 'ストリング', syntax: 'str(数値データ)', example: 'age = 10\nprint("年齢は " + str(age) + "歳")', snippet: 'str(10)', note: 'Pythonは文字と数値を自動で連結できないため str() が必要です。' },
@@ -272,7 +494,7 @@ const dictionaryData = [
     {
         id: 'int',
         category: 'types',
-        summary: '文字を整数の仲間に変換する',
+        summary: '文字列を整数に変換する',
         desc: '文字列の数字を、計算ができる整数の数値データに変換します。',
         langs: {
             python: { name: 'int() 関数', kana: 'イント', syntax: 'int("100")', example: 'num = int("50") + 10\nprint(num) # 出力: 60', snippet: 'int("100")', note: '小数を整数に丸める（切り捨て）際にも使います。' },
@@ -303,12 +525,96 @@ const dictionaryData = [
         summary: '決められた回数だけ繰り返す',
         desc: '指定した回数分だけ同じ処理を連続して実行します。',
         langs: {
-            python: { name: 'for文 / range()', kana: 'フォー / レンジ', syntax: 'for i in range(回数):\n    繰り返す処理', example: 'for i in range(3):\n    print("やっほー")', snippet: 'for i in range(3):\n    print("こんにちは")', note: 'range(3) は 0, 1, 2 の3回繰り返します。' },
-            java: { name: 'for (初期化; 条件; 加算)', kana: 'フォー文', syntax: 'for (int i = 0; i < 回数; i++) {\n    処理;\n}', example: 'for (int i = 0; i < 3; i++) {\n    System.out.println("やっほー");\n}', snippet: 'for (int i = 0; i < 3; i++) {\n    System.out.println("こんにちは");\n}', note: 'カウンター変数に型宣言（int i = 0）が必要です。' },
-            javascript: { name: 'for (初期化; 条件; 加算)', kana: 'フォー文', syntax: 'for (let i = 0; i < 回数; i++) {\n    処理;\n}', example: 'for (let i = 0; i < 3; i++) {\n    console.log("やっほー");\n}', snippet: 'for (let i = 0; i < 3; i++) {\n    console.log("こんにちは");\n}', note: 'カウンター変数 i の初期化、終了条件、増分を1行で定義します。' },
-            c: { name: 'for (初期化; 条件; 加算)', kana: 'フォー文', syntax: 'for (int i = 0; i < 回数; i++) {\n    処理;\n}', example: 'for (int i = 0; i < 3; i++) {\n    printf("やっほー\\n");\n}', snippet: 'for (int i = 0; i < 3; i++) {\n    printf("こんにちは\\n");\n}', note: 'C99規格以降ならループ内で int i = 0 と宣言可能です。' }
+            python: { name: 'for文 / range()', kana: 'フォー / レンジ', syntax: 'for i in range(回数):\n    繰り返す処理', example: 'for i in range(3):\n    print("こんにちは")', snippet: 'for i in range(3):\n    print("こんにちは")', note: 'range(3) は 0, 1, 2 の3回繰り返します。' },
+            java: { name: 'for (初期化; 条件; 加算)', kana: 'フォー文', syntax: 'for (int i = 0; i < 回数; i++) {\n    処理;\n}', example: 'for (int i = 0; i < 3; i++) {\n    System.out.println("こんにちは");\n}', snippet: 'for (int i = 0; i < 3; i++) {\n    System.out.println("こんにちは");\n}', note: 'カウンター変数に型宣言（int i = 0）が必要です。' },
+            javascript: { name: 'for (初期化; 条件; 加算)', kana: 'フォー文', syntax: 'for (let i = 0; i < 回数; i++) {\n    処理;\n}', example: 'for (let i = 0; i < 3; i++) {\n    console.log("こんにちは");\n}', snippet: 'for (let i = 0; i < 3; i++) {\n    console.log("こんにちは");\n}', note: 'カウンター変数 i の初期化、終了条件、増分を1行で定義します。' },
+            c: { name: 'for (初期化; 条件; 加算)', kana: 'フォー文', syntax: 'for (int i = 0; i < 回数; i++) {\n    処理;\n}', example: 'for (int i = 0; i < 3; i++) {\n    printf("こんにちは\\n");\n}', snippet: 'for (int i = 0; i < 3; i++) {\n    printf("こんにちは\\n");\n}', note: 'C99規格以降ならループ内で int i = 0 と宣言可能です。' }
         },
-        relatedTaskIds: [7, 8],
+        relatedTaskIds: [7, 8, 19],
+        isFavorite: false
+    },
+    {
+        id: 'while',
+        category: 'syntax',
+        summary: '条件を満たす間ずっと繰り返す',
+        desc: '条件式が成り立つ（True の）あいだ、中の処理を何度も繰り返し実行します。',
+        langs: {
+            python: { name: 'while 文', kana: 'ホワイル', syntax: 'while 条件式:\n    繰り返す処理', example: 'n = 3\nwhile n > 0:\n    print(n)\n    n -= 1', snippet: 'count = 3\nwhile count > 0:\n    print(count)\n    count -= 1', note: '条件がずっと True のままだと無限ループになるので、変数の更新を忘れないようにしましょう。' },
+            java: { name: 'while (条件式)', kana: 'ホワイル文', syntax: 'while (条件式) {\n    処理;\n}', example: 'int n = 3;\nwhile (n > 0) {\n    System.out.println(n);\n    n--;\n}', snippet: 'int n = 3;\nwhile (n > 0) {\n    System.out.println(n);\n    n--;\n}', note: '条件式は丸括弧 () で囲み、ブロックは {} で囲みます。' },
+            javascript: { name: 'while (条件式)', kana: 'ホワイル文', syntax: 'while (条件式) {\n    処理;\n}', example: 'let n = 3;\nwhile (n > 0) {\n    console.log(n);\n    n--;\n}', snippet: 'let n = 3;\nwhile (n > 0) {\n    console.log(n);\n    n--;\n}', note: '途中で終了したいときは break; を使えます。' },
+            c: { name: 'while (条件式)', kana: 'ホワイル文', syntax: 'while (条件式) {\n    処理;\n}', example: 'int n = 3;\nwhile (n > 0) {\n    printf("%d\\n", n);\n    n--;\n}', snippet: 'int n = 3;\nwhile (n > 0) {\n    printf("%d\\n", n);\n    n--;\n}', note: '0 以外の値が真（True）、0 が偽（False）として判定されます。' }
+        },
+        relatedTaskIds: [14],
+        isFavorite: false
+    },
+    {
+        id: 'def',
+        category: 'syntax',
+        summary: '処理をまとめて独自の関数を作る',
+        desc: 'よく使う処理を名前をつけてまとめ、何度でも呼び出せるようにします。return で結果も返せます。',
+        langs: {
+            python: { name: 'def 関数名():', kana: 'デフ（関数定義）', syntax: 'def 関数名(引数):\n    処理\n    return 戻り値', example: 'def add(a, b):\n    return a + b\nprint(add(3, 5))', snippet: 'def greet(name):\n    print("こんにちは、" + name + "さん！")\n\ngreet("さくら")', note: '引数や戻り値の型を書かずにシンプルに定義できます。' },
+            java: { name: 'メソッド定義', kana: 'メソッド', syntax: 'static 戻り値型 メソッド名(型 引数) {\n    return 値;\n}', example: 'static int add(int a, int b) {\n    return a + b;\n}', snippet: 'static int add(int a, int b) {\n    return a + b;\n}', note: '戻り値と引数すべてに型指定が必要です。' },
+            javascript: { name: 'function 関数名()', kana: 'ファンクション', syntax: 'function 関数名(引数) {\n    return 戻り値;\n}', example: 'function add(a, b) {\n    return a + b;\n}\nconsole.log(add(3, 5));', snippet: 'function greet(name) {\n    console.log("こんにちは、" + name + "さん！");\n}', note: 'アロー関数 (a, b) => a + b という書き方もよく使われます。' },
+            c: { name: '関数定義', kana: 'かんすう', syntax: '戻り値型 関数名(型 引数) {\n    return 値;\n}', example: 'int add(int a, int b) {\n    return a + b;\n}', snippet: 'int add(int a, int b) {\n    return a + b;\n}', note: '呼び出す箇所より上に関数定義またはプロトタイプ宣言が必要です。' }
+        },
+        relatedTaskIds: [17, 18],
+        isFavorite: false
+    },
+    {
+        id: 'len',
+        category: 'io',
+        summary: '文字数やリストの要素数を数える',
+        desc: '文字列の長さ（文字数）やリスト・辞書に入っているデータの個数を整数で返します。',
+        langs: {
+            python: { name: 'len() 関数', kana: 'レン（レングス）', syntax: 'len(文字列やリスト)', example: 'print(len("python")) # 6\nprint(len([10, 20])) # 2', snippet: 'word = "python"\nprint(len(word))', note: '文字列・リスト・辞書すべて同じ len() で長さを調べられます。' },
+            java: { name: '.length() / .length', kana: 'レングス', syntax: '文字列.length() / 配列.length', example: 'System.out.println("python".length()); // 6', snippet: '"python".length()', note: '文字列は () 付きメソッド、配列はフィールドで .length です。' },
+            javascript: { name: '.length プロパティ', kana: 'レングス', syntax: '文字列.length / 配列.length', example: 'console.log("python".length); // 6\nconsole.log([10, 20].length); // 2', snippet: '"python".length', note: '文字列も配列も共通で .length で長さを取得できます。' },
+            c: { name: 'strlen() 関数', kana: 'エスティーアール・レン', syntax: 'strlen(文字列)', example: '#include <string.h>\nprintf("%zu\\n", strlen("python"));', snippet: 'strlen("python")', note: '<string.h> が必要です。終端文字 \\0 の直前までのバイト数を返します。' }
+        },
+        relatedTaskIds: [11, 16],
+        isFavorite: false
+    },
+    {
+        id: 'list',
+        category: 'types',
+        summary: '複数のデータをまとめて管理・追加する',
+        desc: '複数の値に順番をつけて1つの変数にまとめます。append() で末尾に新しい要素を追加できます。',
+        langs: {
+            python: { name: 'リスト [] / .append()', kana: 'リスト / アペンド', syntax: 'items = ["a", "b"]\nitems.append("c")', example: 'fruits = ["りんご", "みかん"]\nfruits.append("ぶどう")\nprint(fruits[0])', snippet: 'items = ["りんご", "みかん"]\nitems.append("ぶどう")\nprint(items)', note: '先頭の番号は 0 番から始まります。末尾は [-1] で取得できます。' },
+            java: { name: 'ArrayList / .add()', kana: 'アレイリスト', syntax: 'ArrayList<String> list = new ArrayList<>();\nlist.add("c");', example: 'ArrayList<String> fruits = new ArrayList<>();\nfruits.add("りんご");', snippet: 'ArrayList<String> list = new ArrayList<>();\nlist.add("りんご");', note: 'java.util.ArrayList の import が必要です。' },
+            javascript: { name: '配列 [] / .push()', kana: 'はいれつ / プッシュ', syntax: 'const items = ["a", "b"];\nitems.push("c");', example: 'const fruits = ["りんご", "みかん"];\nfruits.push("ぶどう");\nconsole.log(fruits[0]);', snippet: 'const items = ["りんご", "みかん"];\nitems.push("ぶどう");', note: 'JavaScript では追加メソッド名が append ではなく push() です。' },
+            c: { name: '配列 []', kana: 'はいれつ', syntax: 'int nums[3] = {10, 20, 30};', example: 'int nums[3] = {10, 20, 30};\nprintf("%d\\n", nums[0]);', snippet: 'int nums[3] = {10, 20, 30};', note: 'C言語の基本配列は宣言時にサイズ固定で、後から自動拡張はできません。' }
+        },
+        relatedTaskIds: [8, 15, 16],
+        isFavorite: false
+    },
+    {
+        id: 'random',
+        category: 'io',
+        summary: 'ランダムな数や要素を選ぶ',
+        desc: 'import random を使うと、さいころ・じゃんけん・おみくじなどのランダム処理が簡単に作れます。',
+        langs: {
+            python: { name: 'random.randint() / choice()', kana: 'ランダム', syntax: 'import random\nrandom.randint(1, 6)', example: 'import random\nprint(random.randint(1, 6))\nprint(random.choice(["大吉", "中吉"]))', snippet: 'import random\nprint(random.choice(["大吉", "中吉", "小吉"]))', note: 'randint(1, 6) は 1 から 6 まで（両端を含む）の整数を返します。' },
+            java: { name: 'Random.nextInt()', kana: 'ランダム', syntax: 'Random r = new Random();\nint n = r.nextInt(6) + 1;', example: 'Random r = new Random();\nSystem.out.println(r.nextInt(6) + 1);', snippet: 'Random r = new Random();\nint n = r.nextInt(6) + 1;', note: 'nextInt(6) は 0〜5 を返すため +1 します。' },
+            javascript: { name: 'Math.random()', kana: 'マス・ランダム', syntax: 'Math.floor(Math.random() * 6) + 1', example: 'const dice = Math.floor(Math.random() * 6) + 1;\nconsole.log(dice);', snippet: 'const dice = Math.floor(Math.random() * 6) + 1;', note: 'Math.random() は 0 以上 1 未満の小数を返します。' },
+            c: { name: 'rand() 関数', kana: 'ランド', syntax: 'srand(time(NULL));\nint n = rand() % 6 + 1;', example: '#include <stdlib.h>\nint dice = rand() % 6 + 1;', snippet: 'int dice = rand() % 6 + 1;', note: '毎回変えるには srand(time(NULL)) でシード初期化します。' }
+        },
+        relatedTaskIds: [],
+        isFavorite: false
+    },
+    {
+        id: 'dict',
+        category: 'types',
+        summary: '名前（キー）と値のペアで管理する',
+        desc: '「商品名 → 値段」のように、名前（キー）を使って値を取り出せるデータ構造です。',
+        langs: {
+            python: { name: '辞書型 {キー: 値}', kana: 'ディクト（辞書）', syntax: 'prices = {"りんご": 120}\nprint(prices["りんご"])', example: 'prices = {"りんご": 120, "バナナ": 100}\nprint(prices["りんご"]) # 120', snippet: 'prices = {"りんご": 120, "バナナ": 100}\nprint(prices["りんご"])', note: '波括弧 {} の中に「キー: 値」をカンマ区切りで並べます。' },
+            java: { name: 'HashMap<K, V>', kana: 'ハッシュマップ', syntax: 'HashMap<String, Integer> map = new HashMap<>();\nmap.put("りんご", 120);', example: 'HashMap<String, Integer> prices = new HashMap<>();\nprices.put("りんご", 120);\nSystem.out.println(prices.get("りんご"));', snippet: 'HashMap<String, Integer> map = new HashMap<>();\nmap.put("りんご", 120);', note: '値の取得は .get(キー) メソッドを使います。' },
+            javascript: { name: 'オブジェクト {キー: 値}', kana: 'オブジェクト', syntax: 'const prices = { "りんご": 120 };\nconsole.log(prices["りんご"]);', example: 'const prices = { "りんご": 120, "バナナ": 100 };\nconsole.log(prices["りんご"]);', snippet: 'const prices = { "りんご": 120, "バナナ": 100 };', note: 'JavaScript のオブジェクトや Map で同様に扱えます。' },
+            c: { name: '構造体 struct', kana: 'ストラクト（構造体）', syntax: 'struct Item { char name[32]; int price; };', example: 'struct Item a = {"apple", 120};\nprintf("%d\\n", a.price);', snippet: 'struct Item { char name[32]; int price; };', note: 'C言語には組み込み辞書型が無いため、構造体配列などで表現します。' }
+        },
+        relatedTaskIds: [20],
         isFavorite: false
     }
 ];
@@ -346,8 +652,8 @@ const TOUR_PRACTICE_TASK = {
     category: 'output',
     difficulty: 'easy',
     diffLabel: 'ガイド体験',
-    title: '🎓 ガイド体験問題：あいさつを表示しよう',
-    desc: 'エディタに入っている print("こんにちは！CodeLab") を「▶ うごかす！」ボタンで実行してみよう！（文字を変えて試してもOK）',
+    title: '',
+    desc: '',
     time: '1分',
     stdin: '',
     expected: 'こんにちは！CodeLab',
@@ -363,157 +669,63 @@ const TOUR_PRACTICE_TASK = {
     limits: { timeoutMs: 5000, maxOutputBytes: 1048576 }
 };
 
+// ツアー各ステップの文言（title / text / tip / label / doneLabel）は locales/adult.json から自動注入する
 const tourSteps = [
-    {
-        view: 'tasks',
-        target: '#headerSearchArea',
-        title: '① 課題の検索 ＆ 絞り込み',
-        text: '画面上部の検索バーやカテゴリ・難易度・達成状況フィルタを使って、挑戦したい問題をすぐ見つけられます。',
-        tip: '/ キーまたは Ctrl+K で検索欄へすぐ移動できます。Ctrl+B で左サイドバーも開閉できます。'
-    },
-    {
-        view: 'tasks',
-        target: '#btnOpenCustomTaskCreator',
-        title: '② 課題カード ＆ 「自作課題をつくる」',
-        text: '課題カードは合格（80点以上）が黄色、100点満点が緑色になり、右上に最高点が出ます。また「自作課題をつくる」から自分だけのお題とテストケースを作成して保存できます。',
-        tip: '各カードの「詳細」で問題文を拡大表示、「使う関数」で構文辞書へすぐ飛べます。'
-    },
-    {
-        view: 'tour-practice',
-        target: '#codeEditor',
-        title: '③ ガイド体験問題 ＆ エディタ操作',
-        text: 'ここからはツアー専用の体験問題を使って実際に動かしてみましょう！すでに動くコードが入っているので、そのままでも文字を書き換えても試せます。',
-        tip: 'Ctrl++ で文字拡大 ／ Ctrl+- で縮小 ／ Ctrl+0 で標準 ／ Ctrl+ホイールでもサイズ変更できます。'
-    },
+    { view: 'tasks', target: '#headerSearchArea', title: '', text: '', tip: '' },
+    { view: 'tasks', target: '#btnOpenCustomTaskCreator', title: '', text: '', tip: '' },
+    { view: 'tour-practice', target: '#codeEditor', title: '', text: '', tip: '' },
     {
         view: 'tour-practice',
         target: '#tour-run-btn',
-        title: '④ 【体験】「▶ うごかす！」を押して実行しよう',
-        text: '実際にハイライトされている「うごかす！」ボタンを押して、ガイド問題の Python コードを実行してみましょう！',
-        tip: '実行中は隣の「とめる」ボタンでいつでも強制停止できます（Ctrl+Enter でも実行可能）。',
-        waitForAction: {
-            type: 'custom',
-            eventName: 'tour_run_complete',
-            label: '👆「▶ うごかす！」ボタンを押して実行してみよう！',
-            doneLabel: '✨ ナイス！コードが実行されたよ！'
-        }
+        title: '',
+        text: '',
+        tip: '',
+        waitForAction: { type: 'custom', eventName: 'tour_run_complete', label: '', doneLabel: '' }
     },
-    {
-        view: 'tour-practice',
-        target: '#editorConsolePanel',
-        title: '⑤ 出力コンソール ＆ 期待値との差分（Diff）',
-        text: '実行結果や2段階自動採点（要件＋テスト＋AI妥当性）の結果がここに表示されます。答えが違うときは「⚖️ 期待値との差分(Diff)」タブで違いを比較できます。',
-        tip: 'エディタとコンソールの境界を上下ドラッグで高さ調整でき、複数ファイル実行時はエラージャンプボタンも出ます。'
-    },
+    { view: 'tour-practice', target: '#editorConsolePanel', title: '', text: '', tip: '' },
     {
         view: 'tour-practice',
         target: '#btnToggleProblemPip',
         prepare: 'closePip',
-        title: '⑥ 【体験】「PiP」を押して問題文を浮かべてみよう',
-        text: '問題文を見ながら書きたいときは「PiP」ボタンが便利です。実際にクリックして、問題ウィンドウが浮かぶのを体験してみましょう！',
-        tip: '隣の「問題文・期待結果を大きく見る」からは大きなモーダルでも読めます。',
-        waitForAction: {
-            type: 'click',
-            selector: '#btnToggleProblemPip',
-            label: '👆「PiP」ボタンをクリックしてみよう！',
-            doneLabel: '✨ PiP が開いたよ！'
-        }
+        title: '',
+        text: '',
+        tip: '',
+        waitForAction: { type: 'click', selector: '#btnToggleProblemPip', label: '', doneLabel: '' }
     },
-    {
-        view: 'tour-practice',
-        target: '#problemPipWindow',
-        prepare: 'ensurePipOpen',
-        onLeave: 'closePip',
-        title: '⑦ PiP の自由移動・リサイズ ＆ 集中モード',
-        text: '浮かんだ PiP は上バーのドラッグで好きな場所へ移動でき、端・角のドラッグや「小 / 中 / 大」ボタンでサイズも変えられます。別の問題や他アプリへ移ると自動で閉じます。',
-        tip: 'ツールバー右端の「拡大」ボタンで全画面集中モード（既定 Esc で終了）も使えます。'
-    },
-    {
-        view: 'tour-practice',
-        target: '#taskAiUsageBanner',
-        title: '⑧ AI利用回数 ＆ 白紙から自力で再挑戦',
-        text: '課題演習では AI ヒントやチャットを 2 回以上使うとその挑戦は合格対象外になります。自力で合格を取り直したいときは、ここのボタンからいつでも白紙リセットできます。',
-        tip: '自由制作モードでは回数制限なしで自由に AI を利用できます。'
-    },
-    {
-        view: 'tour-practice',
-        target: '#rightAiBox',
-        ensureDockVisible: true,
-        title: '⑨ ローカルAIエラー分析（段階的ヒント ＆ 妥当性メモ）',
-        text: 'つまずいたときは第1段階（着眼点）から順番にヒントを確認できます。採点時の「AI妥当性メモ」もここへ表示されます。',
-        tip: '画面右上の「AI・辞書」ボタンで右パネル全体をいつでも出し入れできます。'
-    },
+    { view: 'tour-practice', target: '#problemPipWindow', prepare: 'ensurePipOpen', onLeave: 'closePip', title: '', text: '', tip: '' },
+    { view: 'tour-practice', target: '#taskAiUsageBanner', title: '', text: '', tip: '' },
+    { view: 'tour-practice', target: '#rightAiBox', ensureDockVisible: true, title: '', text: '', tip: '' },
     {
         view: 'tour-practice',
         target: '#aiChatInlineHeader',
         ensureDockVisible: true,
         prepare: 'closeChat',
-        title: '⑩ 【体験】AIチャットをクリックして開いてみよう',
-        text: 'AIチャットは答えを直接出さず、重要なポイントだけを教えてくれます。普段は送信欄だけですが、ヘッダーをクリックすると開いて会話履歴が見られます。押してみましょう！',
-        tip: '閉じたまま送信→自動で拡大モーダル表示 ／ 開いたまま送信→その場で会話（「拡大」で任意モーダル化可）。',
-        waitForAction: {
-            type: 'click',
-            selector: '#aiChatInlineHeader',
-            label: '👆「AIチャット」のヘッダーをクリックしてみよう！',
-            doneLabel: '✨ チャットが開いたよ！'
-        }
+        title: '',
+        text: '',
+        tip: '',
+        waitForAction: { type: 'click', selector: '#aiChatInlineHeader', label: '', doneLabel: '' }
     },
     {
         view: 'tour-practice',
         target: '#rightDictAccordionHeader',
         ensureDockVisible: true,
         prepare: 'closeDict',
-        title: '⑪ 【体験】構文辞書をクリックして開いてみよう',
-        text: '辞書もアコーディオン式で、必要なときだけ開けます。閉じている間は上のパネルが下まで広がり、開くと自動で上に押し上がって中身が見えます。クリックして体験してみましょう！',
-        tip: 'パネル同士の間の空白を上下にドラッグするとサイズ調整できます（チャット⇔辞書の間を動かすとチャットの大きさを保ったまま一緒に動きます）。',
-        waitForAction: {
-            type: 'click',
-            selector: '#rightDictAccordionHeader',
-            label: '👆「ピックアップ構文カード」をクリックしてみよう！',
-            doneLabel: '✨ 辞書が自動で上がって開いたよ！'
-        }
+        title: '',
+        text: '',
+        tip: '',
+        waitForAction: { type: 'click', selector: '#rightDictAccordionHeader', label: '', doneLabel: '' }
     },
-    {
-        view: 'projects',
-        target: '#projectCardGrid',
-        title: '⑫ 自由制作（複数ファイル開発 ＆ 対話入力）',
-        text: '自由制作モードではフォルダ内に複数の .py ファイルを作成し、別ファイルを import して本格的に動かせます。input() のリアルタイム対話入力や、制作シナリオ設定による AI レビューにも対応しています。',
-        tip: '編集したファイルは 500ms ごとに自動でディスク保存されます。'
-    },
-    {
-        view: 'history',
-        target: '#view-history-container',
-        title: '⑬ 学習履歴・カルテ ＆ SQLite・DB 同期',
-        text: 'これまでの実行・採点記録は PC 内の SQLite に自動保存され、日付別・ステータス別に振り返れます。各行のボタンから該当課題へ直接再挑戦でき、ログイン時はクラウド DB 同期やゲスト記録統合も行えます。',
-        tip: 'オフライン中も SQLite に安全保存され、オンライン復帰後に再送できます。'
-    },
-    {
-        view: 'dict-view',
-        target: '#view-dict-container',
-        title: '⑭ 多言語構文辞書（検索・お気に入り・言語比較）',
-        text: 'Python と Java / JavaScript / C言語の書き方を並べて比較でき、お気に入り（★）登録や検索もできます。サンプルコードをエディタへ挿入してそのまま試すことも可能です。',
-        tip: '課題の途中で辞書を開いても、Esc または「戻る」で元の課題と入力中コードへ復帰できます。'
-    },
+    { view: 'projects', target: '#projectCardGrid', title: '', text: '', tip: '' },
+    { view: 'history', target: '#view-history-container', title: '', text: '', tip: '' },
+    { view: 'dict-view', target: '#view-dict-container', title: '', text: '', tip: '' },
     {
         view: 'settings',
         settingsCategory: 'display',
         target: '#settingsTabBtn-layout',
-        title: '⑮ 【体験】設定画面で「レイアウト設定」を開いてみよう',
-        text: '「画面設定」では白統一ライト／ダークテーマ、6種のプログラミングフォント（プレビュー付き）、コード補完3モード、全画面終了キーを設定できます。次は「レイアウト設定」タブを押してみましょう！',
-        tip: '設定はすべて SQLite へ自動保存されます。',
-        waitForAction: {
-            type: 'click',
-            selector: '#settingsTabBtn-layout',
-            label: '👆「レイアウト設定」タブをクリックしてみよう！',
-            doneLabel: '✨ レイアウト設定が開いたよ！'
-        }
+        title: '',
+        text: '',
+        tip: '',
+        waitForAction: { type: 'click', selector: '#settingsTabBtn-layout', label: '', doneLabel: '' }
     },
-    {
-        view: 'settings',
-        settingsCategory: 'layout',
-        target: '#settingsPreviewColumn',
-        title: '⑯ レイアウト自由配置 ＆ AIモデル設定（完了）',
-        text: 'ここでは問題文・AI分析・チャット・辞書をドラッグ＆ドロップで好きな位置へ配置でき、カスタムレイアウトの保存や幅・高さの調整ができます。隣の「AI設定」タブでは口調切替や gemma3:4b・専用フォルダの .gguf モデル切替ができます！',
-        tip: 'このガイドツアーは「設定 → AI設定」の最下部からいつでもやり直せます。'
-    }
+    { view: 'settings', settingsCategory: 'layout', target: '#settingsPreviewColumn', title: '', text: '', tip: '' }
 ];

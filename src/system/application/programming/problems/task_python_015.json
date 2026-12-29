@@ -1,0 +1,60 @@
+{
+  "id": 15,
+  "taskId": "task_python_015",
+  "category": "loop",
+  "difficulty": "medium",
+  "diffLabel": "中級",
+  "title": "課題15: リストの最大値",
+  "desc": "リスト scores([45, 82, 67, 91, 73]) の中から一番大きい値を調べ、「最大値: 91」と出力します。",
+  "time": "10分",
+  "expected": "最大値: 91",
+  "code": "scores = [45, 82, 67, 91, 73]\nmax_score = scores[0]\nfor s in scores:\n    if s > max_score:\n        max_score = s\nprint(\"最大値: \" + str(max_score))\n",
+  "relatedDictIds": [
+    "list",
+    "for",
+    "if"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "変数 scores を定義・使用していること",
+      "points": 15,
+      "checkType": "contains_identifier",
+      "tokens": [
+        "scores"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "for文 または max() で最大値を求めていること",
+      "points": 20,
+      "checkType": "contains_any",
+      "tokens": [
+        "for ",
+        "max("
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "print() 関数で結果を出力していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "最大値: 91",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

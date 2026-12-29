@@ -61,10 +61,10 @@ function openTourPracticeTask() {
         fileNameEl.innerHTML = '<i data-lucide="terminal" class="w-3.5 h-3.5 text-brand-500"></i> guide_practice.py';
     }
     if (consoleBody) {
-        consoleBody.innerHTML = '<span class="text-slate-400">👆 ツアー用の体験問題です。「▶ うごかす！」ボタンを押して実行結果を確かめてみよう！</span>';
+        consoleBody.innerHTML = `<span class="text-slate-400">${tHtml('tour.practiceConsole')}</span>`;
     }
     if (aiText) {
-        aiText.innerHTML = '実行後にヒントボタンを押すと、段階的なアドバイスや AI 妥当性メモがここに表示されます。';
+        aiText.innerHTML = tHtml('tour.practiceAi');
     }
 
     tourPracticeInitialized = true;
@@ -327,22 +327,24 @@ function bindTourInteractiveAction(step) {
         }
         if (nextBtn) {
             nextBtn.className = 'px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-lg text-xs font-bold shadow-xs shrink-0 transition-colors';
-            nextBtn.innerText = (currentTourIndex === tourSteps.length - 1) ? 'ツアーを完了する' : '次へ ▶';
+            nextBtn.innerText = (currentTourIndex === tourSteps.length - 1)
+                ? t('tour.finish')
+                : t('tour.next');
         }
-        if (shortcutHint) shortcutHint.innerText = '← → で移動 / Esc で終了';
+        if (shortcutHint) shortcutHint.innerText = t('tour.shortcutNav');
         return;
     }
 
     if (promptEl) {
         promptEl.className = 'px-2.5 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-700 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5 animate-pulse';
-        promptEl.innerText = action.label || '👆 ハイライトされたボタンを実際に押してみよう！';
+        promptEl.innerText = action.label || t('tour.defaultActionPrompt');
     }
     if (nextBtn) {
         // 押さずに飛ばしたい場合でも詰まらないようにフォールバックボタンを残す
         nextBtn.className = 'px-2.5 py-1 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-[11px] font-bold shrink-0 transition-colors';
-        nextBtn.innerText = '押さずに次へ ▶';
+        nextBtn.innerText = t('tour.skipAction');
     }
-    if (shortcutHint) shortcutHint.innerText = '実際に押すと自動で進みます';
+    if (shortcutHint) shortcutHint.innerText = t('tour.shortcutAction');
 
     let triggered = false;
     const onActionSuccess = () => {
@@ -351,7 +353,7 @@ function bindTourInteractiveAction(step) {
         clearTourActionWaiter();
         if (promptEl) {
             promptEl.className = 'px-2.5 py-2 rounded-lg bg-emerald-600 text-white border border-emerald-500 text-[11px] font-extrabold flex items-center gap-1.5';
-            promptEl.innerText = action.doneLabel || '✨ できたね！次のステップへ進みます...';
+            promptEl.innerText = action.doneLabel || t('tour.defaultDonePrompt');
         }
         tourAutoAdvanceTimer = setTimeout(() => {
             tourAutoAdvanceTimer = null;
@@ -535,7 +537,7 @@ function endTour() {
     // ツアー中に開いた一時UIを綺麗に片付ける
     if (typeof closeProblemPip === 'function') closeProblemPip();
     if (typeof toggleChatAccordion === 'function') toggleChatAccordion(false);
-    if (typeof toggleDictAccordion === 'function') toggleDictAccordion(false);
+    if (typeof toggleDictAccordion === 'function') toggleDictAccordion(true);
     if (wasPractice && typeof switchView === 'function') {
         switchView('tasks', false);
     }

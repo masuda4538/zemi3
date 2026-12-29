@@ -1,5 +1,6 @@
 mod ai;
 mod executor;
+mod i18n;
 mod local_db;
 mod sandbox;
 mod sync;
@@ -7,6 +8,7 @@ mod workspace;
 
 use ai::*;
 use executor::*;
+use i18n::*;
 use local_db::*;
 use sync::*;
 use workspace::*;
@@ -18,6 +20,7 @@ fn ping() -> String {
 
 crate::commands![
     ping,
+    get_locale_json,
     run_python_code,
     run_project_file,
     start_interactive_project,
@@ -31,6 +34,7 @@ crate::commands![
     check_python_syntax,
     ask_ai_hint,
     chat_with_ai,
+    cancel_ai_execution,
     check_ai_status,
     get_ai_models_dir,
     open_ai_models_dir,

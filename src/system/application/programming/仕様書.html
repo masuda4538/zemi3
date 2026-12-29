@@ -997,8 +997,31 @@
             </div>
         </section>
 
+        <section id="sec14">
+            <h2>14. 最新実装反映サマリー（2026年12月23日 時点）</h2>
+            <div class="grid-2">
+                <div class="sub-card">
+                    <h4>🌐 14.1 3段階モード・ルビ・文言JSON一元化</h4>
+                    <ul>
+                        <li><code>locales/adult.json</code> / <code>kid_high.json</code> / <code>kid_low.json</code>（<code>js/i18n.js</code>・<code>rust/i18n.rs</code>）により、大人（既定）・こども高学年・こども低学年の3段階表記とルビON/OFFを全画面およびAIプロンプトへ連動。</li>
+                        <li>設定画面は6タブ（表示・ことば／エディタ／レイアウト／キー設定／AI・ヒント／AIモデル）へ細分化し、モデル一覧は <code>models/</code> フォルダ内 <code>.gguf</code> のみ表示。</li>
+                        <li>設定・カスタムキー・レイアウト・自作課題・学習履歴のJSONバックアップ書き出し／復元に対応。</li>
+                    </ul>
+                </div>
+                <div class="sub-card">
+                    <h4>⚡ 14.2 学習コンテンツ・エディタ・AI・履歴の拡張</h4>
+                    <ul>
+                        <li>演習課題20問（<code>task_python_001</code>〜<code>020</code>）・ホバー浮き出しプレビュー、多言語構文辞書12項目、自由制作5種テンプレートを実装。</li>
+                        <li>エラー行ハイライト、自動インデント・カッコ自動閉じ、<code>Shift+Tab</code> / <code>Ctrl+/</code>、問題別最大50回 Undo/Redo（<code>Ctrl+Z</code> / <code>Ctrl+Y</code>）、カスタムキー設定を実装。</li>
+                        <li>AIヒント・チャットのストリーミング表示およびAI実行中のページ移動警告・<code>cancel_ai_execution</code> 即時中断を実装。</li>
+                        <li>学習履歴をフルサイズ月間カレンダー（今日ハイライト）↔ 日別詳細画面（当時コード展開・コピー付）の2画面構成とし、2本指横スワイプ＆戻る／進むボタン（最大5回履歴）、効果音・アニメーションを追加。</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
         <footer class="small" style="padding:10px 4px 30px; border-top: 1px solid var(--line); margin-top: 28px;">
-            文書名：コードラボ プログラミング学習 AI誤り分析アシスタント 仕様書（2026年12月21日 現行実装反映版）
+            文書名：コードラボ プログラミング学習 AI誤り分析アシスタント 仕様書（2026年12月23日 現行実装反映版）
         </footer>
 
     </div>

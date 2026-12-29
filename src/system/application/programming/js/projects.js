@@ -106,19 +106,7 @@ function renderProjectCards() {
     const countBadge = document.getElementById('projectCountBadge');
     if (countBadge) countBadge.innerText = `${keys.length} 件`;
 
-    const newCard = document.createElement('div');
-    newCard.onclick = promptNewFolder;
-    newCard.className = 'focus-ring task-card-item bg-white dark:bg-slate-900 p-3 border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center shadow-xs group min-w-0';
-    newCard.innerHTML = `
-        <div class="w-9 h-9 rounded bg-brand-50 dark:bg-brand-950/70 group-hover:bg-brand-100 dark:group-hover:bg-brand-900/60 flex items-center justify-center text-brand-600 dark:text-brand-400 transition-colors">
-            <i data-lucide="plus" class="w-4 h-4"></i>
-        </div>
-        <h3 class="font-extrabold text-sm text-slate-800 dark:text-slate-200">新規プロジェクト</h3>
-        <p class="text-xs text-slate-400">新しいフォルダを作成して始める</p>
-    `;
-    grid.appendChild(newCard);
-
-    keys.forEach(key => {
+    keys.forEach((key, idx) => {
         const proj = projectsData[key];
         const fileCount = Object.keys(proj.files || {}).length;
         const hasScenario = Boolean(proj.scenario && proj.scenario.trim());
@@ -127,40 +115,39 @@ function renderProjectCards() {
             : (hasScenario ? proj.scenario.trim().replace(/\s+/g, ' ') : '自由制作プロジェクト');
 
         const card = document.createElement('div');
-        card.className = 'focus-ring task-card-item bg-white dark:bg-slate-900 p-3 border border-slate-200/90 dark:border-slate-800/90 cursor-pointer flex flex-col justify-between gap-2.5 shadow-xs group min-w-0';
+        card.className = 'focus-ring task-card-item anim-card-stagger bg-white dark:bg-[#12161f] p-4 border border-slate-900/[0.08] dark:border-white/[0.08] cursor-pointer flex flex-col justify-between gap-3.5 group min-w-0';
+        card.style.setProperty('--anim-delay', `${Math.min(idx * 25, 250)}ms`);
         card.innerHTML = `
-            <div class="space-y-1 min-w-0">
+            <div class="space-y-1.5 min-w-0">
                 <div class="flex items-start justify-between gap-2">
-                    <h3 class="font-extrabold text-sm text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors leading-snug truncate flex items-center gap-1.5 min-w-0" title="${escapeHtml(proj.name)}">
-                        <i data-lucide="folder" class="w-4 h-4 text-emerald-500 shrink-0"></i>
-                        <span class="truncate">${escapeHtml(proj.name)}</span>
+                    <h3 class="font-semibold text-[14px] text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors leading-snug truncate min-w-0" title="${escapeHtml(proj.name)}">
+                        ${escapeHtml(proj.name)}
                     </h3>
-                    <div class="flex items-center gap-1 shrink-0">
-                        <span class="font-mono text-xs font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700 whitespace-nowrap leading-none">${fileCount}件</span>
-                        <button type="button" onclick="event.stopPropagation(); deleteFolder('${escapeHtml(key)}')" class="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-rose-50 dark:hover:bg-rose-950/50 text-slate-400 hover:text-rose-500 transition-all" title="フォルダを削除">
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span class="font-mono text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-900/[0.04] dark:bg-white/[0.06] text-slate-500 dark:text-slate-400 whitespace-nowrap leading-none tabular-nums">${fileCount}件</span>
+                        <button type="button" onclick="event.stopPropagation(); deleteFolder('${escapeHtml(key)}')" class="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 transition-all" title="フォルダを削除">
                             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         </button>
                     </div>
                 </div>
-                <p class="text-xs text-slate-500 dark:text-slate-400 truncate" title="${escapeHtml(briefText)}">${escapeHtml(briefText)}</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 truncate leading-relaxed" title="${escapeHtml(briefText)}">${escapeHtml(briefText)}</p>
             </div>
 
             <div class="flex items-center justify-between gap-2 text-[11px]">
-                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-bold border ${
+                <span class="inline-flex items-center px-2 py-0.5 rounded font-medium ${
                     hasScenario
-                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800'
-                        : 'bg-slate-50 dark:bg-slate-800/70 text-slate-400 border-slate-200/80 dark:border-slate-700'
-                }">${hasScenario ? 'シナリオあり' : 'シナリオ未設定'}</span>
-                <span class="text-[10px] text-slate-400 font-mono truncate">${escapeHtml(proj.updated || '')}</span>
+                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                        : 'bg-slate-900/[0.04] dark:bg-white/[0.05] text-slate-400'
+                }">${hasScenario ? tHtml('projects.scenarioSet') : tHtml('projects.scenarioUnset')}</span>
+                <span class="text-[10px] text-slate-400 font-mono truncate tabular-nums">${escapeHtml(proj.updated || '')}</span>
             </div>
 
-            <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-end gap-2">
-                <button type="button" onclick="openProjectScenarioPreview('${escapeHtml(key)}', event)" class="px-2.5 py-1 rounded text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 transition-colors">
-                    詳細
+            <div class="pt-3 border-t border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-end gap-2">
+                <button type="button" onclick="openProjectScenarioPreview('${escapeHtml(key)}', event)" class="px-2.5 py-1 rounded-md text-xs font-medium bg-transparent hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] text-slate-600 dark:text-slate-300 transition-colors">
+                    ${tHtml('projects.detailBtn')}
                 </button>
-                <button type="button" onclick="event.stopPropagation(); openProject('${escapeHtml(key)}')" class="px-3 py-1 bg-brand-600 hover:bg-brand-700 text-white rounded text-xs font-extrabold transition-colors shadow-xs flex items-center gap-0.5">
-                    <span>開く</span>
-                    <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                <button type="button" onclick="event.stopPropagation(); openProject('${escapeHtml(key)}')" class="px-3 py-1 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 rounded-md text-xs font-semibold transition-colors">
+                    <span>${tHtml('projects.openBtn')}</span>
                 </button>
             </div>
         `;
@@ -200,13 +187,13 @@ function renderFreeScenarioUi() {
 
     const readerBtnLabel = document.getElementById('btnOpenPromptReaderLabel');
     if (readerBtnLabel) {
-        readerBtnLabel.innerText = scenarioText ? '📝 シナリオを大きく見る・編集' : '📝 シナリオを設定する';
+        readerBtnLabel.innerText = 'シナリオ';
     }
 
     if (activeMode === 'free' && proj) {
         const rightKind = document.getElementById('rightTaskKindLabel');
         if (rightKind) {
-            rightKind.innerHTML = '<i data-lucide="scroll-text" class="w-3.5 h-3.5 text-emerald-500"></i> 制作シナリオ';
+            rightKind.innerText = '制作シナリオ';
         }
         const rightTitle = document.getElementById('rightTaskTitle');
         const rightDesc = document.getElementById('rightTaskDesc');
@@ -220,7 +207,7 @@ function renderFreeScenarioUi() {
     if (window.lucide) lucide.createIcons();
 }
 
-async function openProject(key) {
+async function openProject(key, pushHistory = true) {
     if (typeof closeProblemPip === 'function') closeProblemPip();
     invalidateAsyncRequests();
     if (typeof stopInteractiveSessionIfRunning === 'function') {
@@ -254,11 +241,18 @@ async function openProject(key) {
 
     document.getElementById('activeProjectBreadcrumb').innerText = `${proj.name} / ${firstFile}`;
     document.getElementById('currentProjectTreeLabel').innerText = proj.name.toUpperCase();
-    document.getElementById('codeEditor').value = proj.files[firstFile] || '';
+    const initialFileCode = proj.files[firstFile] || '';
+    document.getElementById('codeEditor').value = initialFileCode;
+    if (typeof syncEditorHistoryOnTargetLoad === 'function') {
+        syncEditorHistoryOnTargetLoad(`free:${key}:${firstFile}`, initialFileCode);
+    }
+    if (typeof setEditorErrorLine === 'function') {
+        setEditorErrorLine(null);
+    }
     document.getElementById('currentEditorFileName').innerHTML = `<i data-lucide="terminal" class="w-3.5 h-3.5 text-brand-500"></i> ${escapeHtml(firstFile)}`;
-    document.getElementById('consoleBody').innerHTML = `<span class="text-slate-500">「うごかす！」ボタンを押すとプロジェクトフォルダ内で Python が実行されます（別ファイルの import も可能です）。</span>`;
+    document.getElementById('consoleBody').innerHTML = `<span class="text-slate-500">${tHtml('projects.consoleInitial')}</span>`;
 
-    switchView('editor-free');
+    switchView('editor-free', pushHistory);
     if (typeof renderTaskAiUsageBanner === 'function') renderTaskAiUsageBanner();
     if (typeof loadChatHistoryFromSqlite === 'function') loadChatHistoryFromSqlite();
     renderFreeScenarioUi();
@@ -305,7 +299,14 @@ async function selectFile(f) {
             .catch(() => setProjectSaveStatus('error'));
     }
     currentFileKey = f;
-    document.getElementById('codeEditor').value = proj.files[f] || '';
+    const nextFileCode = proj.files[f] || '';
+    document.getElementById('codeEditor').value = nextFileCode;
+    if (typeof syncEditorHistoryOnTargetLoad === 'function') {
+        syncEditorHistoryOnTargetLoad(`free:${currentProjectKey}:${f}`, nextFileCode);
+    }
+    if (typeof setEditorErrorLine === 'function') {
+        setEditorErrorLine(null);
+    }
     document.getElementById('currentEditorFileName').innerHTML = `<i data-lucide="terminal" class="w-3.5 h-3.5 text-brand-500"></i> ${escapeHtml(f)}`;
     document.getElementById('activeProjectBreadcrumb').innerText = `${proj.name} / ${f}`;
     renderFileTree();
@@ -315,6 +316,69 @@ async function selectFile(f) {
 
 function promptNewFolder() {
     openNewProjectModal();
+}
+
+let selectedNewProjectTemplate = 'empty';
+
+const PROJECT_TEMPLATES = {
+    empty: {
+        defaultName: '',
+        scenario: '',
+        buildCode: (clean, scenarioHeader) => `# [main.py] ${clean}\n${scenarioHeader}print("Hello from ${clean}!")\n`
+    },
+    greeting: {
+        defaultName: 'greeting_app',
+        scenario: '名前を入力すると、あいさつとメッセージを画面に表示するプログラムを作る。',
+        buildCode: (clean, scenarioHeader) => `# [main.py] ${clean}\n${scenarioHeader}name = input("あなたの名前を教えてください: ")\nprint(f"こんにちは、{name}さん！今日もプログラミングを楽しもう！")\n`
+    },
+    quiz: {
+        defaultName: 'math_quiz',
+        scenario: 'たし算やかけ算の計算クイズを出題して、正解・不正解を判定するゲームを作る。',
+        buildCode: (clean, scenarioHeader) => `# [main.py] ${clean}\n${scenarioHeader}import random\n\na = random.randint(1, 9)\nb = random.randint(1, 9)\nans = int(input(f"{a} + {b} = "))\nif ans == a + b:\n    print("せいかい！すごい！")\nelse:\n    print(f"ざんねん！こたえは {a + b} だよ")\n`
+    },
+    janken: {
+        defaultName: 'my_janken',
+        scenario: 'グー・チョキ・パーを選んでコンピュータとじゃんけん勝負するゲームを作る。',
+        buildCode: (clean, scenarioHeader) => `# [main.py] ${clean}\n${scenarioHeader}import random\n\nhands = ["グー", "チョキ", "パー"]\nuser = input("グー / チョキ / パー のどれかを入力してね: ")\ncpu = random.choice(hands)\nprint(f"あなた: {user} / CPU: {cpu}")\nif user == cpu:\n    print("あいこ！")\nelif (user == "グー" and cpu == "チョキ") or (user == "チョキ" and cpu == "パー") or (user == "パー" and cpu == "グー"):\n    print("あなたの勝ち！")\nelse:\n    print("CPUの勝ち！")\n`
+    },
+    omikuji: {
+        defaultName: 'omikuji_box',
+        scenario: 'ランダムに大吉・中吉・小吉などの運勢を表示するおみくじアプリを作る。',
+        buildCode: (clean, scenarioHeader) => `# [main.py] ${clean}\n${scenarioHeader}import random\n\nresults = ["大吉 ✨", "中吉 😊", "小吉 🍀", "吉 👍"]\nchoice = random.choice(results)\nprint(f"今日の運勢は…【{choice}】です！")\n`
+    }
+};
+
+function selectProjectTemplate(tplKey) {
+    selectedNewProjectTemplate = PROJECT_TEMPLATES[tplKey] ? tplKey : 'empty';
+    document.querySelectorAll('.proj-tpl-btn').forEach(btn => {
+        const isCurrent = btn.getAttribute('data-tpl') === selectedNewProjectTemplate;
+        btn.className = isCurrent
+            ? 'proj-tpl-btn px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-900 dark:border-slate-100 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 transition-colors'
+            : 'proj-tpl-btn px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-900/[0.10] dark:border-white/[0.10] bg-transparent text-slate-600 dark:text-slate-300 hover:border-slate-900/25 dark:hover:border-white/25 transition-colors';
+    });
+
+    const tpl = PROJECT_TEMPLATES[selectedNewProjectTemplate];
+    const nameInput = document.getElementById('newProjectNameInput');
+    const scenarioInput = document.getElementById('newProjectScenarioInput');
+    if (nameInput && tpl.defaultName) {
+        const currentVal = nameInput.value.trim();
+        const isDefaultLike = !currentVal || Object.values(PROJECT_TEMPLATES).some(tObj => tObj.defaultName === currentVal);
+        if (isDefaultLike) {
+            let candidate = tpl.defaultName;
+            let suffix = 2;
+            while (projectsData[candidate]) {
+                candidate = `${tpl.defaultName}_${suffix++}`;
+            }
+            nameInput.value = candidate;
+        }
+    }
+    if (scenarioInput) {
+        const curSc = scenarioInput.value.trim();
+        const isPresetSc = !curSc || Object.values(PROJECT_TEMPLATES).some(tObj => tObj.scenario === curSc);
+        if (isPresetSc) {
+            scenarioInput.value = tpl.scenario || '';
+        }
+    }
 }
 
 function openNewProjectModal() {
@@ -328,6 +392,7 @@ function openNewProjectModal() {
     if (nameInput) nameInput.value = '';
     if (descInput) descInput.value = '';
     if (scenarioInput) scenarioInput.value = '';
+    selectProjectTemplate('empty');
     if (errEl) {
         errEl.innerText = '';
         errEl.classList.add('hidden');
@@ -374,8 +439,9 @@ async function submitNewProjectModal() {
         ? `# シナリオ: ${scenario.split('\n')[0]}\n`
         : '';
 
+    const tpl = PROJECT_TEMPLATES[selectedNewProjectTemplate] || PROJECT_TEMPLATES.empty;
     const initialFiles = {
-        'main.py': `# [main.py] ${clean}\n${scenarioHeader}print("Hello from ${clean}!")\n`
+        'main.py': tpl.buildCode(clean, scenarioHeader)
     };
     projectsData[clean] = {
         name: clean,

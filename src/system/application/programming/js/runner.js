@@ -310,8 +310,8 @@ function renderTaskGradeConsole(task, entryName, res, elapsedMs = null) {
         clearConsoleFixedFooter();
         if (aiText) {
             aiText.innerHTML = isPerfect
-                ? `すごい！<strong>100点満点</strong>で合格だよ！<br>${escapeHtml(res.aiReason || '完璧なコードだね！次の課題にも挑戦してみよう！')}`
-                : `すばらしい！${escapeHtml(score)}点で合格だよ。<br>${escapeHtml(res.aiReason || '次の課題にも挑戦してみよう！')}`;
+                ? tHtml('runner.passedPerfectAi', { reason: res.aiReason || t('runner.passedPerfectDefaultReason') })
+                : tHtml('runner.passedAi', { score, reason: res.aiReason || t('runner.passedDefaultReason') });
         }
         const nextBtn = document.getElementById('btnNextHint');
         if (nextBtn) nextBtn.classList.add('hidden');
@@ -319,8 +319,7 @@ function renderTaskGradeConsole(task, entryName, res, elapsedMs = null) {
         consoleBody.innerHTML = `
             <div class="text-rose-400 font-bold mb-1">🚫 合格対象外（スコア ${escapeHtml(score)}点 ／ AIを ${aiUsed}回使用）${speedTag}</div>
             <div class="mb-2 p-2 rounded bg-rose-950/60 border border-rose-500/40 text-rose-200 text-[11px] leading-relaxed">
-                AI を 2 回以上使用して解いたため、今回は合格になりません（合格には AI 利用を 1 回までにする必要があります）。<br>
-                下の「白紙から自力で再挑戦」ボタンを押して、自分の力で書き直してみよう！
+                ${tHtml('runner.disqualifiedNotice')}
             </div>
             <pre class="text-slate-200 font-mono whitespace-pre-wrap">${escapeHtml(actualOut || '(出力なし)')}</pre>
             ${breakdownHtml}
@@ -328,11 +327,11 @@ function renderTaskGradeConsole(task, entryName, res, elapsedMs = null) {
         setConsoleFixedFooter(`
             <button onclick="restartTaskWithoutAi(${task.id})" class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-transform active:scale-95">
                 <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                <span>🔄 白紙から自力で再挑戦する（AI回数をリセット）</span>
+                <span>${escapeHtml(t('runner.disqualifiedBtn'))}</span>
             </button>
         `);
         if (aiText) {
-            aiText.innerHTML = `スコアは <strong>${escapeHtml(score)}点</strong> だったけれど、AI を ${aiUsed} 回使ったため今回は合格対象外だよ。<br>解き方がわかったら「白紙から自力で再挑戦」で自分の力だけで書いて合格しよう！`;
+            aiText.innerHTML = tHtml('runner.disqualifiedAi', { score, aiUsed });
         }
     } else if (evalStatus === 'incomplete') {
         const mechScore = (res?.evaluationBreakdown?.requirement ?? 0) + (res?.evaluationBreakdown?.executionResult ?? 0);
@@ -460,6 +459,7 @@ function hidePerfectScoreToast() {
  * 第2段階（AI妥当性評価：20点）をバックグラウンドで非同期実行し、完了後に最終結果を反映する
  */
 async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token, stage1ElapsedMs) {
+    window.isAiGradingInProgress = true;
     try {
         const aiUsageCount = typeof getTaskAiUsageCount === 'function' ? getTaskAiUsageCount(task.id) : 0;
         const fin = await invokeRust('finalize_task_grade_with_ai', {
@@ -472,6 +472,7 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
             executionResultScore: stage1Res?.evaluationBreakdown?.executionResult ?? 0,
             failedTests: stage1Res?.tests?.failed ?? 0,
             isKidMode,
+            audienceMode,
             aiUsageCount
         });
 
@@ -508,6 +509,10 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
 
         if (merged.isPassed) {
             recordPassedTaskId(task.id, merged.score, code);
+            if (typeof setEditorErrorLine === 'function') setEditorErrorLine(null);
+            triggerConsoleFeedbackAnim('success');
+            if (typeof playFeedbackSound === 'function') playFeedbackSound(merged.score === 100 ? 'perfect' : 'pass');
+            launchCelebrationConfetti(merged.score === 100);
             if (merged.score === 100) {
                 showPerfectScoreToast(task.title);
             }
@@ -560,6 +565,12 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
                 memo: `第1段階 ${mechScore}/80点（AI未接続のため未完了）`
             });
         } else {
+            triggerConsoleFeedbackAnim('error');
+            if (typeof playFeedbackSound === 'function') playFeedbackSound('error');
+            if (typeof setEditorErrorLine === 'function') {
+                const errLine = lastRunState.errorLine || (typeof extractErrorLineFromText === 'function' ? extractErrorLineFromText(lastRunState.error) : null);
+                setEditorErrorLine(errLine);
+            }
             recordStudyLog({
                 mode: 'task',
                 taskId: task.taskId,
@@ -579,6 +590,68 @@ async function runStage2AiFinalizeAsync(task, entryName, code, stage1Res, token,
     } catch (e) {
         if (token !== gradeFinalizeToken) return;
         console.warn('第2段階AI採点エラー:', e);
+    } finally {
+        if (token === gradeFinalizeToken) {
+            window.isAiGradingInProgress = false;
+        }
+    }
+}
+
+/**
+ * コンソールパネルへ合格グロウ／エラー時の軽い横揺れアニメーションを再生する
+ * @param {'success'|'error'} kind
+ */
+function triggerConsoleFeedbackAnim(kind) {
+    const panel = document.getElementById('editorConsolePanel');
+    if (!panel) return;
+    panel.classList.remove('anim-error-shake', 'anim-success-glow');
+    void panel.offsetWidth;
+    panel.classList.add(kind === 'success' ? 'anim-success-glow' : 'anim-error-shake');
+}
+
+/**
+ * 課題合格・100点満点達成時に軽量な紙吹雪（コンフェッティ）を舞わせる
+ * @param {boolean} isPerfect
+ */
+function launchCelebrationConfetti(isPerfect = false) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        return;
+    }
+    let layer = document.getElementById('codelabConfettiLayer');
+    if (!layer) {
+        layer = document.createElement('div');
+        layer.id = 'codelabConfettiLayer';
+        document.body.appendChild(layer);
+    }
+
+    const colors = isPerfect
+        ? ['#10b981', '#f59e0b', '#3b82f6', '#ec4899', '#8b5cf6', '#eab308']
+        : ['#10b981', '#34d399', '#38bdf8', '#60a5fa', '#a78bfa'];
+    const count = isPerfect ? 34 : 20;
+
+    for (let i = 0; i < count; i++) {
+        const piece = document.createElement('span');
+        piece.className = 'codelab-confetti-piece';
+        const sizeW = 6 + Math.floor(Math.random() * 6);
+        const sizeH = 8 + Math.floor(Math.random() * 8);
+        const leftPct = 8 + Math.random() * 84;
+        const dx = Math.round((Math.random() - 0.5) * 220);
+        const dy = Math.round(62 + Math.random() * 34);
+        const rot = Math.round((Math.random() > 0.5 ? 1 : -1) * (360 + Math.random() * 480));
+        const dur = (1.15 + Math.random() * 0.65).toFixed(2);
+        const delay = Math.round(Math.random() * 260);
+
+        piece.style.width = `${sizeW}px`;
+        piece.style.height = `${sizeH}px`;
+        piece.style.left = `${leftPct}%`;
+        piece.style.backgroundColor = colors[i % colors.length];
+        piece.style.setProperty('--confetti-dx', `${dx}px`);
+        piece.style.setProperty('--confetti-dy', `${dy}vh`);
+        piece.style.setProperty('--confetti-rot', `${rot}deg`);
+        piece.style.setProperty('--confetti-dur', `${dur}s`);
+        piece.style.setProperty('--confetti-delay', `${delay}ms`);
+        layer.appendChild(piece);
+        setTimeout(() => piece.remove(), 2100);
     }
 }
 
@@ -1115,7 +1188,7 @@ async function finalizeFreeInteractiveRun(poll) {
                 </button>
             `);
             if (aiText) {
-                aiText.innerHTML = '正常に実行できたね！下の「AIに手伝ってもらう」ボタンから、改善案や次の機能追加アイデア・コード例をいつでも相談できるよ。';
+                aiText.innerHTML = tHtml('runner.freeSuccessAi');
             }
             updateAiHintUiLevel(0);
         }
@@ -1238,9 +1311,15 @@ async function switchConsoleTab(tab) {
 
         const code = document.getElementById('codeEditor').value;
         try {
-            const payload = buildAiRequestPayload(code, buildCurrentAiPrompt(), currentAiHintLevel);
+            const streamId = `hint_console_${reqToken}_${Date.now()}`;
+            if (typeof activeAiHintStreamId !== 'undefined') {
+                activeAiHintStreamId = streamId;
+                activeAiHintStreamTarget = 'console';
+            }
+            const payload = { ...buildAiRequestPayload(code, buildCurrentAiPrompt(), currentAiHintLevel), streamId };
             const res = await invokeRust('ask_ai_hint', payload);
             if (reqToken !== aiRequestToken) return;
+            if (typeof activeAiHintStreamId !== 'undefined') activeAiHintStreamId = null;
             if (activeMode === 'task' && typeof incrementTaskAiUsageCount === 'function') {
                 incrementTaskAiUsageCount(lastWorkedTaskId);
             }
@@ -1306,9 +1385,15 @@ function scheduleSyntaxCheck() {
             if (res?.has_error) {
                 label.innerText = `⚠ 構文エラー: ${res.error_message || '要確認'}`;
                 label.className = 'text-[10px] text-rose-400 font-mono font-bold';
+                if (typeof setEditorErrorLine === 'function' && typeof extractErrorLineFromText === 'function') {
+                    setEditorErrorLine(extractErrorLineFromText(res.error_message));
+                }
             } else {
                 label.innerText = '✓ 構文OK | Python 実行エンジン';
                 label.className = 'text-[10px] text-emerald-400 font-mono';
+                if (typeof setEditorErrorLine === 'function') {
+                    setEditorErrorLine(null);
+                }
             }
         } catch (e) {
             // Tauri外ブラウザ表示時は無視

@@ -13,19 +13,9 @@ function isCrossFileErrorState() {
 }
 
 function ensureAiStatusUi() {
-    const aiPanelBtn = document.getElementById('headerAiPanelBtn');
-    if (aiPanelBtn && !document.getElementById('aiStatusBadge')) {
-        const badge = document.createElement('button');
-        badge.id = 'aiStatusBadge';
-        badge.type = 'button';
-        badge.onclick = () => checkAiConnectionStatus(true);
-        badge.title = 'クリックでAI (Ollama) の接続状態を再確認';
-        badge.className = 'hidden sm:flex px-2 py-1 rounded-lg text-[11px] font-bold border items-center gap-1.5 transition-colors bg-slate-200/60 dark:bg-slate-800/80 text-slate-500 border-slate-300/60 dark:border-slate-700/60';
-        badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>AI確認中...</span>';
-        aiPanelBtn.parentNode.insertBefore(badge, aiPanelBtn);
-    }
-
-    // 右のAI分析パネルには接続OK／再確認行を表示しない
+    // ヘッダー上の AI 稼働ステータスバッジおよび旧パネル行は非表示（設定画面の接続状態欄で確認）
+    const existingBadge = document.getElementById('aiStatusBadge');
+    if (existingBadge) existingBadge.remove();
     const legacyPanelLine = document.getElementById('aiPanelStatusLine');
     if (legacyPanelLine) legacyPanelLine.remove();
 }
@@ -82,20 +72,14 @@ function formatBytesHuman(bytes) {
 
 function updateAiManagerConnectionLabel(status, modelName) {
     const textEl = document.getElementById('aiManagerStatusText');
-    const startBtn = document.getElementById('btnStartAiDownload');
     if (!textEl) return;
 
     if (status === 'ready') {
-        textEl.innerText = `🟢 導入済み・利用可能（${modelName} / オフラインでも動作します）`;
-        if (startBtn) startBtn.innerHTML = '<i data-lucide="check-circle" class="w-3.5 h-3.5"></i><span>導入済み（再確認・更新）</span>';
+        textEl.innerText = `🟢 接続済み・利用可能（${modelName} / オフラインでも動作します）`;
     } else if (status === 'model_missing') {
-        textEl.innerText = navigator.onLine
-            ? `🟡 Ollama は起動中ですが ${modelName} が未導入です。下のボタンから取得できます。`
-            : `🟡 AIモデル未導入（オフラインのためダウンロード待ち）。基本機能はそのまま使えます。`;
+        textEl.innerText = `🟡 Ollama は起動中ですが ${modelName} が未登録です。「AIモデル」タブから models/ 内のモデルを登録して使えます。`;
     } else {
-        textEl.innerText = navigator.onLine
-            ? '🔴 Ollama が起動していません（起動するとローカルAIが利用でき、モデルの自動取得も可能です）。'
-            : '🔴 オフラインかつ Ollama 未起動です（簡易ヒントと機械的採点で動作中）。';
+        textEl.innerText = '🔴 Ollama が起動していません（起動するとローカルAIが利用できます。未起動でも Python 実行・機械採点は動作します）。';
     }
     if (window.lucide) lucide.createIcons();
 }
@@ -238,110 +222,31 @@ function isSameOllamaModelJs(a, b) {
 function renderLocalGgufModelsOverview(overview) {
     const dirEl = document.getElementById('ggufModelsDirPath');
     const activeEl = document.getElementById('ggufActiveModelName');
-    const resetBtn = document.getElementById('btnResetDefaultAiModel');
-    const ollamaListEl = document.getElementById('ollamaInstalledModelListContainer');
     const listEl = document.getElementById('ggufModelListContainer');
     if (!overview) return;
 
     if (dirEl && overview.modelsDir) {
         dirEl.innerText = overview.modelsDir;
     }
-    const activeName = overview.activeModelName || overview.defaultModelName || 'gemma3:4b';
-    const defaultName = overview.defaultModelName || 'gemma3:4b';
-    if (activeEl) {
-        activeEl.innerText = activeName;
-    }
-    if (resetBtn) {
-        resetBtn.classList.toggle('hidden', isSameOllamaModelJs(activeName, defaultName));
-    }
 
+    // models/ フォルダに入っている .gguf モデルのみを対象にする
     const models = Array.isArray(overview.ggufModels) ? overview.ggufModels : [];
-    const installedOllama = Array.isArray(overview.installedOllamaModels) ? overview.installedOllamaModels : [];
-    const ggufModelNameSet = new Set(models.map(m => normalizeOllamaModelTagJs(m.ollamaModelName)));
-
-    // 1. ローカル Ollama モデル一覧（標準 gemma3:4b ＋ その他ローカル導入済みモデル）
-    if (ollamaListEl) {
-        const defaultInstalled = installedOllama.some(m => isSameOllamaModelJs(m, defaultName));
-        const defaultActive = isSameOllamaModelJs(activeName, defaultName);
-
-        const extraLocalModels = installedOllama.filter(m => {
-            const norm = normalizeOllamaModelTagJs(m);
-            return norm !== normalizeOllamaModelTagJs(defaultName) && !ggufModelNameSet.has(norm);
-        });
-
-        const defaultStatusTag = defaultActive && defaultInstalled
-            ? '<span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold">✓ 使用中</span>'
-            : (defaultInstalled
-                ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-[9px] font-bold">導入済み</span>'
-                : '<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 text-[9px] font-bold">未導入</span>');
-
-        const defaultActionHtml = defaultActive && defaultInstalled
-            ? '<span class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 px-2">選択中</span>'
-            : (defaultInstalled
-                ? `<button type="button" data-select-model="${escapeHtml(defaultName)}" onclick="selectActiveAiModelUi(this.dataset.selectModel)" ${isRegisteringGgufModel ? 'disabled' : ''}
-                    class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold shadow-xs transition-colors">
-                    このモデルを使う
-                   </button>`
-                : `<button type="button" onclick="downloadAndUseDefaultModelUi()" ${isRegisteringGgufModel ? 'disabled' : ''}
-                    class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-[11px] font-bold shadow-xs flex items-center gap-1 transition-colors">
-                    <i data-lucide="download" class="w-3 h-3"></i>
-                    <span>取得して使う</span>
-                   </button>`);
-
-        const cards = [`
-            <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border ${defaultActive ? 'border-emerald-500 ring-1 ring-emerald-500/30' : 'border-slate-200 dark:border-slate-800'} flex items-center justify-between gap-2 flex-wrap">
-                <div class="min-w-0 flex-1 space-y-0.5">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="font-mono font-bold text-xs text-slate-900 dark:text-white">${escapeHtml(defaultName)}</span>
-                        <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[9px] font-bold">標準モデル</span>
-                        ${defaultStatusTag}
-                    </div>
-                    <div class="text-[10px] text-slate-500 dark:text-slate-400">
-                        ローカル Ollama 上の標準モデル（フォルダ外・いつでも切替可能）
-                    </div>
-                </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                    ${defaultActionHtml}
-                </div>
-            </div>
-        `];
-
-        extraLocalModels.forEach(modelName => {
-            const isAct = isSameOllamaModelJs(activeName, modelName);
-            cards.push(`
-                <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border ${isAct ? 'border-emerald-500 ring-1 ring-emerald-500/30' : 'border-slate-200 dark:border-slate-800'} flex items-center justify-between gap-2 flex-wrap">
-                    <div class="min-w-0 flex-1 space-y-0.5">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="font-mono font-bold text-xs text-slate-900 dark:text-white truncate">${escapeHtml(modelName)}</span>
-                            <span class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[9px] font-bold">ローカルOllama</span>
-                            ${isAct ? '<span class="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-extrabold">✓ 使用中</span>' : ''}
-                        </div>
-                    </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                        ${isAct
-                            ? '<span class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 px-2">選択中</span>'
-                            : `<button type="button" data-select-model="${escapeHtml(modelName)}" onclick="selectActiveAiModelUi(this.dataset.selectModel)" ${isRegisteringGgufModel ? 'disabled' : ''}
-                                class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-bold shadow-xs transition-colors">
-                                このモデルを使う
-                               </button>`}
-                    </div>
-                </div>
-            `);
-        });
-
-        ollamaListEl.innerHTML = cards.join('');
+    const activeGguf = models.find(m => m.isActive);
+    if (activeEl) {
+        activeEl.innerText = activeGguf
+            ? `${activeGguf.fileName} (${activeGguf.ollamaModelName})`
+            : '未選択（下のモデルから選択してください）';
     }
 
-    // 2. 専用フォルダ（models/）の .gguf ファイル一覧
     if (!listEl) return;
 
     if (models.length === 0) {
         listEl.innerHTML = `
             <div class="p-3 rounded-lg bg-white/80 dark:bg-slate-900/60 border border-dashed border-emerald-300/80 dark:border-emerald-800/70 text-[11px] text-slate-600 dark:text-slate-400 space-y-1">
-                <div class="font-bold text-slate-700 dark:text-slate-200">まだ .gguf ファイルが見つかりません</div>
+                <div class="font-bold text-slate-700 dark:text-slate-200">models/ フォルダ内に .gguf ファイルが見つかりません</div>
                 <ol class="list-decimal list-inside space-y-0.5 text-[10px]">
                     <li>上の「<strong>フォルダを開く</strong>」をクリックして専用フォルダを開きます</li>
-                    <li>ファインチューニング済みの <code class="font-mono">.gguf</code> ファイルをそのフォルダへコピーします</li>
+                    <li><code class="font-mono">.gguf</code> ファイルをそのフォルダへコピーします</li>
                     <li>「<strong>再スキャン</strong>」→「<strong>登録して使う</strong>」を押すと、そのAIモデルで動作します</li>
                 </ol>
             </div>
@@ -545,7 +450,7 @@ function isNextAdviceLocked() {
  */
 function getAdviceLockMessage() {
     const remaining = Math.max(1, 3 - runCountForCurrentTarget);
-    return `🔒 次のアドバイスを見るには、コードを修正してもう一度「うごかす！」を実行してください（あと ${remaining} 回実行すると制限なしで見られます）。`;
+    return t('ai.lockNotice', { remaining });
 }
 
 /**
@@ -782,6 +687,8 @@ function buildAiRequestPayload(userCode, taskPrompt, level) {
         hintLevel: activeMode === 'free' ? 3 : level,
         errorMessage: isErrorAnalysis ? currentError : null,
         isKidMode,
+        audienceMode,
+        rubyEnabled: typeof isRubyEnabled !== 'undefined' ? isRubyEnabled : isKidMode,
         callerFile: lastRunState.callerFile || (activeMode === 'free' ? currentFileKey : `task_${lastWorkedTaskId}.py`),
         callerLine: lastRunState.callerLine || null,
         errorFile: isCross ? lastRunState.errorFile : null,
@@ -941,11 +848,15 @@ async function fetchAiHintIntoPanel(userCode, taskPrompt, level = 1, countAsUsag
     }</span>`;
 
     try {
-        const payload = buildAiRequestPayload(userCode, taskPrompt, level);
+        const streamId = `hint_${reqToken}_${Date.now()}`;
+        activeAiHintStreamId = streamId;
+        activeAiHintStreamTarget = 'panel';
+        const payload = { ...buildAiRequestPayload(userCode, taskPrompt, level), streamId };
         const res = await invokeRust('ask_ai_hint', payload);
 
         // 問題・ファイル切替や再実行が起きていれば古い応答を破棄
         if (reqToken !== aiRequestToken) return;
+        activeAiHintStreamId = null;
 
         if (res?.hint || typeof res === 'string') {
             if (activeMode === 'task' && countAsUsage && typeof incrementTaskAiUsageCount === 'function') {
@@ -964,7 +875,7 @@ async function fetchAiHintIntoPanel(userCode, taskPrompt, level = 1, countAsUsag
 
     if (reqToken !== aiRequestToken) return;
     isAiHintLoading = false;
-    aiText.innerHTML = 'エラーメッセージや計算式、文字列のつなぎ方を見直してみよう！';
+    aiText.innerHTML = tHtml('ai.fallbackSimple');
     markAdviceDisplayedInCurrentRun();
 }
 
@@ -1185,10 +1096,12 @@ function renderAiChatMessages() {
         return;
     }
 
-    box.innerHTML = aiChatHistory.map(msg => {
+    box.innerHTML = aiChatHistory.map((msg, idx) => {
+        const isLatest = idx === aiChatHistory.length - 1;
+        const animCls = isLatest ? ' anim-chat-bubble-in' : '';
         if (msg.role === 'user') {
             return `
-                <div class="flex justify-end">
+                <div class="flex justify-end${animCls}">
                     <div class="max-w-[88%] px-2.5 py-1.5 rounded-xl rounded-tr-xs bg-indigo-600 text-white text-[11px] leading-relaxed whitespace-pre-wrap break-words shadow-xs">${escapeHtml(msg.content)}</div>
                 </div>
             `;
@@ -1199,7 +1112,7 @@ function renderAiChatMessages() {
                 ? '<span class="text-[9px] text-indigo-500 font-bold animate-pulse">考え中...</span>'
                 : '<span class="text-[9px] text-amber-600 dark:text-amber-400 font-bold">📝 簡易応答</span>';
         return `
-            <div class="flex justify-start">
+            <div class="flex justify-start${animCls}">
                 <div class="max-w-[92%] px-2.5 py-1.5 rounded-xl rounded-tl-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-[11px] leading-relaxed break-words">
                     <div class="mb-0.5 flex items-center gap-1">${srcTag}</div>
                     <div>${msg.source === 'pending' ? escapeHtml(msg.content) : formatHintMarkdown(msg.content)}</div>
@@ -1297,6 +1210,8 @@ async function sendAiChatMessage(presetText = null) {
     }).catch(e => console.warn('SQLite チャット保存スキップ:', e));
 
     const chatToken = aiRequestToken;
+    const chatStreamId = `chat_${chatToken}_${Date.now()}`;
+    activeAiChatStreamId = chatStreamId;
     try {
         const userCode = document.getElementById('codeEditor')?.value || '';
         const res = await invokeRust('chat_with_ai', {
@@ -1308,18 +1223,22 @@ async function sendAiChatMessage(presetText = null) {
             actualOutput: (lastRunState.output || '').trim() || null,
             scenario: getCurrentFreeScenario() || null,
             isKidMode,
-            isFreeMode: activeMode === 'free'
+            audienceMode,
+            rubyEnabled: typeof isRubyEnabled !== 'undefined' ? isRubyEnabled : isKidMode,
+            isFreeMode: activeMode === 'free',
+            streamId: chatStreamId
         });
 
         if (chatToken !== aiRequestToken) return;
-        pendingItem.content = res?.reply || 'うまく回答を作れなかったよ。もう一度きいてみてね。';
+        activeAiChatStreamId = null;
+        pendingItem.content = res?.reply || t('ai.chatFallbackReply');
         pendingItem.source = res?.source || 'fallback';
         if (activeMode === 'task' && typeof incrementTaskAiUsageCount === 'function') {
             incrementTaskAiUsageCount(lastWorkedTaskId);
         }
     } catch (e) {
         if (chatToken !== aiRequestToken) return;
-        pendingItem.content = `通信エラーが起きました（${e?.message || e}）。もう一度送信してみてください。`;
+        pendingItem.content = t('ai.chatNetworkError', { error: e?.message || e });
         pendingItem.source = 'fallback';
     } finally {
         isAiChatSending = false;
@@ -1339,3 +1258,160 @@ async function sendAiChatMessage(presetText = null) {
         }
     }
 }
+
+// ===================================================================
+// AI実行中のページ移動警告 ＆ 実行中断制御
+// ===================================================================
+
+let pendingAiLeaveAction = null;
+let activeAiHintStreamId = null;
+let activeAiHintStreamTarget = 'panel'; // 'panel' | 'console'
+let activeAiChatStreamId = null;
+let aiStreamListenerInitialized = false;
+
+/**
+ * Tauri の AI ストリーミングチャンクイベントを購読し、リアルタイム表示へ反映する
+ */
+function initAiStreamListener() {
+    if (aiStreamListenerInitialized) return;
+    const listenFn = window.__TAURI__?.event?.listen;
+    if (typeof listenFn !== 'function') return;
+    aiStreamListenerInitialized = true;
+
+    listenFn('ai-stream-chunk', (ev) => {
+        const payload = ev?.payload;
+        if (!payload || !payload.streamId || typeof payload.text !== 'string') return;
+
+        if (payload.kind === 'hint' && payload.streamId === activeAiHintStreamId) {
+            const rendered = `${formatHintMarkdown(payload.text)}<span class="ai-stream-cursor"></span>`;
+            if (activeAiHintStreamTarget === 'console') {
+                const consoleBody = document.getElementById('consoleBody');
+                if (consoleBody) {
+                    consoleBody.innerHTML = `<div class="text-slate-200 leading-relaxed">${rendered}</div>`;
+                    consoleBody.scrollTop = consoleBody.scrollHeight;
+                }
+            } else {
+                const aiText = document.getElementById('aiAdviceText');
+                if (aiText) {
+                    aiText.innerHTML = rendered;
+                }
+            }
+        } else if (payload.kind === 'chat' && payload.streamId === activeAiChatStreamId) {
+            const pendingMsg = Array.isArray(aiChatHistory)
+                ? aiChatHistory.find(m => m && m.source === 'pending')
+                : null;
+            if (pendingMsg) {
+                pendingMsg.streamingText = payload.text;
+                const box = document.getElementById('aiChatMessages');
+                if (box) {
+                    const lastBubble = box.lastElementChild?.querySelector('div > div:last-child');
+                    if (lastBubble) {
+                        lastBubble.innerHTML = `${formatHintMarkdown(payload.text)}<span class="ai-stream-cursor"></span>`;
+                        box.scrollTop = box.scrollHeight;
+                    }
+                }
+            }
+        }
+    }).catch((err) => {
+        console.warn('AI ストリームリスナー登録スキップ:', err);
+        aiStreamListenerInitialized = false;
+    });
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => initAiStreamListener());
+} else {
+    initAiStreamListener();
+}
+
+/**
+ * ヒント分析・AIチャット・第2段階AI採点のいずれかが実行中かを返す
+ * @returns {boolean}
+ */
+function isAnyAiExecutionRunning() {
+    return Boolean(isAiHintLoading) || Boolean(isAiChatSending) || Boolean(window.isAiGradingInProgress);
+}
+
+/**
+ * 実行中のすべてのAI処理（フロント待機＆Rustバックエンド通信）を中断してクリーンに戻す
+ */
+function abortRunningAiExecutions() {
+    aiRequestToken++;
+    gradeFinalizeToken++;
+    activeAiHintStreamId = null;
+    activeAiChatStreamId = null;
+    isAiHintLoading = false;
+    isAiChatSending = false;
+    window.isAiGradingInProgress = false;
+
+    const sendBtn = document.getElementById('btnSendAiChat');
+    if (sendBtn) sendBtn.disabled = false;
+
+    // 送信中（pending）のまま残っているチャット仮メッセージを取り除く
+    if (Array.isArray(aiChatHistory) && aiChatHistory.some(m => m && m.source === 'pending')) {
+        aiChatHistory = aiChatHistory.filter(m => !(m && m.source === 'pending'));
+        renderAiChatMessages();
+    }
+
+    const aiText = document.getElementById('aiAdviceText');
+    if (aiText && aiText.querySelector('.animate-pulse')) {
+        aiText.innerHTML = `<span class="text-slate-500 dark:text-slate-400 text-[11px]">${tHtml('ai.abortedNotice')}</span>`;
+    }
+
+    // Rust 側で進行中の Ollama HTTP リクエストも即座にキャンセル・切断する
+    if (typeof invokeRust === 'function') {
+        invokeRust('cancel_ai_execution').catch(() => {});
+    }
+}
+
+/**
+ * AI実行中に他ページへ移動しようとした際の確認モーダルを表示する
+ * @param {Function} onProceed 中断して移動する選択時に実行するコールバック
+ */
+function openAiLeaveConfirmModal(onProceed) {
+    pendingAiLeaveAction = typeof onProceed === 'function' ? onProceed : null;
+    const modal = document.getElementById('aiLeaveConfirmModal');
+    if (!modal) {
+        if (confirm(`${t('ai.leaveTitle')}\n${t('ai.leaveDesc')}`)) {
+            confirmAiLeaveAndAbort();
+        } else {
+            pendingAiLeaveAction = null;
+        }
+        return;
+    }
+    if (typeof applyI18nToDom === 'function') applyI18nToDom(modal);
+    modal.classList.remove('hidden');
+    if (window.lucide) lucide.createIcons();
+}
+
+/**
+ * 確認モーダルを閉じて現在のページに留まる（AI実行は継続）
+ */
+function closeAiLeaveConfirmModal() {
+    pendingAiLeaveAction = null;
+    document.getElementById('aiLeaveConfirmModal')?.classList.add('hidden');
+}
+
+/**
+ * ユーザーの承認後にAI実行を中断し、保留していたページ移動を実行する
+ */
+function confirmAiLeaveAndAbort() {
+    const action = pendingAiLeaveAction;
+    pendingAiLeaveAction = null;
+    document.getElementById('aiLeaveConfirmModal')?.classList.add('hidden');
+    abortRunningAiExecutions();
+    if (typeof action === 'function') {
+        action();
+    }
+}
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        const modal = document.getElementById('aiLeaveConfirmModal');
+        if (modal && !modal.classList.contains('hidden')) {
+            e.preventDefault();
+            e.stopPropagation();
+            closeAiLeaveConfirmModal();
+        }
+    }
+}, true);

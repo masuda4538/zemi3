@@ -1,0 +1,60 @@
+{
+  "id": 16,
+  "taskId": "task_python_016",
+  "category": "loop",
+  "difficulty": "medium",
+  "diffLabel": "中級",
+  "title": "課題16: リストへ要素を追加",
+  "desc": "リスト fruits([\"りんご\", \"みかん\"]) に append() で \"ぶどう\" を追加し、「個数: 3」と最後の要素「ぶどう」を2行で出力します。",
+  "time": "8分",
+  "expected": "個数: 3\nぶどう",
+  "code": "fruits = [\"りんご\", \"みかん\"]\nfruits.append(\"ぶどう\")\nprint(\"個数: \" + str(len(fruits)))\nprint(fruits[-1])\n",
+  "relatedDictIds": [
+    "list",
+    "len",
+    "print"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "変数 fruits を定義・使用していること",
+      "points": 15,
+      "checkType": "contains_identifier",
+      "tokens": [
+        "fruits"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "append() で要素を追加していること",
+      "points": 20,
+      "checkType": "contains_any",
+      "tokens": [
+        ".append("
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "len() と print() を使っていること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "len",
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "個数: 3\nぶどう",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

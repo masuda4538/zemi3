@@ -1,0 +1,58 @@
+{
+  "id": 14,
+  "taskId": "task_python_014",
+  "category": "loop",
+  "difficulty": "medium",
+  "diffLabel": "中級",
+  "title": "課題14: while文カウントダウン",
+  "desc": "while文を使って 3、2、1 とカウントダウンし、最後に「スタート！」と出力します。",
+  "time": "10分",
+  "expected": "3\n2\n1\nスタート！",
+  "code": "count = 3\nwhile count > 0:\n    print(count)\n    count -= 1\nprint(\"スタート！\")\n",
+  "relatedDictIds": [
+    "while",
+    "print"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "while文を使って繰り返していること",
+      "points": 25,
+      "checkType": "contains_keyword",
+      "tokens": [
+        "while"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "「スタート！」を出力する記述があること",
+      "points": 10,
+      "checkType": "contains_any",
+      "tokens": [
+        "スタート！"
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "print() 関数で出力していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "3\n2\n1\nスタート！",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

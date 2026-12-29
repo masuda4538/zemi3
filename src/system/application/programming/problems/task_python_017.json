@@ -1,0 +1,58 @@
+{
+  "id": 17,
+  "taskId": "task_python_017",
+  "category": "calc",
+  "difficulty": "medium",
+  "diffLabel": "中級",
+  "title": "課題17: あいさつ関数の定義",
+  "desc": "def で関数 greet(name) を定義し、greet(\"さくら\") を呼び出して「こんにちは、さくらさん！」と出力します。",
+  "time": "10分",
+  "expected": "こんにちは、さくらさん！",
+  "code": "def greet(name):\n    print(\"こんにちは、\" + name + \"さん！\")\n\ngreet(\"さくら\")\n",
+  "relatedDictIds": [
+    "def",
+    "print"
+  ],
+  "requirements": [
+    {
+      "reqId": "req_1",
+      "description": "def で関数を定義していること",
+      "points": 20,
+      "checkType": "contains_keyword",
+      "tokens": [
+        "def"
+      ]
+    },
+    {
+      "reqId": "req_2",
+      "description": "greet 関数を呼び出していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "greet"
+      ]
+    },
+    {
+      "reqId": "req_3",
+      "description": "print() 関数で出力していること",
+      "points": 15,
+      "checkType": "contains_call",
+      "tokens": [
+        "print"
+      ]
+    }
+  ],
+  "testCases": [
+    {
+      "caseId": "tc_1",
+      "input": "",
+      "expectedOutput": "こんにちは、さくらさん！",
+      "points": 30,
+      "isHidden": false
+    }
+  ],
+  "limits": {
+    "timeoutMs": 5000,
+    "maxOutputBytes": 1048576
+  }
+}

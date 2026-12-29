@@ -266,20 +266,59 @@ async function deleteCustomTask(taskId, event) {
     renderTasks();
 }
 
-const TASK_CATEGORY_LABELS = {
-    all: 'すべての課題',
-    output: '基本出力 (print)',
-    calc: '変数・計算',
-    branch: '条件分岐 (if)',
-    loop: 'リスト・ループ'
+const TASK_CATEGORY_I18N_KEYS = {
+    all: 'tasks.allTitle',
+    output: 'sidebar.catOutput',
+    calc: 'sidebar.catCalc',
+    branch: 'sidebar.catBranch',
+    loop: 'sidebar.catLoop'
 };
+
+/**
+ * 課題のローカライズ済みタイトル HTML（ふりがな対応）を返す
+ */
+function getLocalizedTaskTitleHtml(task) {
+    if (!task) return '';
+    if (task.taskId && typeof tHtml === 'function') {
+        const key = `taskTexts.${task.taskId}.title`;
+        const val = tHtml(key, {}, '');
+        if (val && val !== key) return val;
+    }
+    return escapeHtml(task.title || '');
+}
+
+/**
+ * 課題のローカライズ済み説明 HTML（ふりがな対応）を返す
+ */
+function getLocalizedTaskDescHtml(task) {
+    if (!task) return '';
+    if (task.taskId && typeof tHtml === 'function') {
+        const key = `taskTexts.${task.taskId}.desc`;
+        const val = tHtml(key, {}, '');
+        if (val && val !== key) return val;
+    }
+    return escapeHtml(task.desc || '');
+}
+
+/**
+ * 課題のローカライズ済みプレーンテキスト（title 属性用）を返す
+ */
+function getLocalizedTaskTitleText(task) {
+    if (!task) return '';
+    if (task.taskId && typeof t === 'function') {
+        const key = `taskTexts.${task.taskId}.title`;
+        const val = t(key, {}, '');
+        if (val && val !== key) return val;
+    }
+    return String(task.title || '');
+}
 
 function renderResumeTaskCard() {
     const section = document.getElementById('resumeTaskSection');
     const task = tasks.find(t => t.id === lastWorkedTaskId) || tasks[0];
     const titleEl = document.getElementById('resumeTaskTitle');
     const accessEl = document.getElementById('resumeLastAccess');
-    if (titleEl && task) titleEl.innerText = task.title;
+    if (titleEl && task) titleEl.innerHTML = getLocalizedTaskTitleHtml(task);
     if (accessEl && task) {
         const latest = studyHistoryRecords.find(r => r.taskId === task.taskId) || studyHistoryRecords[0];
         accessEl.innerText = latest ? `(${formatDisplayTimestamp(latest.timestamp)})` : '';
@@ -302,16 +341,11 @@ function resumeLastTask() {
 function setCompletionFilter(filter) {
     selectedCompletionFilter = filter || 'all';
     document.querySelectorAll('.comp-btn').forEach(btn => {
-        btn.className = 'comp-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all';
+        btn.className = 'comp-btn px-3 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors';
     });
     const activeBtn = document.getElementById(`comp-${selectedCompletionFilter}`);
     if (activeBtn) {
-        const activeColor = selectedCompletionFilter === 'incomplete'
-            ? 'bg-amber-600 text-white shadow-xs'
-            : selectedCompletionFilter === 'completed'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'bg-slate-800 dark:bg-slate-700 text-white shadow-xs';
-        activeBtn.className = `comp-btn px-2.5 py-1 rounded-lg text-xs font-bold ${activeColor} transition-all`;
+        activeBtn.className = 'comp-btn px-3 py-1 rounded-md text-xs font-semibold bg-white dark:bg-slate-800 text-slate-900 dark:text-white transition-colors';
     }
     renderTasks();
 }
@@ -324,7 +358,8 @@ function updateTaskFilterUi() {
 
     const titleEl = document.getElementById('categoryTitle');
     if (titleEl) {
-        titleEl.innerHTML = `<span>${escapeHtml(TASK_CATEGORY_LABELS[selectedCategory] || 'すべての課題')}</span>`;
+        const catKey = TASK_CATEGORY_I18N_KEYS[selectedCategory] || 'tasks.allTitle';
+        titleEl.innerHTML = `<span>${tHtml(catKey)}</span>`;
     }
 
     const hasActiveFilters =
@@ -336,8 +371,8 @@ function updateTaskFilterUi() {
     if (resetBtn) {
         resetBtn.disabled = !hasActiveFilters;
         resetBtn.className = hasActiveFilters
-            ? 'px-2.5 py-1.5 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-300 border border-rose-300/80 dark:border-rose-800/80 shadow-xs transition-all shrink-0 flex items-center gap-1.5 active:scale-95 cursor-pointer'
-            : 'px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-200/50 dark:bg-slate-800/50 text-slate-400 dark:text-slate-500 border border-slate-300/40 dark:border-slate-700/40 transition-all shrink-0 flex items-center gap-1.5 opacity-60 cursor-default';
+            ? 'h-8 px-2.5 rounded-lg text-xs font-medium bg-rose-500/10 hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/25 transition-colors shrink-0 flex items-center gap-1 cursor-pointer'
+            : 'h-8 px-2.5 rounded-lg text-xs font-medium bg-transparent text-slate-400 dark:text-slate-500 border border-slate-900/[0.08] dark:border-white/[0.08] transition-colors shrink-0 flex items-center gap-1 opacity-55 cursor-default';
     }
 }
 
@@ -370,22 +405,22 @@ function resetTaskFilters() {
     if (clearBtn) clearBtn.classList.add('hidden');
 
     document.querySelectorAll('.cat-btn').forEach(btn => {
-        btn.className = 'cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-all';
+        btn.className = 'cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.05] transition-colors';
     });
     const allCatBtn = document.getElementById('cat-all');
-    if (allCatBtn) allCatBtn.className = 'cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-200/80 dark:bg-slate-800 text-brand-600 dark:text-brand-400 transition-all';
+    if (allCatBtn) allCatBtn.className = 'cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-white/[0.08] text-slate-900 dark:text-white transition-colors';
 
     document.querySelectorAll('.diff-btn').forEach(btn => {
-        btn.className = 'diff-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all';
+        btn.className = 'diff-btn px-3 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors';
     });
     const allDiffBtn = document.getElementById('diff-all');
-    if (allDiffBtn) allDiffBtn.className = 'diff-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-brand-600 text-white shadow-xs transition-all';
+    if (allDiffBtn) allDiffBtn.className = 'diff-btn px-3 py-1 rounded-md text-xs font-semibold bg-white dark:bg-slate-800 text-slate-900 dark:text-white transition-colors';
 
     document.querySelectorAll('.comp-btn').forEach(btn => {
-        btn.className = 'comp-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all';
+        btn.className = 'comp-btn px-3 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors';
     });
     const allCompBtn = document.getElementById('comp-all');
-    if (allCompBtn) allCompBtn.className = 'comp-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 dark:bg-slate-700 text-white shadow-xs transition-all';
+    if (allCompBtn) allCompBtn.className = 'comp-btn px-3 py-1 rounded-md text-xs font-semibold bg-white dark:bg-slate-800 text-slate-900 dark:text-white transition-colors';
 
     renderTasks();
 }
@@ -393,20 +428,20 @@ function resetTaskFilters() {
 function setCategory(cat) {
     selectedCategory = cat;
     document.querySelectorAll('.cat-btn').forEach(btn => {
-        btn.className = 'cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-all';
+        btn.className = 'cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.05] transition-colors';
     });
     const activeBtn = document.getElementById(`cat-${cat}`);
-    if (activeBtn) activeBtn.className = 'cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-200/80 dark:bg-slate-800 text-brand-600 dark:text-brand-400 transition-all';
+    if (activeBtn) activeBtn.className = 'cat-btn w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-white/[0.08] text-slate-900 dark:text-white transition-colors';
     renderTasks();
 }
 
 function setDifficulty(diff) {
     selectedDifficulty = diff;
     document.querySelectorAll('.diff-btn').forEach(btn => {
-        btn.className = 'diff-btn px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all';
+        btn.className = 'diff-btn px-3 py-1 rounded-md text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors';
     });
     const activeBtn = document.getElementById(`diff-${diff}`);
-    if (activeBtn) activeBtn.className = 'diff-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-brand-600 text-white shadow-xs transition-all';
+    if (activeBtn) activeBtn.className = 'diff-btn px-3 py-1 rounded-md text-xs font-semibold bg-white dark:bg-slate-800 text-slate-900 dark:text-white transition-colors';
     renderTasks();
 }
 
@@ -420,7 +455,17 @@ const BRIEF_TASK_SUMMARY_MAP = {
     task_python_007: '1〜5 の数字を順番に表示する',
     task_python_008: 'リストの数値を合計して表示する',
     task_python_009: '入力した名前にあいさつを表示する',
-    task_python_010: '入力した数字を2倍にして表示する'
+    task_python_010: '入力した数字を2倍にして表示する',
+    task_python_011: 'len() で文字数を数えて表示する',
+    task_python_012: '3教科の点数から平均を計算して表示する',
+    task_python_013: '年齢に応じて入場料を3区分で判定する',
+    task_python_014: 'while文で3から1へカウントダウンする',
+    task_python_015: 'リストの中から最大値を探して表示する',
+    task_python_016: 'append() でリストへ要素を追加する',
+    task_python_017: 'def でオリジナルのあいさつ関数を作る',
+    task_python_018: 'return で合計金額を返す関数を作る',
+    task_python_019: '1〜10の偶数だけを合計して表示する',
+    task_python_020: '辞書とinput()で商品の価格を調べて表示する'
 };
 
 /**
@@ -484,7 +529,7 @@ function renderTasks() {
     }
     notice.classList.add('hidden');
 
-    filtered.forEach(task => {
+    filtered.forEach((task, idx) => {
         const isCleared = passedSet.has(task.id);
         const rawScore = passedScores[String(task.id)];
         let displayScore = (typeof rawScore === 'number' && !Number.isNaN(rawScore)) ? rawScore : null;
@@ -501,75 +546,170 @@ function renderTasks() {
 
         const isPerfect = isCleared && displayScore === 100;
 
-        // 使う関数タグ
+        // 使う関数タグ（モノトーン基調＋ヘアライン）
         const dictIds = Array.isArray(task.relatedDictIds) ? task.relatedDictIds : [];
         const tagBadges = dictIds.length > 0
             ? dictIds.map(dId => {
                 const dObj = dictionaryData.find(d => d.id === dId);
                 const label = dObj ? dObj.langs.python.name.split(' ')[0] : dId;
                 return `
-                    <button type="button" onclick="jumpToDictFromTaskCard('${escapeHtml(dId)}', event)" class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800 transition-colors" title="辞書を見る: ${escapeHtml(label)}">
+                    <button type="button" onclick="jumpToDictFromTaskCard('${escapeHtml(dId)}', event)" class="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-mono font-medium bg-slate-900/[0.04] hover:bg-slate-900/[0.08] dark:bg-white/[0.06] dark:hover:bg-white/[0.11] text-slate-600 dark:text-slate-300 transition-colors" title="辞書を見る: ${escapeHtml(label)}">
                         <span>${escapeHtml(label)}</span>
                     </button>
                 `;
             }).join('')
-            : '<span class="text-[11px] text-slate-400">なし</span>';
+            : `<span class="text-[11px] text-slate-400">${tHtml('tasks.cardNone')}</span>`;
 
         const card = document.createElement('div');
         if (isPerfect) {
-            card.className = 'focus-ring task-card-item task-card-perfect p-3 pl-4 border cursor-pointer flex flex-col justify-between gap-2.5 shadow-xs group min-w-0';
+            card.className = 'focus-ring task-card-item anim-card-stagger task-card-perfect p-4 pl-5 border cursor-pointer flex flex-col justify-between gap-3.5 group min-w-0';
         } else if (isCleared) {
-            card.className = 'focus-ring task-card-item task-card-passed p-3 pl-4 border cursor-pointer flex flex-col justify-between gap-2.5 shadow-xs group min-w-0';
+            card.className = 'focus-ring task-card-item anim-card-stagger task-card-passed p-4 pl-5 border cursor-pointer flex flex-col justify-between gap-3.5 group min-w-0';
         } else {
-            card.className = 'focus-ring task-card-item bg-white dark:bg-slate-900 p-3 border border-slate-200/90 dark:border-slate-800/90 cursor-pointer flex flex-col justify-between gap-2.5 shadow-xs group min-w-0';
+            card.className = 'focus-ring task-card-item anim-card-stagger bg-white dark:bg-[#12161f] p-4 border border-slate-900/[0.08] dark:border-white/[0.08] cursor-pointer flex flex-col justify-between gap-3.5 group min-w-0';
         }
+        card.style.setProperty('--anim-delay', `${Math.min(idx * 25, 250)}ms`);
 
-        // 右上の点数表示（100点＝緑、合格＝黄色、フラット単色）
+        // 右上の点数表示（セマンティックカラー：100点＝緑、合格＝アンバー、未合格＝ニュートラル）
         const scoreHtml = isPerfect
-            ? '<span class="shrink-0 font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 whitespace-nowrap leading-none">✓ 100点</span>'
+            ? '<span class="shrink-0 font-mono text-xs font-semibold px-2 py-0.5 rounded bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 whitespace-nowrap leading-none tabular-nums">✓ 100点</span>'
             : (isCleared
-                ? `<span class="shrink-0 font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-yellow-50 dark:bg-yellow-950/60 text-yellow-700 dark:text-yellow-300 border border-yellow-300/80 dark:border-yellow-800 whitespace-nowrap leading-none">✓ ${displayScore !== null ? `${displayScore}点` : '合格'}</span>`
+                ? `<span class="shrink-0 font-mono text-xs font-semibold px-2 py-0.5 rounded bg-amber-500/12 text-amber-700 dark:text-amber-400 whitespace-nowrap leading-none tabular-nums">✓ ${displayScore !== null ? `${displayScore}点` : tHtml('tasks.cardPassed')}</span>`
                 : (displayScore !== null
-                    ? `<span class="shrink-0 font-mono text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap leading-none">${displayScore}点</span>`
-                    : '<span class="shrink-0 font-mono text-xs font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap leading-none">--点</span>'));
+                    ? `<span class="shrink-0 font-mono text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap leading-none tabular-nums">${displayScore}点</span>`
+                    : '<span class="shrink-0 font-mono text-xs font-normal text-slate-400 dark:text-slate-600 whitespace-nowrap leading-none tabular-nums">--点</span>'));
 
         const challengeBtnClass = isPerfect
-            ? 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+            ? 'bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
             : (isCleared
-                ? 'bg-yellow-50 hover:bg-yellow-100 dark:bg-yellow-950/50 dark:hover:bg-yellow-900/60 text-yellow-700 dark:text-yellow-300 border border-yellow-300/80 dark:border-yellow-800'
-                : 'bg-brand-600 hover:bg-brand-700 text-white');
+                ? 'bg-amber-500/10 hover:bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                : 'bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900');
 
-        const briefDesc = getBriefTaskSummary(task);
+        const locTitleHtml = getLocalizedTaskTitleHtml(task);
+        const locTitleText = getLocalizedTaskTitleText(task);
+        const locDescHtml = getLocalizedTaskDescHtml(task);
+        const briefDesc = (typeof audienceMode !== 'undefined' && audienceMode !== 'adult' && task.taskId)
+            ? locDescHtml
+            : escapeHtml(getBriefTaskSummary(task));
 
         card.innerHTML = `
-            <div class="space-y-1 min-w-0">
+            <div class="space-y-1.5 min-w-0">
                 <div class="flex items-start justify-between gap-2">
-                    <h3 class="font-extrabold text-sm text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors leading-snug truncate" title="${escapeHtml(task.title)}">${escapeHtml(task.title)}</h3>
+                    <h3 class="font-semibold text-[14px] text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors leading-snug truncate" title="${escapeHtml(locTitleText)}">${locTitleHtml}</h3>
                     ${scoreHtml}
                 </div>
-                ${briefDesc ? `<p class="text-xs text-slate-500 dark:text-slate-400 truncate" title="${escapeHtml(briefDesc)}">${escapeHtml(briefDesc)}</p>` : ''}
+                ${briefDesc ? `<p class="text-xs text-slate-500 dark:text-slate-400 truncate leading-relaxed">${briefDesc}</p>` : ''}
             </div>
 
             <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="text-[11px] font-bold text-slate-400 shrink-0">使う関数:</span>
+                <span class="text-[11px] font-medium text-slate-400 shrink-0">${tHtml('tasks.cardUsedFuncs')}</span>
                 <div class="flex flex-wrap gap-1">${tagBadges}</div>
             </div>
 
-            <div class="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-end gap-2">
-                <button type="button" onclick="openTaskDetailModal(${task.id}, event)" class="px-2.5 py-1 rounded text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700 transition-colors">
-                    詳細
+            <div class="pt-3 border-t border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-end gap-2">
+                <button type="button" onclick="openTaskDetailModal(${task.id}, event)" class="px-2.5 py-1 rounded-md text-xs font-medium bg-transparent hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] text-slate-600 dark:text-slate-300 transition-colors">
+                    ${tHtml('tasks.cardDetailBtn')}
                 </button>
-                <button type="button" onclick="handleTaskCardClick(${task.id}, event)" class="px-3 py-1 ${challengeBtnClass} rounded text-xs font-extrabold transition-colors shadow-xs flex items-center gap-0.5">
-                    <span>挑戦する</span>
-                    <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                <button type="button" onclick="handleTaskCardClick(${task.id}, event)" class="px-3 py-1 ${challengeBtnClass} rounded-md text-xs font-semibold transition-colors">
+                    <span>${tHtml('tasks.cardChallengeBtn')}</span>
                 </button>
             </div>
         `;
-        card.onclick = () => handleTaskCardClick(task.id);
+        card.onclick = () => {
+            hideTaskHoverPreview();
+            handleTaskCardClick(task.id);
+        };
+        card.addEventListener('mouseenter', () => scheduleTaskHoverPreview(task, card));
+        card.addEventListener('mouseleave', () => hideTaskHoverPreview());
         grid.appendChild(card);
     });
     if (window.lucide) lucide.createIcons();
 }
+
+// ===================================================================
+// 課題カード ホバー時の問題文浮き出しプレビュー制御
+// ===================================================================
+
+let taskHoverPreviewTimer = null;
+
+function scheduleTaskHoverPreview(task, cardEl) {
+    if (taskHoverPreviewTimer) clearTimeout(taskHoverPreviewTimer);
+    taskHoverPreviewTimer = setTimeout(() => {
+        showTaskHoverPreview(task, cardEl);
+    }, 180);
+}
+
+function showTaskHoverPreview(task, cardEl) {
+    const popover = document.getElementById('taskHoverPreviewPopover');
+    if (!popover || !task || !cardEl) return;
+
+    const titleEl = document.getElementById('taskHoverPreviewTitle');
+    const diffEl = document.getElementById('taskHoverPreviewDiff');
+    const descEl = document.getElementById('taskHoverPreviewDesc');
+    const expWrap = document.getElementById('taskHoverPreviewExpectedWrap');
+    const expEl = document.getElementById('taskHoverPreviewExpected');
+    const metaEl = document.getElementById('taskHoverPreviewMeta');
+
+    if (titleEl) titleEl.innerHTML = getLocalizedTaskTitleHtml(task);
+    if (diffEl) {
+        const diffKey = task.diff === 'easy' ? 'tasks.diffEasy' : (task.diff === 'hard' ? 'tasks.diffHard' : 'tasks.diffMedium');
+        diffEl.innerHTML = tHtml(diffKey);
+    }
+    if (descEl) descEl.innerHTML = getLocalizedTaskDescHtml(task);
+    if (expWrap && expEl) {
+        const expText = (task.expected || '').trim();
+        if (expText) {
+            expEl.textContent = expText;
+            expWrap.classList.remove('hidden');
+        } else {
+            expWrap.classList.add('hidden');
+        }
+    }
+    if (metaEl) metaEl.textContent = task.time ? `⏱ ${task.time}` : '';
+    if (typeof applyI18nToDom === 'function') applyI18nToDom(popover);
+
+    // 仮表示してサイズ計測し、画面端からはみ出さない位置へ配置
+    popover.classList.remove('hidden', 'hover-popover-show');
+    popover.style.left = '-9999px';
+    popover.style.top = '-9999px';
+
+    const rect = cardEl.getBoundingClientRect();
+    const popRect = popover.getBoundingClientRect();
+    const margin = 12;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    // まずカードの上側、入らなければ下側、横はカード中央基準でクランプ
+    let left = rect.left + (rect.width - popRect.width) / 2;
+    left = Math.max(margin, Math.min(vw - popRect.width - margin, left));
+
+    let top = rect.top - popRect.height - 10;
+    if (top < margin) {
+        top = rect.bottom + 10;
+    }
+    if (top + popRect.height > vh - margin) {
+        top = Math.max(margin, vh - popRect.height - margin);
+    }
+
+    popover.style.left = `${Math.round(left)}px`;
+    popover.style.top = `${Math.round(top)}px`;
+    void popover.offsetWidth;
+    popover.classList.add('hover-popover-show');
+}
+
+function hideTaskHoverPreview() {
+    if (taskHoverPreviewTimer) {
+        clearTimeout(taskHoverPreviewTimer);
+        taskHoverPreviewTimer = null;
+    }
+    const popover = document.getElementById('taskHoverPreviewPopover');
+    if (popover) {
+        popover.classList.add('hidden');
+        popover.classList.remove('hover-popover-show');
+    }
+}
+
+document.addEventListener('scroll', () => hideTaskHoverPreview(), true);
 
 let pendingPassedTaskChoiceId = null;
 
@@ -708,7 +848,7 @@ function selectTask(taskId, isNewSelect = true) {
 
     const task = tasks.find(t => t.id === taskId) || tasks[0];
 
-    document.getElementById('taskBannerTitle').innerText = task.title;
+    document.getElementById('taskBannerTitle').innerHTML = getLocalizedTaskTitleHtml(task);
 
     const formattedExpected = task.expected.includes('\n')
         ? task.expected.replace(/\n/g, ' ↵ ')
@@ -717,16 +857,16 @@ function selectTask(taskId, isNewSelect = true) {
 
     const rightKind = document.getElementById('rightTaskKindLabel');
     if (rightKind) {
-        rightKind.innerHTML = '<i data-lucide="target" class="w-3.5 h-3.5"></i> 現在のお題';
+        rightKind.innerHTML = `<i data-lucide="target" class="w-3.5 h-3.5"></i> ${tHtml('tasks.currentTaskLabel')}`;
     }
-    document.getElementById('rightTaskTitle').innerText = task.title;
-    document.getElementById('rightTaskDesc').innerText = task.desc;
+    document.getElementById('rightTaskTitle').innerHTML = getLocalizedTaskTitleHtml(task);
+    document.getElementById('rightTaskDesc').innerHTML = getLocalizedTaskDescHtml(task);
     const rightExpectedWrap = document.getElementById('rightTaskExpectedWrap');
     if (rightExpectedWrap) rightExpectedWrap.classList.remove('hidden');
     document.getElementById('rightTaskExpectedBadge').innerText = task.expected;
 
     const readerBtnLabel = document.getElementById('btnOpenPromptReaderLabel');
-    if (readerBtnLabel) readerBtnLabel.innerText = '問題文・期待結果を大きく見る';
+    if (readerBtnLabel) readerBtnLabel.innerHTML = tHtml('editor.openPromptReader');
 
     // 初回選択時は必ず白紙（''）で開始。入力途中コードがあれば空文字も含め正確に復元
     const hasSavedCode = Object.prototype.hasOwnProperty.call(userTaskCodes, taskId);
@@ -734,13 +874,19 @@ function selectTask(taskId, isNewSelect = true) {
     if (!isNewSelect || isNewSelect) {
         document.getElementById('codeEditor').value = initialEditorCode;
     }
+    if (typeof syncEditorHistoryOnTargetLoad === 'function') {
+        syncEditorHistoryOnTargetLoad(`task:${taskId}`, initialEditorCode);
+    }
+    if (typeof setEditorErrorLine === 'function') {
+        setEditorErrorLine(null);
+    }
 
     document.getElementById('currentEditorFileName').innerHTML = `<i data-lucide="terminal" class="w-3.5 h-3.5 text-brand-500"></i> task_${taskId}.py`;
-    document.getElementById('consoleBody').innerHTML = `<span class="text-slate-500">「うごかす！」ボタンを押すと2段階自動採点（要件50点＋テスト30点＋AI妥当性20点）が実行されます。</span>`;
+    document.getElementById('consoleBody').innerHTML = `<span class="text-slate-500">${tHtml('tasks.consoleInitial')}</span>`;
 
     const aiText = document.getElementById('aiAdviceText');
     if (aiText) {
-        aiText.innerHTML = '「うごかす！」を押したあと、下のコンソールから「💡 AIの解説・ヒントを見る」を押すと段階的なアドバイスが表示されるよ！';
+        aiText.innerHTML = tHtml('tasks.aiInitial');
     }
 
     switchView('editor-task');
@@ -755,7 +901,7 @@ function selectTask(taskId, isNewSelect = true) {
  */
 function restartTaskWithoutAi(taskId = null) {
     const targetId = taskId !== null && taskId !== undefined ? Number(taskId) : lastWorkedTaskId;
-    if (!confirm('現在のコードを白紙に戻して、この課題のAI利用回数を0回にリセットしますか？\n（自力で書き直すことで合格できるようになります）')) {
+    if (!confirm(t('tasks.resetConfirm'))) {
         return;
     }
     userTaskCodes[targetId] = '';
@@ -812,19 +958,21 @@ function openPromptReaderModal(mode = null, projectKeyOverride = null, taskIdOve
         if (!task) return;
 
         if (kindBadge) {
-            kindBadge.innerText = task.isCustomScenario ? '自作課題' : '演習課題';
+            kindBadge.innerHTML = task.isCustomScenario ? tHtml('tasks.modalKindCustom') : tHtml('tasks.modalKindNormal');
             kindBadge.className = 'px-2 py-0.5 rounded-md bg-brand-600 text-[10px] font-extrabold';
         }
-        if (metaBadge) metaBadge.innerText = `${task.diffLabel} / 目安: ${task.time}`;
-        if (titleEl) titleEl.innerText = task.title;
+        const diffKey = task.diff === 'easy' ? 'tasks.diffEasy' : (task.diff === 'hard' ? 'tasks.diffHard' : 'tasks.diffMedium');
+        if (metaBadge) metaBadge.innerHTML = tHtml('tasks.modalMetaTime', { diff: t(diffKey), time: task.time });
+        if (titleEl) titleEl.innerHTML = getLocalizedTaskTitleHtml(task);
         if (bodyLabel) {
-            bodyLabel.innerHTML = '<i data-lucide="file-text" class="w-4 h-4"></i><span>問題文・お題の内容</span>';
+            bodyLabel.innerHTML = `<i data-lucide="file-text" class="w-4 h-4"></i><span>${tHtml('tasks.modalBodyLabel')}</span>`;
         }
         if (bodyView) {
             const stdinSample = (task.stdin || task.testCases?.[0]?.input || '').trim();
-            bodyView.innerText = stdinSample
-                ? `${task.desc}\n\n【⌨️ 採点時の自動入力値 (input() で受け取る値)】\n${stdinSample}`
-                : task.desc;
+            const descHtml = getLocalizedTaskDescHtml(task);
+            bodyView.innerHTML = stdinSample
+                ? `${descHtml}\n\n${tHtml('tasks.modalStdinHeader')}\n${escapeHtml(stdinSample)}`
+                : descHtml;
         }
         if (editBtn) editBtn.classList.add('hidden');
         if (expectedSec) expectedSec.classList.remove('hidden');
@@ -865,13 +1013,13 @@ function openPromptReaderModal(mode = null, projectKeyOverride = null, taskIdOve
             const dictIds = task.relatedDictIds || [];
             const dictButtons = dictIds.map(dId => `
                 <button onclick="closePromptReaderModal(); ${isTaskListPreview ? `jumpToDictFromTaskCard('${escapeHtml(dId)}')` : `openDictHelpFromConsole('${escapeHtml(dId)}')`}" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 rounded-lg text-[11px] font-bold">
-                    📖 辞書(${escapeHtml(dId)})を見る
+                    ${tHtml('tasks.modalDictBtn', { id: dId })}
                 </button>
             `).join('');
             const deleteBtn = (isTaskListPreview && task.isCustomScenario)
                 ? `<button onclick="closePromptReaderModal(); deleteCustomTask(${task.id})" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 rounded-lg text-[11px] font-bold flex items-center gap-1">
                     <i data-lucide="trash-2" class="w-3 h-3"></i>
-                    <span>削除</span>
+                    <span>${tHtml('tasks.modalDeleteBtn')}</span>
                    </button>`
                 : '';
             footerLinks.innerHTML = dictButtons + deleteBtn;
@@ -884,7 +1032,7 @@ function openPromptReaderModal(mode = null, projectKeyOverride = null, taskIdOve
         const fileNames = Object.keys(proj.files || {}).sort();
 
         if (kindBadge) {
-            kindBadge.innerText = isProjectListPreview ? 'プロジェクトのシナリオ確認' : '自由制作シナリオ';
+            kindBadge.innerHTML = isProjectListPreview ? tHtml('tasks.modalFreeKindPreview') : tHtml('tasks.modalFreeKindEdit');
             kindBadge.className = 'px-2 py-0.5 rounded-md bg-emerald-600 text-[10px] font-extrabold';
         }
         if (metaBadge) {
@@ -894,7 +1042,7 @@ function openPromptReaderModal(mode = null, projectKeyOverride = null, taskIdOve
         }
         if (titleEl) titleEl.innerText = proj.desc ? `${proj.name} — ${proj.desc}` : proj.name;
         if (bodyLabel) {
-            bodyLabel.innerHTML = '<i data-lucide="scroll-text" class="w-4 h-4 text-emerald-500"></i><span>作りたいシナリオ・目標</span>';
+            bodyLabel.innerHTML = `<i data-lucide="scroll-text" class="w-4 h-4 text-emerald-500"></i><span>${tHtml('tasks.modalFreeBodyLabel')}</span>`;
         }
         if (editBtn) editBtn.classList.remove('hidden');
         if (expectedSec) expectedSec.classList.add('hidden');
