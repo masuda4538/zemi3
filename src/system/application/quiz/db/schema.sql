@@ -1,13 +1,18 @@
--- 問題作成・学習アプリ v0.5 用 SQLite スキーマ
+-- 問題作成・学習アプリ v0.5 用 SQLite スキーマ (schema version 1)
 -- localStorage の app_quiz_state_v05 / app_quiz_prefs_v05 の構造に対応
+-- server.py 起動時に db/app.db が無ければ、このファイルから自動作成されます。
 PRAGMA foreign_keys = ON;
+PRAGMA user_version = 1;   -- server.py の SCHEMA_VERSION と一致させる
 
 -- デッキ
 CREATE TABLE decks (
     id          TEXT PRIMARY KEY,
     name        TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
-    created_at  TEXT NOT NULL DEFAULT (date('now','localtime'))   -- YYYY-MM-DD
+    created_at  TEXT NOT NULL DEFAULT (date('now','localtime')),  -- YYYY-MM-DD
+    deck_type   TEXT NOT NULL DEFAULT 'study' CHECK (deck_type IN ('study','test')),  -- study: 学習デッキ / test: テストデッキ
+    position    INTEGER NOT NULL DEFAULT 0,       -- 画面上の並び順
+    extra       TEXT NOT NULL DEFAULT '{}'        -- 未知のプロパティ(JSON)。将来の項目追加でも欠落させない
 );
 
 -- 問題（CARD / QUIZ_SINGLE / QUIZ_TEXT を1テーブルに統合）
@@ -23,6 +28,8 @@ CREATE TABLE questions (
     explanation   TEXT NOT NULL DEFAULT '',
     stage         INTEGER NOT NULL DEFAULT 0 CHECK (stage >= 0),  -- SRS段階
     due           TEXT NOT NULL,                                  -- 次回出題日 YYYY-MM-DD
+    position      INTEGER NOT NULL DEFAULT 0,                     -- 画面上の並び順
+    extra         TEXT NOT NULL DEFAULT '{}',                     -- 未知のプロパティ(JSON)
     created_at    TEXT NOT NULL DEFAULT (datetime('now','localtime')),
     updated_at    TEXT NOT NULL DEFAULT (datetime('now','localtime')),
     CHECK (
@@ -42,7 +49,7 @@ CREATE TABLE question_options (
     PRIMARY KEY (question_id, position)
 );
 
--- 問題ごとのメモ
+-- 問題ごとのメモ（id の昇順 = 登録順）
 CREATE TABLE question_notes (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     question_id TEXT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
@@ -58,13 +65,32 @@ CREATE TABLE history_logs (
 );
 
 -- 日別・問題別の学習詳細（studyDetailLogs）
+-- 問題やデッキを削除しても学習履歴は残す仕様のため、questions への外部キーは張らない。
+-- 表示用に deck_name / title / format を履歴側にも保持する。
 CREATE TABLE study_detail_logs (
     date          TEXT    NOT NULL,
-    question_id   TEXT    NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+    question_id   TEXT    NOT NULL,
+    deck_id       TEXT    NOT NULL DEFAULT '',
+    deck_name     TEXT    NOT NULL DEFAULT '',
+    title         TEXT    NOT NULL DEFAULT '',
+    format        TEXT    NOT NULL DEFAULT 'CARD',
     count         INTEGER NOT NULL DEFAULT 0,
     correct_count INTEGER NOT NULL DEFAULT 0,
+    position      INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (date, question_id)
 );
+
+-- テストデッキの受験結果（deck.testHistory）
+CREATE TABLE test_results (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    deck_id   TEXT    NOT NULL REFERENCES decks(id) ON DELETE CASCADE,
+    taken_on  TEXT    NOT NULL DEFAULT (date('now','localtime')),   -- YYYY-MM-DD
+    correct   INTEGER NOT NULL,
+    total     INTEGER NOT NULL,
+    percent   INTEGER NOT NULL CHECK (percent BETWEEN 0 AND 100),
+    seconds   INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_test_results_deck ON test_results(deck_id);
 
 -- 累計・連続日数など（state の単一値）
 CREATE TABLE user_stats (
@@ -83,10 +109,11 @@ CREATE TABLE badges (
     description TEXT NOT NULL,
     icon        TEXT NOT NULL,
     unlocked    INTEGER NOT NULL DEFAULT 0 CHECK (unlocked IN (0,1)),
-    unlocked_at TEXT
+    unlocked_at TEXT,
+    position    INTEGER NOT NULL DEFAULT 0
 );
 
--- 設定（prefs）: key-value（値はJSON文字列）
+-- 設定（prefs）: key-value（値はJSON文字列）。'_' で始まるキーはサーバー内部用
 CREATE TABLE settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
