@@ -485,6 +485,41 @@ function getBriefTaskSummary(task) {
     return firstSentence.length > 28 ? `${firstSentence.slice(0, 28)}…` : firstSentence;
 }
 
+/**
+ * カード上の Q01 バッジと重複しないよう、タイトル先頭の「課題01: / もんだい01:」接頭辞を取り除く
+ */
+function stripTaskNumberPrefixHtml(titleHtml) {
+    return String(titleHtml || '')
+        .replace(/^(?:<ruby>課題<rt>[^<]*<\/rt><\/ruby>|課題|もんだい)\s*\d+\s*[:：]\s*/i, '')
+        .trim();
+}
+
+/**
+ * 次に挑戦すべき1問の課題IDを返す（直前課題が未クリアならそれ、それ以外は先頭の未クリア課題）
+ */
+function resolveNextRecommendedTaskId(passedSet) {
+    if (!Array.isArray(tasks) || tasks.length === 0) return null;
+    if (lastWorkedTaskId) {
+        const lastObj = tasks.find(t => t.id === lastWorkedTaskId);
+        if (lastObj && !passedSet.has(lastObj.id)) {
+            return lastObj.id;
+        }
+    }
+    const firstUnfinished = tasks.find(t => !passedSet.has(t.id));
+    return firstUnfinished ? firstUnfinished.id : null;
+}
+
+function getTaskDifficultyStarsHtml(task) {
+    const diff = task.difficulty || task.diff || 'easy';
+    if (diff === 'hard') {
+        return '<span class="text-[10px] tracking-tighter text-rose-500/80 dark:text-rose-400/85" title="上級">★★★</span>';
+    }
+    if (diff === 'medium') {
+        return '<span class="text-[10px] tracking-tighter text-amber-500/85 dark:text-amber-400/85" title="中級">★★☆</span>';
+    }
+    return '<span class="text-[10px] tracking-tighter text-slate-400 dark:text-slate-500" title="初級">★☆☆</span>';
+}
+
 function renderTasks() {
     const grid = document.getElementById('taskGrid');
     const notice = document.getElementById('emptyNotice');
@@ -497,6 +532,7 @@ function renderTasks() {
     const passedIds = typeof getPassedTaskIds === 'function' ? getPassedTaskIds() : [];
     const passedSet = new Set(passedIds);
     const passedScores = typeof getPassedTaskScores === 'function' ? getPassedTaskScores() : {};
+    const nextRecommendedTaskId = resolveNextRecommendedTaskId(passedSet);
 
     const progressBadge = document.getElementById('taskProgressSummaryBadge');
     if (progressBadge) {
@@ -545,6 +581,7 @@ function renderTasks() {
         }
 
         const isPerfect = isCleared && displayScore === 100;
+        const isNextTarget = !isCleared && task.id === nextRecommendedTaskId;
 
         // 使う関数タグ（モノトーン基調＋ヘアライン）
         const dictIds = Array.isArray(task.relatedDictIds) ? task.relatedDictIds : [];
@@ -561,69 +598,272 @@ function renderTasks() {
             : `<span class="text-[11px] text-slate-400">${tHtml('tasks.cardNone')}</span>`;
 
         const card = document.createElement('div');
-        if (isPerfect) {
-            card.className = 'focus-ring task-card-item anim-card-stagger task-card-perfect p-4 pl-5 border cursor-pointer flex flex-col justify-between gap-3.5 group min-w-0';
-        } else if (isCleared) {
-            card.className = 'focus-ring task-card-item anim-card-stagger task-card-passed p-4 pl-5 border cursor-pointer flex flex-col justify-between gap-3.5 group min-w-0';
-        } else {
-            card.className = 'focus-ring task-card-item anim-card-stagger bg-white dark:bg-[#12161f] p-4 border border-slate-900/[0.08] dark:border-white/[0.08] cursor-pointer flex flex-col justify-between gap-3.5 group min-w-0';
-        }
+        const stateClass = isPerfect
+            ? 'task-card-perfect'
+            : (isCleared
+                ? 'task-card-passed'
+                : (isNextTarget ? 'task-card-next' : 'task-card-unstarted'));
+        card.className = `focus-ring task-card-item anim-card-stagger ${stateClass} p-3.5 pl-4 border cursor-pointer flex flex-col justify-between gap-2.5 group min-w-0`;
+        card.setAttribute('role', 'button');
+        card.setAttribute('tabindex', '0');
         card.style.setProperty('--anim-delay', `${Math.min(idx * 25, 250)}ms`);
 
-        // 右上の点数表示（セマンティックカラー：100点＝緑、合格＝アンバー、未合格＝ニュートラル）
-        const scoreHtml = isPerfect
-            ? '<span class="shrink-0 font-mono text-xs font-semibold px-2 py-0.5 rounded bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 whitespace-nowrap leading-none tabular-nums">✓ 100点</span>'
-            : (isCleared
-                ? `<span class="shrink-0 font-mono text-xs font-semibold px-2 py-0.5 rounded bg-amber-500/12 text-amber-700 dark:text-amber-400 whitespace-nowrap leading-none tabular-nums">✓ ${displayScore !== null ? `${displayScore}点` : tHtml('tasks.cardPassed')}</span>`
-                : (displayScore !== null
-                    ? `<span class="shrink-0 font-mono text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap leading-none tabular-nums">${displayScore}点</span>`
-                    : '<span class="shrink-0 font-mono text-xs font-normal text-slate-400 dark:text-slate-600 whitespace-nowrap leading-none tabular-nums">--点</span>'));
+        // スコアピルバッジ（＋次に解く1問には青い「次へ」ピル）
+        const nextPillHtml = isNextTarget
+            ? `<span class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-brand-600 text-white whitespace-nowrap leading-none">${tHtml('tasks.nextBadge')}</span>`
+            : '';
 
-        const challengeBtnClass = isPerfect
-            ? 'bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+        const scorePillHtml = isPerfect
+            ? '<span class="shrink-0 font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25 whitespace-nowrap leading-none tabular-nums">✓ 100点</span>'
             : (isCleared
-                ? 'bg-amber-500/10 hover:bg-amber-500/15 text-amber-700 dark:text-amber-400'
-                : 'bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900');
+                ? `<span class="shrink-0 font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/12 text-amber-700 dark:text-amber-400 border border-amber-500/25 whitespace-nowrap leading-none tabular-nums">✓ ${displayScore !== null ? `${displayScore}点` : tHtml('tasks.cardPassed')}</span>`
+                : (displayScore !== null
+                    ? `<span class="shrink-0 font-mono text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-900/[0.05] dark:bg-white/[0.07] text-slate-600 dark:text-slate-300 border border-slate-900/[0.08] dark:border-white/[0.08] whitespace-nowrap leading-none tabular-nums">${displayScore}点</span>`
+                    : '<span class="shrink-0 font-mono text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-900/[0.04] dark:bg-white/[0.05] text-slate-400 dark:text-slate-500 border border-slate-900/[0.07] dark:border-white/[0.07] whitespace-nowrap leading-none tabular-nums">--点</span>'));
 
         const locTitleHtml = getLocalizedTaskTitleHtml(task);
+        const cleanTitleHtml = stripTaskNumberPrefixHtml(locTitleHtml) || locTitleHtml;
         const locTitleText = getLocalizedTaskTitleText(task);
         const locDescHtml = getLocalizedTaskDescHtml(task);
         const briefDesc = (typeof audienceMode !== 'undefined' && audienceMode !== 'adult' && task.taskId)
             ? locDescHtml
             : escapeHtml(getBriefTaskSummary(task));
 
+        const numTagHtml = task.isCustomScenario
+            ? `<span class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-900/[0.06] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 leading-none shrink-0">${tHtml('tasks.customBadge')}</span>`
+            : `<span class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                isNextTarget
+                    ? 'bg-brand-500/12 text-brand-700 dark:text-brand-300'
+                    : 'bg-slate-900/[0.05] dark:bg-white/[0.07] text-slate-500 dark:text-slate-400'
+            } leading-none shrink-0 tabular-nums">Q${String(task.id).padStart(2, '0')}</span>`;
+
+        const starsHtml = getTaskDifficultyStarsHtml(task);
+
+        // 左アクセントバー + Q番号＆難易度星 + ピルスコア + 1行説明 + 使う関数＆右下極小 ›
         card.innerHTML = `
             <div class="space-y-1.5 min-w-0">
-                <div class="flex items-start justify-between gap-2">
-                    <h3 class="font-semibold text-[14px] text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors leading-snug truncate" title="${escapeHtml(locTitleText)}">${locTitleHtml}</h3>
-                    ${scoreHtml}
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        ${numTagHtml}
+                        ${starsHtml}
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        ${nextPillHtml}
+                        ${scorePillHtml}
+                    </div>
                 </div>
-                ${briefDesc ? `<p class="text-xs text-slate-500 dark:text-slate-400 truncate leading-relaxed">${briefDesc}</p>` : ''}
+                <div class="space-y-0.5 min-w-0">
+                    <h3 class="font-semibold text-[13.5px] text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors leading-snug truncate" title="${escapeHtml(locTitleText)}">${cleanTitleHtml}</h3>
+                    ${briefDesc ? `<p class="text-xs text-slate-500 dark:text-slate-400 truncate leading-relaxed">${briefDesc}</p>` : ''}
+                </div>
             </div>
 
-            <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="text-[11px] font-medium text-slate-400 shrink-0">${tHtml('tasks.cardUsedFuncs')}</span>
-                <div class="flex flex-wrap gap-1">${tagBadges}</div>
-            </div>
-
-            <div class="pt-3 border-t border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-end gap-2">
-                <button type="button" onclick="openTaskDetailModal(${task.id}, event)" class="px-2.5 py-1 rounded-md text-xs font-medium bg-transparent hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] text-slate-600 dark:text-slate-300 transition-colors">
-                    ${tHtml('tasks.cardDetailBtn')}
-                </button>
-                <button type="button" onclick="handleTaskCardClick(${task.id}, event)" class="px-3 py-1 ${challengeBtnClass} rounded-md text-xs font-semibold transition-colors">
-                    <span>${tHtml('tasks.cardChallengeBtn')}</span>
-                </button>
+            <div class="flex items-end justify-between gap-2 pt-0.5">
+                <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                    <span class="text-[11px] font-medium text-slate-400 shrink-0">${tHtml('tasks.cardUsedFuncs')}</span>
+                    <div class="flex flex-wrap gap-1">${tagBadges}</div>
+                </div>
+                <span aria-hidden="true" class="task-card-chevron text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 text-base font-medium leading-none shrink-0 pl-1">›</span>
             </div>
         `;
-        card.onclick = () => {
+        card.onclick = (e) => {
             hideTaskHoverPreview();
-            handleTaskCardClick(task.id);
+            if (taskCardClickTimer) {
+                clearTimeout(taskCardClickTimer);
+                taskCardClickTimer = null;
+            }
+            if (e.detail >= 2) return;
+            taskCardClickTimer = setTimeout(() => {
+                taskCardClickTimer = null;
+                openTaskDetailDrawer(task.id);
+            }, 210);
+        };
+        card.ondblclick = (e) => {
+            e.preventDefault();
+            hideTaskHoverPreview();
+            if (taskCardClickTimer) {
+                clearTimeout(taskCardClickTimer);
+                taskCardClickTimer = null;
+            }
+            if (isTaskDetailDrawerOpen()) closeTaskDetailDrawer();
+            handleTaskCardClick(task.id, e);
+        };
+        card.onkeydown = (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                hideTaskHoverPreview();
+                openTaskDetailDrawer(task.id);
+            }
         };
         card.addEventListener('mouseenter', () => scheduleTaskHoverPreview(task, card));
         card.addEventListener('mouseleave', () => hideTaskHoverPreview());
         grid.appendChild(card);
     });
     if (window.lucide) lucide.createIcons();
+    if (activeTaskDetailDrawerId !== null && isTaskDetailDrawerOpen()) {
+        openTaskDetailDrawer(activeTaskDetailDrawerId);
+    }
+}
+
+// ===================================================================
+// 課題詳細 オーバーレイ・サイドモーダル制御（暗幕＋右端スライドイン）
+// ===================================================================
+
+let activeTaskDetailDrawerId = null;
+let taskCardClickTimer = null;
+
+function isTaskDetailDrawerOpen() {
+    const overlay = document.getElementById('taskDetailDrawerOverlay');
+    return Boolean(overlay && !overlay.classList.contains('hidden'));
+}
+
+function openTaskDetailDrawer(taskId) {
+    const task = tasks.find(t => t.id === taskId);
+    const overlay = document.getElementById('taskDetailDrawerOverlay');
+    if (!task || !overlay) return;
+
+    hideTaskHoverPreview(240);
+    activeTaskDetailDrawerId = task.id;
+
+    const passedIds = typeof getPassedTaskIds === 'function' ? getPassedTaskIds() : [];
+    const isCleared = passedIds.includes(task.id);
+    const passedScores = typeof getPassedTaskScores === 'function' ? getPassedTaskScores() : {};
+    const rawScore = passedScores[String(task.id)];
+    let displayScore = (typeof rawScore === 'number' && !Number.isNaN(rawScore)) ? rawScore : null;
+    if (displayScore === null && Array.isArray(studyHistoryRecords)) {
+        const matchedScores = studyHistoryRecords
+            .filter(rec => rec && typeof rec.score === 'number' && (rec.taskId === task.taskId || rec.taskTitle === task.title))
+            .map(rec => Math.max(0, Math.min(100, Math.round(rec.score))));
+        if (matchedScores.length > 0) displayScore = Math.max(...matchedScores);
+    }
+    const isPerfect = isCleared && displayScore === 100;
+
+    // 1. カテゴリバッジ
+    const catEl = document.getElementById('taskDetailDrawerCategory');
+    if (catEl) {
+        const catKey = TASK_CATEGORY_I18N_KEYS[task.category] || 'tasks.allTitle';
+        catEl.innerHTML = tHtml(catKey);
+    }
+
+    // 2. 難易度バッジ（セマンティック色控えめ＋星表示）
+    const diffEl = document.getElementById('taskDetailDrawerDifficulty');
+    if (diffEl) {
+        const diff = task.difficulty || task.diff || 'easy';
+        const diffInfo = diff === 'hard'
+            ? { key: 'tasks.diffHard', cls: 'bg-rose-500/12 text-rose-700 dark:text-rose-400' }
+            : (diff === 'medium'
+                ? { key: 'tasks.diffMedium', cls: 'bg-amber-500/12 text-amber-700 dark:text-amber-400' }
+                : { key: 'tasks.diffEasy', cls: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400' });
+        diffEl.className = `px-2.5 py-0.5 rounded-md text-[11px] font-semibold ${diffInfo.cls}`;
+        diffEl.innerHTML = tHtml(diffInfo.key);
+    }
+
+    // 3. タイトル＆ステータス
+    const titleEl = document.getElementById('taskDetailDrawerTitle');
+    if (titleEl) titleEl.innerHTML = getLocalizedTaskTitleHtml(task);
+
+    const statusEl = document.getElementById('taskDetailDrawerStatus');
+    if (statusEl) {
+        const statusTextHtml = isPerfect
+            ? tHtml('tasks.drawerStatusPerfect')
+            : (isCleared ? tHtml('tasks.drawerStatusPassed') : tHtml('tasks.drawerStatusIncomplete'));
+        const scoreStr = displayScore !== null ? `${displayScore}点` : '--点';
+        const statusColorCls = isPerfect
+            ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+            : (isCleared ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-slate-500 dark:text-slate-400');
+        statusEl.innerHTML = `${tHtml('tasks.drawerStatusPrefix')}<span class="${statusColorCls}">${statusTextHtml}</span> / ${escapeHtml(scoreStr)}`;
+    }
+
+    // 4. 問題文
+    const descEl = document.getElementById('taskDetailDrawerDesc');
+    if (descEl) descEl.innerHTML = getLocalizedTaskDescHtml(task);
+
+    // 5. 使う関数（クリックでパネルを閉じて辞書へ移動）
+    const funcsEl = document.getElementById('taskDetailDrawerFuncs');
+    if (funcsEl) {
+        const dictIds = Array.isArray(task.relatedDictIds) ? task.relatedDictIds : [];
+        funcsEl.innerHTML = dictIds.length > 0
+            ? dictIds.map(dId => {
+                const dObj = dictionaryData.find(d => d.id === dId);
+                const label = dObj ? dObj.langs.python.name.split(' ')[0] : dId;
+                return `
+                    <button type="button" onclick="closeTaskDetailDrawer(); jumpToDictFromTaskCard('${escapeHtml(dId)}', event)"
+                        class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono font-medium bg-slate-900/[0.05] hover:bg-slate-900/[0.10] dark:bg-white/[0.07] dark:hover:bg-white/[0.13] text-slate-700 dark:text-slate-200 transition-colors"
+                        title="辞書を見る: ${escapeHtml(label)}">
+                        ${escapeHtml(label)}
+                    </button>
+                `;
+            }).join('')
+            : `<span class="text-xs text-slate-400">${tHtml('tasks.cardNone')}</span>`;
+    }
+
+    // 6. 入出力例（stdin / expected）
+    const ioTitleEl = document.getElementById('taskDetailDrawerIoTitle');
+    const inWrap = document.getElementById('taskDetailDrawerInputWrap');
+    const inPre = document.getElementById('taskDetailDrawerInputPre');
+    const outWrap = document.getElementById('taskDetailDrawerOutputWrap');
+    const outPre = document.getElementById('taskDetailDrawerOutputPre');
+
+    const sampleInput = (task.stdin && String(task.stdin).trim() !== '')
+        ? String(task.stdin)
+        : ((Array.isArray(task.testCases) && task.testCases[0] && task.testCases[0].input)
+            ? String(task.testCases[0].input)
+            : '');
+    const sampleOutput = (task.expected && String(task.expected).trim() !== '')
+        ? String(task.expected)
+        : ((Array.isArray(task.testCases) && task.testCases[0] && task.testCases[0].expectedOutput)
+            ? String(task.testCases[0].expectedOutput)
+            : '');
+
+    if (ioTitleEl) {
+        ioTitleEl.innerHTML = sampleInput ? tHtml('tasks.drawerIoTitle') : tHtml('tasks.drawerOutputOnlyTitle');
+    }
+    if (inWrap && inPre) {
+        if (sampleInput) {
+            inPre.textContent = sampleInput;
+            inWrap.classList.remove('hidden');
+        } else {
+            inPre.textContent = '';
+            inWrap.classList.add('hidden');
+        }
+    }
+    if (outWrap && outPre) {
+        outPre.textContent = sampleOutput || '（出力例なし）';
+    }
+
+    // 7. 自作課題なら削除アクションを表示
+    const customWrap = document.getElementById('taskDetailDrawerCustomActions');
+    const delBtn = document.getElementById('taskDetailDrawerDeleteBtn');
+    if (customWrap && delBtn) {
+        if (task.isCustomScenario) {
+            customWrap.classList.remove('hidden');
+            delBtn.onclick = (e) => {
+                closeTaskDetailDrawer();
+                deleteCustomTask(task.id, e);
+            };
+        } else {
+            customWrap.classList.add('hidden');
+            delBtn.onclick = null;
+        }
+    }
+
+    overlay.classList.remove('hidden');
+    if (typeof applyI18nToDom === 'function') applyI18nToDom(overlay);
+    if (window.lucide) lucide.createIcons();
+}
+
+function closeTaskDetailDrawer() {
+    const overlay = document.getElementById('taskDetailDrawerOverlay');
+    if (overlay) overlay.classList.add('hidden');
+    activeTaskDetailDrawerId = null;
+}
+
+function startTaskFromDetailDrawer() {
+    const targetId = activeTaskDetailDrawerId;
+    closeTaskDetailDrawer();
+    if (targetId !== null && targetId !== undefined) {
+        handleTaskCardClick(targetId);
+    }
 }
 
 // ===================================================================
@@ -631,10 +871,15 @@ function renderTasks() {
 // ===================================================================
 
 let taskHoverPreviewTimer = null;
+let suppressTaskHoverPreviewUntil = 0;
 
 function scheduleTaskHoverPreview(task, cardEl) {
+    if (isTaskDetailDrawerOpen()) return;
+    if (Date.now() < suppressTaskHoverPreviewUntil) return;
     if (taskHoverPreviewTimer) clearTimeout(taskHoverPreviewTimer);
     taskHoverPreviewTimer = setTimeout(() => {
+        if (isTaskDetailDrawerOpen()) return;
+        if (Date.now() < suppressTaskHoverPreviewUntil) return;
         showTaskHoverPreview(task, cardEl);
     }, 180);
 }
@@ -697,7 +942,10 @@ function showTaskHoverPreview(task, cardEl) {
     popover.classList.add('hover-popover-show');
 }
 
-function hideTaskHoverPreview() {
+function hideTaskHoverPreview(suppressMs = 0) {
+    if (suppressMs > 0) {
+        suppressTaskHoverPreviewUntil = Math.max(suppressTaskHoverPreviewUntil, Date.now() + suppressMs);
+    }
     if (taskHoverPreviewTimer) {
         clearTimeout(taskHoverPreviewTimer);
         taskHoverPreviewTimer = null;
@@ -709,7 +957,7 @@ function hideTaskHoverPreview() {
     }
 }
 
-document.addEventListener('scroll', () => hideTaskHoverPreview(), true);
+document.addEventListener('scroll', () => hideTaskHoverPreview(180), true);
 
 let pendingPassedTaskChoiceId = null;
 
@@ -848,7 +1096,18 @@ function selectTask(taskId, isNewSelect = true) {
 
     const task = tasks.find(t => t.id === taskId) || tasks[0];
 
-    document.getElementById('taskBannerTitle').innerHTML = getLocalizedTaskTitleHtml(task);
+    const qBadgeEl = document.getElementById('taskBannerQBadge');
+    if (qBadgeEl) {
+        qBadgeEl.innerHTML = task.isCustomScenario
+            ? tHtml('tasks.customBadge')
+            : `Q${String(task.id).padStart(2, '0')}`;
+    }
+    const rawTitleHtml = getLocalizedTaskTitleHtml(task);
+    document.getElementById('taskBannerTitle').innerHTML = stripTaskNumberPrefixHtml(rawTitleHtml) || rawTitleHtml;
+    const starsEl = document.getElementById('taskBannerDiffStars');
+    if (starsEl) {
+        starsEl.innerHTML = getTaskDifficultyStarsHtml(task);
+    }
 
     const formattedExpected = task.expected.includes('\n')
         ? task.expected.replace(/\n/g, ' ↵ ')
@@ -881,7 +1140,7 @@ function selectTask(taskId, isNewSelect = true) {
         setEditorErrorLine(null);
     }
 
-    document.getElementById('currentEditorFileName').innerHTML = `<i data-lucide="terminal" class="w-3.5 h-3.5 text-brand-500"></i> task_${taskId}.py`;
+    document.getElementById('currentEditorFileName').innerHTML = `<i data-lucide="terminal" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span>task_${taskId}.py</span>`;
     document.getElementById('consoleBody').innerHTML = `<span class="text-slate-500">${tHtml('tasks.consoleInitial')}</span>`;
 
     const aiText = document.getElementById('aiAdviceText');

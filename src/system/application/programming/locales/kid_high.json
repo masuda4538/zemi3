@@ -59,7 +59,7 @@
     "emptyTitle": "あてはまる<ruby>課題<rt>かだい</rt></ruby>が見つかりませんでした",
     "emptyDesc": "<ruby>検索<rt>けんさく</rt></ruby>ワードを変えるか、<ruby>絞<rt>しぼ</rt></ruby>り<ruby>込<rt>こ</rt></ruby>みを<ruby>解除<rt>かいじょ</rt></ruby>してみてください。",
     "bannerBadge": "<ruby>課題<rt>かだい</rt></ruby>",
-    "bannerExpandHint": "クリックで大きく見る",
+    "bannerExpandHint": "<ruby>拡大<rt>かくだい</rt></ruby>",
     "bannerExpectedLabel": "出てほしい結果:",
     "backToList": "<ruby>課題<rt>かだい</rt></ruby><ruby>一覧<rt>いちらん</rt></ruby>へ",
     "currentTaskLabel": "今の<ruby>課題<rt>かだい</rt></ruby>",
@@ -100,7 +100,18 @@
     "modalFreeKindEdit": "<ruby>自由<rt>じゆう</rt></ruby><ruby>制作<rt>せいさく</rt></ruby>シナリオ",
     "modalFreeBodyLabel": "作りたいシナリオ・<ruby>目標<rt>もくひょう</rt></ruby>",
     "hoverExpectedLabel": "出てほしい結果",
-    "hoverClickHint": "クリックして<ruby>挑戦<rt>ちょうせん</rt></ruby>"
+    "hoverClickHint": "クリックしてくわしく見る",
+    "drawerStatusPrefix": "ステータス: ",
+    "drawerStatusPerfect": "クリア<ruby>済<rt>ず</rt></ruby>み (<ruby>満点<rt>まんてん</rt></ruby>)",
+    "drawerStatusPassed": "クリア<ruby>済<rt>ず</rt></ruby>み",
+    "drawerStatusIncomplete": "<ruby>未完了<rt>みかんりょう</rt></ruby>",
+    "drawerIoTitle": "<ruby>入力<rt>にゅうりょく</rt></ruby><ruby>例<rt>れい</rt></ruby> / <ruby>出力<rt>しゅつりょく</rt></ruby><ruby>例<rt>れい</rt></ruby>",
+    "drawerOutputOnlyTitle": "<ruby>出力<rt>しゅつりょく</rt></ruby><ruby>例<rt>れい</rt></ruby>",
+    "drawerInputLabel": "<ruby>入力<rt>にゅうりょく</rt></ruby><ruby>例<rt>れい</rt></ruby>:",
+    "drawerOutputLabel": "<ruby>出力<rt>しゅつりょく</rt></ruby><ruby>例<rt>れい</rt></ruby>:",
+    "drawerDeleteCustomBtn": "この<ruby>自作<rt>じさく</rt></ruby><ruby>課題<rt>かだい</rt></ruby>を<ruby>消<rt>け</rt></ruby>す",
+    "nextBadge": "<ruby>次<rt>つぎ</rt></ruby>へ",
+    "customBadge": "<ruby>自作<rt>じさく</rt></ruby>"
   },
   "projects": {
     "listTitle": "<ruby>自由<rt>じゆう</rt></ruby><ruby>制作<rt>せいさく</rt></ruby>：プロジェクト<ruby>一覧<rt>いちらん</rt></ruby>",
@@ -125,7 +136,14 @@
     "tplGreeting": "あいさつ",
     "tplQuiz": "計算クイズ",
     "tplJanken": "じゃんけん",
-    "tplOmikuji": "おみくじ"
+    "tplOmikuji": "おみくじ",
+    "recentBadge": "<ruby>続<rt>つづ</rt></ruby>き",
+    "drawerCategoryBadge": "<ruby>自由<rt>じゆう</rt></ruby><ruby>制作<rt>せいさく</rt></ruby>",
+    "drawerFilesLabel": "ファイル:",
+    "drawerCodePreviewTitle": "コードプレビュー",
+    "drawerNoScenarioNote": "シナリオはまだ<ruby>設定<rt>せってい</rt></ruby>されていません。下のボタンから作りたい<ruby>動<rt>うご</rt></ruby>きやメモを書いておくと、AI のヒントにも<ruby>役立<rt>やくだ</rt></ruby>ちます。",
+    "drawerEditScenarioBtn": "シナリオを<ruby>編集<rt>へんしゅう</rt></ruby>",
+    "drawerDeleteBtn": "フォルダを<ruby>消<rt>け</rt></ruby>す"
   },
   "editor": {
     "run": "<ruby>実行<rt>じっこう</rt></ruby>",
@@ -147,8 +165,8 @@
     "cancel": "キャンセル"
   },
   "console": {
-    "tabOutput": "💻 出力結果",
-    "tabDiff": "⚖️ 見本とのちがい(Diff)",
+    "tabOutput": "出力結果",
+    "tabDiff": "見本とのちがい(Diff)",
     "tabAi": "AIエラー<ruby>分析<rt>ぶんせき</rt></ruby>",
     "engineLabel": "Python <ruby>実行<rt>じっこう</rt></ruby>エンジン",
     "initial": "「<ruby>実行<rt>じっこう</rt></ruby>」ボタンを押すと、動かした結果がここに表示されます。"
@@ -199,7 +217,16 @@
     "mainTasks": "かんれん<ruby>課題<rt>かだい</rt></ruby>:",
     "mainTasksFree": "かんれん<ruby>課題<rt>かだい</rt></ruby>: <ruby>自由<rt>じゆう</rt></ruby><ruby>制作<rt>せいさく</rt></ruby>",
     "taskBadge": "<ruby>課題<rt>かだい</rt></ruby>{num}",
-    "sideTaskLink": "<ruby>課題<rt>かだい</rt></ruby>{num}に<ruby>挑戦<rt>ちょうせん</rt></ruby>"
+    "sideTaskLink": "<ruby>課題<rt>かだい</rt></ruby>{num}に<ruby>挑戦<rt>ちょうせん</rt></ruby>",
+    "explanationTitle": "<ruby>解説<rt>かいせつ</rt></ruby>",
+    "relatedTasksTitle": "<ruby>関連<rt>かんれん</rt></ruby><ruby>課題<rt>かだい</rt></ruby>",
+    "syntaxUsageTitle": "<ruby>構文<rt>こうぶん</rt></ruby>・使い方",
+    "colSyntaxName": "<ruby>構文<rt>こうぶん</rt></ruby>名",
+    "colDescription": "<ruby>説明<rt>せつめい</rt></ruby>",
+    "colCodeExample": "コード<ruby>例<rt>れい</rt></ruby> ({lang})",
+    "colRelatedTasks": "<ruby>関連<rt>かんれん</rt></ruby><ruby>課題<rt>かだい</rt></ruby>",
+    "colActions": "お気に入り / <ruby>操作<rt>そうさ</rt></ruby>",
+    "cardTasksCompact": "<ruby>課題<rt>かだい</rt></ruby>{nums}"
   },
   "history": {
     "title": "<ruby>学習<rt>がくしゅう</rt></ruby>カルテ・<ruby>履歴<rt>りれき</rt></ruby>",
@@ -306,6 +333,14 @@
     "fullscreenKeyDesc": "全画面表示をやめるときに押すキーを好きなキーにできます（最初: Esc）",
     "fullscreenKeyChangeBtn": "キーを変える",
     "fullscreenKeyResetBtn": "Escにもどす",
+    "dictLayoutTitle": "<ruby>構文<rt>こうぶん</rt></ruby><ruby>辞書<rt>じしょ</rt></ruby>のレイアウト",
+    "dictLayoutDesc": "<ruby>構文<rt>こうぶん</rt></ruby><ruby>辞書<rt>じしょ</rt></ruby>の見え方を2<ruby>種類<rt>しゅるい</rt></ruby>から<ruby>選<rt>えら</rt></ruby>べます。",
+    "dictLayoutCardsTitle": "カード＋<ruby>詳細<rt>しょうさい</rt></ruby>パネル",
+    "dictLayoutCardsDesc": "カードから<ruby>選<rt>えら</rt></ruby>ぶと右がわに<ruby>詳<rt>くわ</rt></ruby>しい<ruby>解説<rt>かいせつ</rt></ruby>パネルが開きます。",
+    "dictLayoutListTitle": "リスト＋アコーディオン",
+    "dictLayoutListDesc": "<ruby>一覧<rt>いちらん</rt></ruby>でコンパクトに<ruby>表示<rt>ひょうじ</rt></ruby>し、行をクリックしてその場で開きます。",
+    "dictPreviewTitle": "<ruby>構文<rt>こうぶん</rt></ruby><ruby>辞書<rt>じしょ</rt></ruby>のレイアウトプレビュー",
+    "dictPreviewHint": "プレビューの中をクリックして<ruby>動<rt>うご</rt></ruby>きをためせます。",
     "layoutPresetTitle": "エディタ画面のレイアウト・プリセット",
     "customLayoutTitle": "カスタムレイアウトを作る・切りかえる",
     "customLayoutDesc": "下の<ruby>配置<rt>はいち</rt></ruby>や右のドラッグ<ruby>配置<rt>はいち</rt></ruby>を自分用に<ruby>保存<rt>ほぞん</rt></ruby>して、いつでも切りかえられます。",

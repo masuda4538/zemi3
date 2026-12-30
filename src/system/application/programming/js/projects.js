@@ -97,6 +97,14 @@ function scheduleProjectFileSave() {
     }, 500);
 }
 
+let activeProjectDetailDrawerKey = null;
+let projectCardClickTimer = null;
+
+function isProjectDetailDrawerOpen() {
+    const overlay = document.getElementById('projectDetailDrawerOverlay');
+    return Boolean(overlay && !overlay.classList.contains('hidden'));
+}
+
 function renderProjectCards() {
     const grid = document.getElementById('projectCardGrid');
     if (!grid) return;
@@ -106,55 +114,203 @@ function renderProjectCards() {
     const countBadge = document.getElementById('projectCountBadge');
     if (countBadge) countBadge.innerText = `${keys.length} 件`;
 
+    const recentKey = (currentProjectKey && projectsData[currentProjectKey])
+        ? currentProjectKey
+        : (keys[0] || null);
+
     keys.forEach((key, idx) => {
         const proj = projectsData[key];
-        const fileCount = Object.keys(proj.files || {}).length;
+        const fileNames = Object.keys(proj.files || {});
+        const fileCount = fileNames.length;
         const hasScenario = Boolean(proj.scenario && proj.scenario.trim());
+        const isRecent = key === recentKey;
         const briefText = (proj.desc && proj.desc.trim())
             ? proj.desc.trim()
             : (hasScenario ? proj.scenario.trim().replace(/\s+/g, ' ') : '自由制作プロジェクト');
 
+        const stateClass = isRecent
+            ? 'task-card-next'
+            : (hasScenario ? 'task-card-perfect' : 'task-card-unstarted');
+
         const card = document.createElement('div');
-        card.className = 'focus-ring task-card-item anim-card-stagger bg-white dark:bg-[#12161f] p-4 border border-slate-900/[0.08] dark:border-white/[0.08] cursor-pointer flex flex-col justify-between gap-3.5 group min-w-0';
+        card.className = `focus-ring task-card-item anim-card-stagger ${stateClass} p-3.5 pl-4 border cursor-pointer flex flex-col justify-between gap-2.5 group min-w-0`;
+        card.setAttribute('role', 'button');
+        card.setAttribute('tabindex', '0');
         card.style.setProperty('--anim-delay', `${Math.min(idx * 25, 250)}ms`);
+
+        const numTagHtml = `<span class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+            isRecent
+                ? 'bg-brand-500/12 text-brand-700 dark:text-brand-300'
+                : 'bg-slate-900/[0.05] dark:bg-white/[0.07] text-slate-500 dark:text-slate-400'
+        } leading-none shrink-0 tabular-nums">P${String(idx + 1).padStart(2, '0')}</span>`;
+
+        const recentPillHtml = isRecent
+            ? `<span class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-brand-600 text-white whitespace-nowrap leading-none">${tHtml('projects.recentBadge')}</span>`
+            : '';
+
+        const scenarioPillHtml = hasScenario
+            ? `<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25 whitespace-nowrap leading-none">${tHtml('projects.scenarioSet')}</span>`
+            : `<span class="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-900/[0.04] dark:bg-white/[0.05] text-slate-400 dark:text-slate-500 border border-slate-900/[0.07] dark:border-white/[0.07] whitespace-nowrap leading-none">${tHtml('projects.scenarioUnset')}</span>`;
+
+        const fileTagHtml = `<span class="font-mono text-[10px] font-medium text-slate-400 dark:text-slate-500 tabular-nums">${fileCount}件</span>`;
+
+        // 課題カードと統一されたミニマル構成（左3pxバー・P番号・ピルバッジ・1行説明・右下極小 ›）
         card.innerHTML = `
             <div class="space-y-1.5 min-w-0">
-                <div class="flex items-start justify-between gap-2">
-                    <h3 class="font-semibold text-[14px] text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors leading-snug truncate min-w-0" title="${escapeHtml(proj.name)}">
-                        ${escapeHtml(proj.name)}
-                    </h3>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                        <span class="font-mono text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-900/[0.04] dark:bg-white/[0.06] text-slate-500 dark:text-slate-400 whitespace-nowrap leading-none tabular-nums">${fileCount}件</span>
-                        <button type="button" onclick="event.stopPropagation(); deleteFolder('${escapeHtml(key)}')" class="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 transition-all" title="フォルダを削除">
-                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                        </button>
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        ${numTagHtml}
+                        ${fileTagHtml}
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        ${recentPillHtml}
+                        ${scenarioPillHtml}
                     </div>
                 </div>
-                <p class="text-xs text-slate-500 dark:text-slate-400 truncate leading-relaxed" title="${escapeHtml(briefText)}">${escapeHtml(briefText)}</p>
+                <div class="space-y-0.5 min-w-0">
+                    <h3 class="font-semibold text-[13.5px] font-mono text-slate-900 dark:text-white group-hover:text-brand-600 dark:group-hover:text-brand-400 transition-colors leading-snug truncate" title="${escapeHtml(proj.name)}">${escapeHtml(proj.name)}</h3>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 truncate leading-relaxed" title="${escapeHtml(briefText)}">${escapeHtml(briefText)}</p>
+                </div>
             </div>
 
-            <div class="flex items-center justify-between gap-2 text-[11px]">
-                <span class="inline-flex items-center px-2 py-0.5 rounded font-medium ${
-                    hasScenario
-                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                        : 'bg-slate-900/[0.04] dark:bg-white/[0.05] text-slate-400'
-                }">${hasScenario ? tHtml('projects.scenarioSet') : tHtml('projects.scenarioUnset')}</span>
+            <div class="flex items-end justify-between gap-2 pt-0.5">
                 <span class="text-[10px] text-slate-400 font-mono truncate tabular-nums">${escapeHtml(proj.updated || '')}</span>
-            </div>
-
-            <div class="pt-3 border-t border-slate-900/[0.06] dark:border-white/[0.06] flex items-center justify-end gap-2">
-                <button type="button" onclick="openProjectScenarioPreview('${escapeHtml(key)}', event)" class="px-2.5 py-1 rounded-md text-xs font-medium bg-transparent hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.06] text-slate-600 dark:text-slate-300 transition-colors">
-                    ${tHtml('projects.detailBtn')}
-                </button>
-                <button type="button" onclick="event.stopPropagation(); openProject('${escapeHtml(key)}')" class="px-3 py-1 bg-slate-900 hover:bg-slate-800 dark:bg-slate-100 dark:hover:bg-white text-white dark:text-slate-900 rounded-md text-xs font-semibold transition-colors">
-                    <span>${tHtml('projects.openBtn')}</span>
-                </button>
+                <span aria-hidden="true" class="task-card-chevron text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 text-base font-medium leading-none shrink-0 pl-1">›</span>
             </div>
         `;
-        card.onclick = () => openProject(key);
+        card.onclick = (e) => {
+            if (projectCardClickTimer) {
+                clearTimeout(projectCardClickTimer);
+                projectCardClickTimer = null;
+            }
+            if (e.detail >= 2) return;
+            projectCardClickTimer = setTimeout(() => {
+                projectCardClickTimer = null;
+                openProjectDetailDrawer(key);
+            }, 210);
+        };
+        card.ondblclick = (e) => {
+            e.preventDefault();
+            if (projectCardClickTimer) {
+                clearTimeout(projectCardClickTimer);
+                projectCardClickTimer = null;
+            }
+            if (isProjectDetailDrawerOpen()) closeProjectDetailDrawer();
+            openProject(key);
+        };
+        card.onkeydown = (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                openProjectDetailDrawer(key);
+            }
+        };
         grid.appendChild(card);
     });
     if (window.lucide) lucide.createIcons();
+    if (activeProjectDetailDrawerKey && isProjectDetailDrawerOpen()) {
+        if (projectsData[activeProjectDetailDrawerKey]) {
+            openProjectDetailDrawer(activeProjectDetailDrawerKey);
+        } else {
+            closeProjectDetailDrawer();
+        }
+    }
+}
+
+/**
+ * 自由制作プロジェクトの詳細オーバーレイパネル（サイドモーダル）を開く
+ */
+function openProjectDetailDrawer(key) {
+    const proj = projectsData[key];
+    const overlay = document.getElementById('projectDetailDrawerOverlay');
+    if (!proj || !overlay) return;
+
+    activeProjectDetailDrawerKey = key;
+
+    const fileNames = Object.keys(proj.files || {});
+    const hasScenario = Boolean(proj.scenario && proj.scenario.trim());
+
+    const badgeEl = document.getElementById('projectDetailDrawerScenarioBadge');
+    if (badgeEl) {
+        badgeEl.className = hasScenario
+            ? 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25'
+            : 'px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-900/[0.04] dark:bg-white/[0.05] text-slate-500 dark:text-slate-400 border border-slate-900/[0.08] dark:border-white/[0.08]';
+        badgeEl.innerHTML = hasScenario ? tHtml('projects.scenarioSet') : tHtml('projects.scenarioUnset');
+    }
+
+    const titleEl = document.getElementById('projectDetailDrawerTitle');
+    if (titleEl) titleEl.textContent = proj.name || key;
+
+    const metaEl = document.getElementById('projectDetailDrawerMeta');
+    if (metaEl) {
+        const parts = [`${fileNames.length}件`];
+        if (proj.updated) parts.push(proj.updated);
+        metaEl.textContent = parts.join(' · ');
+    }
+
+    const descEl = document.getElementById('projectDetailDrawerDesc');
+    if (descEl) {
+        if (hasScenario) {
+            descEl.textContent = proj.scenario.trim();
+        } else if (proj.desc && proj.desc.trim()) {
+            descEl.textContent = proj.desc.trim();
+        } else {
+            descEl.innerHTML = tHtml('projects.drawerNoScenarioNote');
+        }
+    }
+
+    const filesEl = document.getElementById('projectDetailDrawerFiles');
+    if (filesEl) {
+        filesEl.innerHTML = fileNames.map(fname => `
+            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-mono font-medium bg-slate-900/[0.05] dark:bg-white/[0.07] text-slate-700 dark:text-slate-200">${escapeHtml(fname)}</span>
+        `).join('');
+    }
+
+    const entryName = (proj.entryFile && proj.files && proj.files[proj.entryFile] !== undefined)
+        ? proj.entryFile
+        : (fileNames[0] || 'main.py');
+    const entryEl = document.getElementById('projectDetailDrawerEntryFile');
+    if (entryEl) entryEl.textContent = entryName;
+
+    const codePre = document.getElementById('projectDetailDrawerCodePre');
+    if (codePre) {
+        const rawCode = String((proj.files && proj.files[entryName]) || '').trim();
+        const previewLines = rawCode ? rawCode.split('\n').slice(0, 14).join('\n') : '# （まだコードがありません）';
+        codePre.textContent = previewLines;
+    }
+
+    const editBtn = document.getElementById('projectDetailDrawerEditScenarioBtn');
+    if (editBtn) {
+        editBtn.onclick = (e) => {
+            closeProjectDetailDrawer();
+            openProjectScenarioPreview(key, e);
+        };
+    }
+
+    const delBtn = document.getElementById('projectDetailDrawerDeleteBtn');
+    if (delBtn) {
+        delBtn.onclick = () => {
+            closeProjectDetailDrawer();
+            deleteFolder(key);
+        };
+    }
+
+    overlay.classList.remove('hidden');
+    if (typeof applyI18nToDom === 'function') applyI18nToDom(overlay);
+    if (window.lucide) lucide.createIcons();
+}
+
+function closeProjectDetailDrawer() {
+    const overlay = document.getElementById('projectDetailDrawerOverlay');
+    if (overlay) overlay.classList.add('hidden');
+    activeProjectDetailDrawerKey = null;
+}
+
+function openProjectFromDetailDrawer() {
+    const targetKey = activeProjectDetailDrawerKey;
+    closeProjectDetailDrawer();
+    if (targetKey) {
+        openProject(targetKey);
+    }
 }
 
 /**
@@ -249,7 +405,7 @@ async function openProject(key, pushHistory = true) {
     if (typeof setEditorErrorLine === 'function') {
         setEditorErrorLine(null);
     }
-    document.getElementById('currentEditorFileName').innerHTML = `<i data-lucide="terminal" class="w-3.5 h-3.5 text-brand-500"></i> ${escapeHtml(firstFile)}`;
+    document.getElementById('currentEditorFileName').innerHTML = `<i data-lucide="terminal" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span>${escapeHtml(firstFile)}</span>`;
     document.getElementById('consoleBody').innerHTML = `<span class="text-slate-500">${tHtml('projects.consoleInitial')}</span>`;
 
     switchView('editor-free', pushHistory);
@@ -307,7 +463,7 @@ async function selectFile(f) {
     if (typeof setEditorErrorLine === 'function') {
         setEditorErrorLine(null);
     }
-    document.getElementById('currentEditorFileName').innerHTML = `<i data-lucide="terminal" class="w-3.5 h-3.5 text-brand-500"></i> ${escapeHtml(f)}`;
+    document.getElementById('currentEditorFileName').innerHTML = `<i data-lucide="terminal" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span>${escapeHtml(f)}</span>`;
     document.getElementById('activeProjectBreadcrumb').innerText = `${proj.name} / ${f}`;
     renderFileTree();
     updateLineNumbers();

@@ -411,7 +411,7 @@ function ensureAiHintControls() {
         footer.className = 'pt-2 border-t border-indigo-200/60 dark:border-indigo-800/60 flex items-center justify-between gap-2';
         footer.innerHTML = `
             <span class="text-[10px] text-slate-400" id="aiHintStepDesc">第1段階: 着眼点</span>
-            <button id="btnNextHint" onclick="nextAiHintStep()" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[11px] font-bold flex items-center gap-1 shadow-xs transition-transform active:scale-95">
+            <button id="btnNextHint" onclick="nextAiHintStep()" class="px-2.5 py-1 bg-white hover:bg-slate-100 dark:bg-white/[0.05] dark:hover:bg-white/[0.10] text-slate-700 dark:text-slate-200 border border-slate-900/[0.14] dark:border-white/[0.14] rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors">
                 <span>次のヒント (2/3)</span>
                 <i data-lucide="chevron-right" class="w-3 h-3"></i>
             </button>
@@ -556,14 +556,14 @@ function updateAiHintUiLevel(level) {
             nextBtn.classList.remove('hidden');
             if (isAiHintLoading) {
                 nextBtn.disabled = true;
-                nextBtn.className = 'px-2.5 py-1 bg-emerald-400 text-white rounded text-[11px] font-bold flex items-center gap-1 opacity-80 cursor-wait';
+                nextBtn.className = 'px-2.5 py-1 bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400 border border-slate-900/[0.10] dark:border-white/[0.10] rounded-md text-[11px] font-semibold flex items-center gap-1 opacity-80 cursor-wait';
                 nextBtn.innerHTML = `<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i><span>サポート作成中...</span>`;
             } else {
                 nextBtn.disabled = false;
-                nextBtn.className = 'px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-bold flex items-center gap-1 shadow-xs transition-all active:scale-95';
+                nextBtn.className = 'px-2.5 py-1 bg-white hover:bg-slate-100 dark:bg-white/[0.05] dark:hover:bg-white/[0.10] text-slate-700 dark:text-slate-200 border border-slate-900/[0.14] dark:border-white/[0.14] rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors';
                 nextBtn.innerHTML = adviceShownInCurrentRun
                     ? `<i data-lucide="refresh-cw" class="w-3 h-3"></i><span>もう一度アドバイスをもらう</span>`
-                    : `<i data-lucide="sparkles" class="w-3 h-3"></i><span>AIに手伝ってもらう</span>`;
+                    : `<span>AIに手伝ってもらう</span><i data-lucide="chevron-right" class="w-3 h-3"></i>`;
             }
             if (window.lucide) lucide.createIcons();
         }
@@ -575,7 +575,7 @@ function updateAiHintUiLevel(level) {
     }
 
     if (badge) {
-        badge.className = 'text-[10px] bg-indigo-200 dark:bg-indigo-900/80 text-indigo-800 dark:text-indigo-200 px-2 py-0.5 rounded font-mono font-bold';
+        badge.className = 'text-[10px] bg-slate-900/[0.06] dark:bg-white/[0.08] text-slate-700 dark:text-slate-200 px-2 py-0.5 rounded font-mono font-semibold tabular-nums';
         badge.innerText = `ヒント ${level}/3`;
     }
 
@@ -617,22 +617,22 @@ function updateAiHintUiLevel(level) {
             // 3回目以降はボタンを表示したまま分析中の二重連打のみ防ぐ
             nextBtn.classList.remove('hidden');
             nextBtn.disabled = true;
-            nextBtn.className = 'px-2.5 py-1 bg-indigo-400 text-white rounded text-[11px] font-bold flex items-center gap-1 opacity-80 cursor-wait';
+            nextBtn.className = 'px-2.5 py-1 bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400 border border-slate-900/[0.10] dark:border-white/[0.10] rounded-md text-[11px] font-semibold flex items-center gap-1 opacity-80 cursor-wait';
             nextBtn.innerHTML = `<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i><span>分析中...</span>`;
         } else if (level <= 0) {
             nextBtn.classList.remove('hidden');
             nextBtn.disabled = false;
-            nextBtn.className = 'px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[11px] font-bold flex items-center gap-1 shadow-xs transition-all active:scale-95';
+            nextBtn.className = 'px-2.5 py-1 bg-white hover:bg-slate-100 dark:bg-white/[0.05] dark:hover:bg-white/[0.10] text-slate-700 dark:text-slate-200 border border-slate-900/[0.14] dark:border-white/[0.14] rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors';
             nextBtn.innerHTML = `<span>ヒント ${startLv}/3 を見る</span><i data-lucide="chevron-right" class="w-3 h-3"></i>`;
         } else if (level < 3) {
             nextBtn.classList.remove('hidden');
             nextBtn.disabled = false;
-            nextBtn.className = 'px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[11px] font-bold flex items-center gap-1 shadow-xs transition-all active:scale-95';
+            nextBtn.className = 'px-2.5 py-1 bg-white hover:bg-slate-100 dark:bg-white/[0.05] dark:hover:bg-white/[0.10] text-slate-700 dark:text-slate-200 border border-slate-900/[0.14] dark:border-white/[0.14] rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors';
             nextBtn.innerHTML = `<span>次のヒント (${level + 1}/3)</span><i data-lucide="chevron-right" class="w-3 h-3"></i>`;
         } else if (unlimited) {
             nextBtn.classList.remove('hidden');
             nextBtn.disabled = false;
-            nextBtn.className = 'px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-bold flex items-center gap-1 shadow-xs transition-all active:scale-95';
+            nextBtn.className = 'px-2.5 py-1 bg-white hover:bg-slate-100 dark:bg-white/[0.05] dark:hover:bg-white/[0.10] text-slate-700 dark:text-slate-200 border border-slate-900/[0.14] dark:border-white/[0.14] rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors';
             nextBtn.innerHTML = `<i data-lucide="refresh-cw" class="w-3 h-3"></i><span>もう一度アドバイスをもらう</span>`;
         } else {
             nextBtn.classList.add('hidden');

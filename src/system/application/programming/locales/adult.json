@@ -59,7 +59,7 @@
     "emptyTitle": "該当する課題が見つかりませんでした",
     "emptyDesc": "検索ワードを変更するか、フィルター条件を解除してください。",
     "bannerBadge": "演習課題",
-    "bannerExpandHint": "クリックで拡大",
+    "bannerExpandHint": "拡大",
     "bannerExpectedLabel": "期待される出力:",
     "backToList": "課題一覧へ",
     "currentTaskLabel": "現在の課題",
@@ -100,7 +100,18 @@
     "modalFreeKindEdit": "自由制作シナリオ",
     "modalFreeBodyLabel": "作りたいシナリオ・目標",
     "hoverExpectedLabel": "期待される出力",
-    "hoverClickHint": "クリックして挑戦"
+    "hoverClickHint": "クリックして詳細を見る",
+    "drawerStatusPrefix": "ステータス: ",
+    "drawerStatusPerfect": "クリア済み (満点)",
+    "drawerStatusPassed": "クリア済み",
+    "drawerStatusIncomplete": "未完了",
+    "drawerIoTitle": "入力例 / 出力例",
+    "drawerOutputOnlyTitle": "出力例",
+    "drawerInputLabel": "入力例:",
+    "drawerOutputLabel": "出力例:",
+    "drawerDeleteCustomBtn": "この自作課題を削除",
+    "nextBadge": "次へ",
+    "customBadge": "自作"
   },
   "projects": {
     "listTitle": "自由制作：プロジェクト一覧",
@@ -125,7 +136,14 @@
     "tplGreeting": "あいさつ",
     "tplQuiz": "計算クイズ",
     "tplJanken": "じゃんけん",
-    "tplOmikuji": "おみくじ"
+    "tplOmikuji": "おみくじ",
+    "recentBadge": "続き",
+    "drawerCategoryBadge": "自由制作",
+    "drawerFilesLabel": "ファイル:",
+    "drawerCodePreviewTitle": "コードプレビュー",
+    "drawerNoScenarioNote": "シナリオはまだ設定されていません。下のボタンから作りたい動きやメモを書いておくと、AI の助言にも活用されます。",
+    "drawerEditScenarioBtn": "シナリオを編集",
+    "drawerDeleteBtn": "フォルダを削除"
   },
   "editor": {
     "run": "実行",
@@ -147,8 +165,8 @@
     "cancel": "キャンセル"
   },
   "console": {
-    "tabOutput": "💻 出力結果",
-    "tabDiff": "⚖️ 期待値との差分(Diff)",
+    "tabOutput": "出力結果",
+    "tabDiff": "期待値との差分(Diff)",
     "tabAi": "AIエラー分析",
     "engineLabel": "Python 実行エンジン",
     "initial": "「実行」ボタンを押すと実行結果がここに表示されます。"
@@ -199,7 +217,16 @@
     "mainTasks": "主な課題:",
     "mainTasksFree": "主な課題: 自由制作・応用",
     "taskBadge": "課題{num}",
-    "sideTaskLink": "課題{num}で挑戦"
+    "sideTaskLink": "課題{num}で挑戦",
+    "explanationTitle": "解説",
+    "relatedTasksTitle": "関連課題",
+    "syntaxUsageTitle": "構文・使い方",
+    "colSyntaxName": "構文名",
+    "colDescription": "説明",
+    "colCodeExample": "コード例 ({lang})",
+    "colRelatedTasks": "関連課題",
+    "colActions": "お気に入り / 操作",
+    "cardTasksCompact": "課題{nums}"
   },
   "history": {
     "title": "学習カルテ・履歴",
@@ -306,6 +333,14 @@
     "fullscreenKeyDesc": "全画面表示をやめるときに押すキーを任意に設定できます（初期値: Esc）",
     "fullscreenKeyChangeBtn": "キーを変更",
     "fullscreenKeyResetBtn": "Escに戻す",
+    "dictLayoutTitle": "構文辞書のレイアウト",
+    "dictLayoutDesc": "構文辞書画面の表示スタイルを2種類から選べます。",
+    "dictLayoutCardsTitle": "カード＋詳細パネル",
+    "dictLayoutCardsDesc": "カード一覧から項目を選ぶと右側に詳しい解説パネルが開きます。",
+    "dictLayoutListTitle": "リスト＋アコーディオン",
+    "dictLayoutListDesc": "一覧表でコンパクトに表示し、行をクリックして詳細をその場で展開します。",
+    "dictPreviewTitle": "構文辞書のレイアウトプレビュー",
+    "dictPreviewHint": "プレビュー内の項目をクリックして開く動きを試せます。",
     "layoutPresetTitle": "エディタ画面のレイアウト・IDE風プリセット",
     "customLayoutTitle": "カスタムレイアウトを作成・切り替え",
     "customLayoutDesc": "下のスタイル・パーツ配置や右のドラッグ配置を自分用レイアウトとして保存し、いつでも切り替えられます。",

@@ -682,10 +682,10 @@ async function runCode() {
     const tabBtnDiff = document.getElementById('tabBtnDiff');
     const tabBtnAi = document.getElementById('tabBtnAi');
     [tabBtnOutput, tabBtnDiff, tabBtnAi].forEach(btn => {
-        if (btn) btn.className = 'text-xs font-bold text-slate-400 hover:text-white pb-0.5 flex items-center gap-1';
+        if (btn) btn.className = 'text-xs font-medium text-slate-400 hover:text-white pb-0.5 flex items-center gap-1.5';
     });
     if (tabBtnOutput) {
-        tabBtnOutput.className = 'text-xs font-bold text-white border-b-2 border-brand-500 pb-0.5 flex items-center gap-1';
+        tabBtnOutput.className = 'text-xs font-semibold text-white border-b-2 border-brand-500 pb-0.5 flex items-center gap-1.5';
     }
 
     consoleBody.innerHTML = `<div class="text-amber-400 font-bold">⏳ Python を実行中...</div>`;
@@ -1243,11 +1243,11 @@ async function switchConsoleTab(tab) {
     const consoleBody = document.getElementById('consoleBody');
 
     [tabBtnOutput, tabBtnDiff, tabBtnAi].forEach(btn => {
-        if (btn) btn.className = 'text-xs font-bold text-slate-400 hover:text-white pb-0.5 flex items-center gap-1';
+        if (btn) btn.className = 'text-xs font-medium text-slate-400 hover:text-white pb-0.5 flex items-center gap-1.5';
     });
 
     if (tab === 'output') {
-        tabBtnOutput.className = 'text-xs font-bold text-white border-b-2 border-brand-500 pb-0.5 flex items-center gap-1';
+        tabBtnOutput.className = 'text-xs font-semibold text-white border-b-2 border-brand-500 pb-0.5 flex items-center gap-1.5';
         if (lastRunState.error) {
             consoleBody.innerHTML = `<pre class="text-rose-300 font-mono whitespace-pre-wrap">${escapeHtml(lastRunState.error)}</pre>`;
         } else if (lastRunState.output) {
@@ -1256,7 +1256,7 @@ async function switchConsoleTab(tab) {
             consoleBody.innerHTML = `<span class="text-slate-400">実行結果がここに表示されます。</span>`;
         }
     } else if (tab === 'diff') {
-        tabBtnDiff.className = 'text-xs font-bold text-white border-b-2 border-brand-500 pb-0.5 flex items-center gap-1';
+        tabBtnDiff.className = 'text-xs font-semibold text-white border-b-2 border-brand-500 pb-0.5 flex items-center gap-1.5';
         const actual = lastRunState.output || '(未実行)';
         if (activeMode === 'free') {
             const scenario = (typeof getCurrentFreeScenario === 'function') ? getCurrentFreeScenario() : '';

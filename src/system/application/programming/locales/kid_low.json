@@ -59,7 +59,7 @@
     "emptyTitle": "あてはまる もんだいが みつからなかったよ",
     "emptyDesc": "べつの ことばで さがすか、さがしかたを もどしてみてね。",
     "bannerBadge": "もんだい",
-    "bannerExpandHint": "クリックで おおきく みる",
+    "bannerExpandHint": "おおきく",
     "bannerExpectedLabel": "でてほしい こたえ:",
     "backToList": "もんだい いちらんへ",
     "currentTaskLabel": "いまの もんだい",
@@ -100,7 +100,18 @@
     "modalFreeKindEdit": "つくるものの メモ",
     "modalFreeBodyLabel": "つくりたい もの・もくひょう",
     "hoverExpectedLabel": "でてほしい こたえ",
-    "hoverClickHint": "クリックで やってみる"
+    "hoverClickHint": "クリックで くわしく みる",
+    "drawerStatusPrefix": "じょうたい: ",
+    "drawerStatusPerfect": "100てん クリア",
+    "drawerStatusPassed": "クリア できた",
+    "drawerStatusIncomplete": "まだ",
+    "drawerIoTitle": "にゅうりょく と でる けっか",
+    "drawerOutputOnlyTitle": "でる けっかの れい",
+    "drawerInputLabel": "いれる もじ:",
+    "drawerOutputLabel": "でる けっか:",
+    "drawerDeleteCustomBtn": "つくった もんだいを けす",
+    "nextBadge": "つぎ",
+    "customBadge": "じさく"
   },
   "projects": {
     "listTitle": "じゆうに つくる：さくひん いちらん",
@@ -125,7 +136,14 @@
     "tplGreeting": "あいさつ",
     "tplQuiz": "けいさん クイズ",
     "tplJanken": "じゃんけん",
-    "tplOmikuji": "おみくじ"
+    "tplOmikuji": "おみくじ",
+    "recentBadge": "つづき",
+    "drawerCategoryBadge": "じゆうせいさく",
+    "drawerFilesLabel": "ファイル:",
+    "drawerCodePreviewTitle": "コードの プレビュー",
+    "drawerNoScenarioNote": "シナリオは まだ かいていないよ。したの ボタンから つくりたい うごきを かいておくと、AI が たすけて くれるよ。",
+    "drawerEditScenarioBtn": "シナリオを かく・なおす",
+    "drawerDeleteBtn": "フォルダを けす"
   },
   "editor": {
     "run": "うごかす！",
@@ -147,8 +165,8 @@
     "cancel": "やめる"
   },
   "console": {
-    "tabOutput": "💻 でた けっか",
-    "tabDiff": "⚖️ こたえとの ちがい",
+    "tabOutput": "でた けっか",
+    "tabDiff": "こたえとの ちがい",
     "tabAi": "AIの おたすけ",
     "engineLabel": "Python うごかす ばしょ",
     "initial": "「うごかす！」ボタンを おすと、けっかが ここに でるよ。"
@@ -199,7 +217,16 @@
     "mainTasks": "つかう もんだい:",
     "mainTasksFree": "つかう もんだい: じゆうに つくる",
     "taskBadge": "もんだい{num}",
-    "sideTaskLink": "もんだい{num}を やる"
+    "sideTaskLink": "もんだい{num}を やる",
+    "explanationTitle": "せつめい",
+    "relatedTasksTitle": "かんれん もんだい",
+    "syntaxUsageTitle": "かきかた・つかいかた",
+    "colSyntaxName": "めいれい",
+    "colDescription": "せつめい",
+    "colCodeExample": "コードの れい ({lang})",
+    "colRelatedTasks": "かんれん もんだい",
+    "colActions": "おきにいり・ひらく",
+    "cardTasksCompact": "もんだい{nums}"
   },
   "history": {
     "title": "これまでの きろく",
@@ -306,6 +333,14 @@
     "fullscreenKeyDesc": "おおきな がめんから もどる キーを かえられるよ（さいしょ: Esc）",
     "fullscreenKeyChangeBtn": "キーを かえる",
     "fullscreenKeyResetBtn": "Escに もどす",
+    "dictLayoutTitle": "じしょの ならびかた",
+    "dictLayoutDesc": "じしょの みかたを 2つから えらべるよ。",
+    "dictLayoutCardsTitle": "カード ＋ みぎの せつめい",
+    "dictLayoutCardsDesc": "カードを えらぶと、みぎがわに くわしい せつめいが でるよ。",
+    "dictLayoutListTitle": "リスト（おして ひらく）",
+    "dictLayoutListDesc": "よこ1ぎょうで ならべて、おした ばしょが そのばで ひらくよ。",
+    "dictPreviewTitle": "じしょの ならびかた プレビュー",
+    "dictPreviewHint": "プレビューの なかを おして うごきを ためせるよ。",
     "layoutPresetTitle": "おすすめ の ならべかた",
     "customLayoutTitle": "じぶんの ならべかたを ほぞん",
     "customLayoutDesc": "すきな ならべかたに なまえを つけて ほぞん できるよ。",

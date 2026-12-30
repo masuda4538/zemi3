@@ -16,6 +16,10 @@ let currentSelectedLang = 'python';
 
 let selectedDictCategory = 'all';
 let showFavoritesOnly = false;
+let dictViewLayout = 'cards'; // 'cards' | 'list'
+let selectedDictDetailId = null;
+let dictDetailLang = null;
+let expandedDictAccordionId = null;
 let selectedCategory = 'all';
 let selectedDifficulty = 'all';
 let selectedCompletionFilter = 'all'; // 'all' | 'incomplete' | 'completed'
@@ -54,6 +58,7 @@ const PASSED_TASK_SCORES_STORAGE_KEY = 'codelab_passed_task_scores';
 const PASSED_TASK_CODES_STORAGE_KEY = 'codelab_passed_task_codes';
 const TASK_AI_USAGE_STORAGE_KEY = 'codelab_task_ai_usage';
 const DICT_FAVORITES_STORAGE_KEY = 'codelab_dict_favorites';
+const DICT_LAYOUT_STORAGE_KEY = 'codelab_dict_layout';
 const TASK_AI_DISQUALIFY_THRESHOLD = 2;
 let studyHistoryRecords = [];
 let isProgrammingSqliteReady = false;
@@ -1419,6 +1424,7 @@ const SQLITE_MIRRORED_SETTING_KEYS = [
     'codelab_audience_mode',
     'codelab_ruby_enabled',
     'codelab_sound_enabled',
+    'codelab_dict_layout',
     'codelab_theme',
     'codelab_editor_pref',
     'codelab_shortcuts',

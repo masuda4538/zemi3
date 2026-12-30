@@ -44,6 +44,12 @@ function switchView(view, pushHistory = true, forceLeave = false) {
         if (typeof closeProblemPip === 'function') closeProblemPip();
         if (typeof closeAiChatModal === 'function') closeAiChatModal();
     }
+    if (view !== 'tasks' && typeof closeTaskDetailDrawer === 'function') {
+        closeTaskDetailDrawer();
+    }
+    if (view !== 'projects' && typeof closeProjectDetailDrawer === 'function') {
+        closeProjectDetailDrawer();
+    }
     if (currentVisible !== view && typeof stopInteractiveSessionIfRunning === 'function') {
         stopInteractiveSessionIfRunning();
     }
@@ -302,6 +308,18 @@ window.addEventListener('keydown', (e) => {
         if (typeof isAutocompleteOpen === 'function' && isAutocompleteOpen()) {
             e.preventDefault();
             hideAutocomplete();
+            return;
+        }
+        const taskDrawer = document.getElementById('taskDetailDrawerOverlay');
+        if (taskDrawer && !taskDrawer.classList.contains('hidden')) {
+            e.preventDefault();
+            closeTaskDetailDrawer();
+            return;
+        }
+        const projectDrawer = document.getElementById('projectDetailDrawerOverlay');
+        if (projectDrawer && !projectDrawer.classList.contains('hidden')) {
+            e.preventDefault();
+            closeProjectDetailDrawer();
             return;
         }
         const aiChatModal = document.getElementById('aiChatModal');
@@ -577,7 +595,62 @@ function hasHorizontalScrollRoom(targetEl, deltaX) {
     return false;
 }
 
-// エディタ上の Ctrl+ホイール文字サイズ変更 ＆ タッチパッド2本指横スワイプ（戻る／進む）
+/**
+ * イベント発生元から最も近い縦スクロール可能な親コンテナ（ビュー本体など）を返す
+ */
+function findNearestVerticalScrollContainer(startEl) {
+    let el = startEl instanceof Element ? startEl : null;
+    while (el && el !== document.body && el !== document.documentElement) {
+        if (el.scrollHeight > el.clientHeight + 1) {
+            const oy = window.getComputedStyle(el).overflowY;
+            if (oy === 'auto' || oy === 'scroll' || oy === 'overlay') {
+                return el;
+            }
+        }
+        el = el.parentElement;
+    }
+    return null;
+}
+
+// ネイティブスクロールが動かなかった場合のみ滑らか補間するフォールバック
+const cardSmoothScrollState = new WeakMap();
+
+function cancelSmoothScrollFallback(container) {
+    const st = container ? cardSmoothScrollState.get(container) : null;
+    if (st && st.rafId) {
+        cancelAnimationFrame(st.rafId);
+        st.rafId = null;
+    }
+}
+
+function queueSmoothScrollFallback(container, deltaY) {
+    if (!container || !deltaY) return;
+    let st = cardSmoothScrollState.get(container);
+    if (!st) {
+        st = { target: container.scrollTop, rafId: null };
+        cardSmoothScrollState.set(container, st);
+    }
+    const maxTop = Math.max(0, container.scrollHeight - container.clientHeight);
+    if (!st.rafId) {
+        st.target = container.scrollTop;
+    }
+    st.target = Math.max(0, Math.min(maxTop, st.target + deltaY));
+    if (st.rafId) return;
+
+    const step = () => {
+        const diff = st.target - container.scrollTop;
+        if (Math.abs(diff) < 0.6) {
+            container.scrollTop = st.target;
+            st.rafId = null;
+            return;
+        }
+        container.scrollTop += diff * 0.24;
+        st.rafId = requestAnimationFrame(step);
+    };
+    st.rafId = requestAnimationFrame(step);
+}
+
+// エディタ上の Ctrl+ホイール文字サイズ変更 ＆ カード上縦スクロール保護 ＆ タッチパッド2本指横スワイプ（戻る／進む）
 window.addEventListener('wheel', (e) => {
     // 1. Ctrl+ホイールでのエディタ文字サイズ変更
     if (e.ctrlKey || e.metaKey) {
@@ -593,9 +666,41 @@ window.addEventListener('wheel', (e) => {
         return;
     }
 
-    // 2. タッチパッド 2本指横スワイプ検知（左スライド＝戻る / 右スライド＝進む）
     const absX = Math.abs(e.deltaX);
     const absY = Math.abs(e.deltaY);
+
+    // 2. 縦方向のホイール／タッチパッドスライド時：ネイティブの滑らかスクロールを優先し、動かなかった場合のみ滑らか補間で救済
+    if (absY > 0 && absY >= absX) {
+        swipeAccumX = 0;
+        if (typeof hideTaskHoverPreview === 'function') {
+            hideTaskHoverPreview(240);
+        }
+        const targetEl = e.target instanceof Element ? e.target : null;
+        const cardEl = targetEl ? targetEl.closest('.task-card-item') : null;
+        if (cardEl) {
+            const scrollContainer = findNearestVerticalScrollContainer(cardEl.parentElement);
+            if (scrollContainer) {
+                const dy = e.deltaMode === 1
+                    ? e.deltaY * 16
+                    : (e.deltaMode === 2 ? e.deltaY * scrollContainer.clientHeight : e.deltaY);
+                const beforeTop = scrollContainer.scrollTop;
+                const maxTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
+                const canScroll = (dy > 0 && beforeTop < maxTop - 1) || (dy < 0 && beforeTop > 1);
+                if (canScroll) {
+                    requestAnimationFrame(() => {
+                        if (Math.abs(scrollContainer.scrollTop - beforeTop) < 0.5) {
+                            queueSmoothScrollFallback(scrollContainer, dy);
+                        } else {
+                            cancelSmoothScrollFallback(scrollContainer);
+                        }
+                    });
+                }
+            }
+        }
+        return;
+    }
+
+    // 3. タッチパッド 2本指横スワイプ検知（左スライド＝戻る / 右スライド＝進む）
     if (absX < 4 || absX <= absY * 1.35) return;
     if (hasHorizontalScrollRoom(e.target, e.deltaX)) {
         swipeAccumX = 0;

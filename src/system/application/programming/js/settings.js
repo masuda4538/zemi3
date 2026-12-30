@@ -253,6 +253,7 @@ function switchSettingsCategory(category) {
         renderShortcutSettingsUi();
     }
     if (isLayout) {
+        highlightActiveDictLayoutCard();
         updateMiniPreview();
         renderCustomLayoutUi();
         if (typeof syncPanelSizeSettingsUi === 'function') syncPanelSizeSettingsUi();
@@ -954,6 +955,7 @@ const BACKUP_STORAGE_KEYS = [
     'codelab_audience_mode',
     'codelab_ruby_enabled',
     'codelab_sound_enabled',
+    'codelab_dict_layout',
     'codelab_kid_mode',
     'codelab_editor_pref',
     'codelab_shortcuts',
@@ -1160,9 +1162,14 @@ function enterEditorFullscreen() {
     isEditorFullscreen = true;
     document.body.classList.add('editor-fullscreen-mode');
     const overlay = document.getElementById('fullscreenExitOverlay');
-    const labelEl = document.getElementById('btnToggleEditorFullscreenLabel');
+    const btn = document.getElementById('btnToggleEditorFullscreen');
     if (overlay) overlay.classList.remove('hidden');
-    if (labelEl) labelEl.innerText = '通常表示';
+    if (btn) {
+        btn.title = '通常表示に戻す';
+        btn.setAttribute('aria-label', '通常表示に戻す');
+        btn.innerHTML = '<i id="btnToggleEditorFullscreenIcon" data-lucide="minimize-2" class="w-3.5 h-3.5"></i>';
+        if (window.lucide) lucide.createIcons();
+    }
     updateFullscreenExitKeyUi();
     try {
         if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
@@ -1176,9 +1183,14 @@ function exitEditorFullscreen(syncNative = true) {
     isEditorFullscreen = false;
     document.body.classList.remove('editor-fullscreen-mode');
     const overlay = document.getElementById('fullscreenExitOverlay');
-    const labelEl = document.getElementById('btnToggleEditorFullscreenLabel');
+    const btn = document.getElementById('btnToggleEditorFullscreen');
     if (overlay) overlay.classList.add('hidden');
-    if (labelEl) labelEl.innerText = '拡大';
+    if (btn) {
+        btn.title = '全画面で集中してコードを書く';
+        btn.setAttribute('aria-label', '全画面で集中してコードを書く');
+        btn.innerHTML = '<i id="btnToggleEditorFullscreenIcon" data-lucide="maximize-2" class="w-3.5 h-3.5"></i>';
+        if (window.lucide) lucide.createIcons();
+    }
     if (syncNative) {
         try {
             if (document.fullscreenElement && document.exitFullscreen) {
@@ -1219,6 +1231,7 @@ function resetAllSettingsToDefault() {
         localStorage.removeItem('codelab_ai_pref');
         localStorage.removeItem('codelab_tour_done');
         localStorage.removeItem(PANEL_SIZES_STORAGE_KEY);
+        localStorage.removeItem(DICT_LAYOUT_STORAGE_KEY);
     } catch (e) {
         console.warn('LocalStorage clear error:', e);
     }
@@ -1227,6 +1240,7 @@ function resetAllSettingsToDefault() {
     setAudienceMode('adult', false);
     setRubyMode(false, false);
     setSoundEffectsEnabled(true, false);
+    setDictViewLayout('cards', false);
     layoutConfig = { editorStyle: 'standard', activeLayoutKey: 'preset:standard', taskPos: 'right', aiPos: 'right', chatPos: 'right', dictPos: 'right' };
     editorPreferences = { showLineNumbers: true, fontSize: 'medium', fontSizePx: 15, fontFamily: 'default', autocompleteMode: 'off', autoIndentAndClose: true, padding: 'normal', fullscreenExitKey: 'Escape' };
     aiPreferences = { autoHintOnError: true, defaultHintLevel: 1 };
@@ -1291,6 +1305,9 @@ function loadSavedPreferences() {
 
         const savedSound = localStorage.getItem('codelab_sound_enabled');
         setSoundEffectsEnabled(savedSound === null ? true : savedSound === 'true', false);
+
+        const savedDictLayout = localStorage.getItem(DICT_LAYOUT_STORAGE_KEY);
+        setDictViewLayout(savedDictLayout === 'list' ? 'list' : 'cards', false);
 
         const savedEditorPref = localStorage.getItem('codelab_editor_pref');
         if (savedEditorPref) {
@@ -1451,16 +1468,22 @@ function refreshLocalizedDynamicViews() {
     if (typeof renderStudyHistory === 'function') renderStudyHistory();
     if (typeof renderAiChatMessages === 'function') renderAiChatMessages();
     if (typeof updateMiniPreview === 'function') updateMiniPreview();
+    if (typeof renderDictLayoutPreview === 'function') renderDictLayoutPreview();
     if (typeof renderShortcutSettingsUi === 'function') renderShortcutSettingsUi();
 
     if (typeof activeMode !== 'undefined' && activeMode === 'task' && typeof tasks !== 'undefined' && typeof getLocalizedTaskTitleHtml === 'function') {
         const curTask = tasks.find(item => item.id === lastWorkedTaskId);
         if (curTask) {
+            const qb = document.getElementById('taskBannerQBadge');
             const bt = document.getElementById('taskBannerTitle');
+            const bs = document.getElementById('taskBannerDiffStars');
             const rt = document.getElementById('rightTaskTitle');
             const rd = document.getElementById('rightTaskDesc');
-            if (bt) bt.innerHTML = getLocalizedTaskTitleHtml(curTask);
-            if (rt) rt.innerHTML = getLocalizedTaskTitleHtml(curTask);
+            const rawHtml = getLocalizedTaskTitleHtml(curTask);
+            if (qb) qb.innerHTML = curTask.isCustomScenario ? tHtml('tasks.customBadge') : `Q${String(curTask.id).padStart(2, '0')}`;
+            if (bt) bt.innerHTML = (typeof stripTaskNumberPrefixHtml === 'function' ? stripTaskNumberPrefixHtml(rawHtml) : rawHtml) || rawHtml;
+            if (bs && typeof getTaskDifficultyStarsHtml === 'function') bs.innerHTML = getTaskDifficultyStarsHtml(curTask);
+            if (rt) rt.innerHTML = rawHtml;
             if (rd) rd.innerHTML = getLocalizedTaskDescHtml(curTask);
         }
     }
@@ -1555,8 +1578,168 @@ function changeGlobalLanguage(lang) {
     const engineLabel = document.getElementById('engineVersionLabel');
     if (engineLabel) engineLabel.innerText = engineNames[lang] || engineNames.python;
 
+    if (typeof dictDetailLang !== 'undefined') {
+        dictDetailLang = lang;
+    }
+
     renderDictCards();
     renderSideDictCards();
+}
+
+/**
+ * 構文辞書の表示レイアウト（'cards': カード＋詳細パネル / 'list': リスト＋アコーディオン）を切替・保存する
+ * @param {'cards'|'list'} mode
+ * @param {boolean} [save=true]
+ */
+function setDictViewLayout(mode, save = true) {
+    dictViewLayout = (mode === 'list') ? 'list' : 'cards';
+    highlightActiveDictLayoutCard();
+
+    if (save) {
+        try {
+            localStorage.setItem(DICT_LAYOUT_STORAGE_KEY, dictViewLayout);
+        } catch (e) {}
+        if (typeof sqliteSaveSetting === 'function') {
+            sqliteSaveSetting(DICT_LAYOUT_STORAGE_KEY, dictViewLayout);
+        }
+    }
+
+    if (typeof renderDictCards === 'function') {
+        renderDictCards();
+    }
+}
+
+/**
+ * 設定画面「構文辞書のレイアウト」選択カードのアクティブ表示とリアルタイムプレビューを同期する
+ */
+function highlightActiveDictLayoutCard() {
+    ['cards', 'list'].forEach(mode => {
+        const el = document.getElementById(`dictLayoutLabel-${mode}`);
+        if (!el) return;
+        const isActive = dictViewLayout === mode;
+        el.className = isActive
+            ? 'border border-slate-900 dark:border-slate-100 rounded-lg p-3.5 cursor-pointer bg-slate-50/80 dark:bg-white/[0.04] block relative transition-colors'
+            : 'border border-slate-900/[0.09] dark:border-white/[0.09] rounded-lg p-3.5 cursor-pointer hover:border-slate-900/25 dark:hover:border-white/25 block relative transition-colors';
+        const radio = el.querySelector('input[type="radio"]');
+        if (radio) radio.checked = isActive;
+    });
+    renderDictLayoutPreview();
+}
+
+let dictPreviewSelectedId = 'if';
+
+const DICT_PREVIEW_SAMPLES = [
+    { id: 'print', name: 'print()', desc: '画面に表示', code1: 'print("こんにちは")', fullCode: 'print("こんにちは")\n# 出力: こんにちは', note: '末尾に自動で改行がつきます。', task: '課題01' },
+    { id: 'input', name: 'input()', desc: '文字を受取る', code1: 'name = input()', fullCode: 'age = input("年齢: ")\nprint(age)', note: '入力値は文字列(str)になります。', task: '課題09' },
+    { id: 'if', name: 'if / elif', desc: '条件で分岐', code1: 'if score >= 70:', fullCode: 'score = 80\nif score >= 70:\n    print("合格！")', note: '末尾コロン(:)と字下げで書きます。', task: '課題05' },
+    { id: 'for', name: 'for / range', desc: '回数くり返す', code1: 'for i in range(5):', fullCode: 'for i in range(3):\n    print(i)', note: '0, 1, 2 の3回くり返します。', task: '課題07' }
+];
+
+function selectDictPreviewSample(sampleId) {
+    dictPreviewSelectedId = (dictPreviewSelectedId === sampleId && dictViewLayout === 'list') ? null : sampleId;
+    renderDictLayoutPreview();
+}
+
+/**
+ * 設定画面の右カラムに構文辞書の選択中レイアウトのミニプレビューを描画する
+ */
+function renderDictLayoutPreview() {
+    const stage = document.getElementById('dictLayoutPreviewStage');
+    const badge = document.getElementById('dictLayoutPreviewModeBadge');
+    if (!stage) return;
+
+    const isList = dictViewLayout === 'list';
+    if (badge) {
+        badge.innerHTML = isList
+            ? (typeof tHtml === 'function' ? tHtml('settings.dictLayoutListTitle') : 'リスト＋アコーディオン')
+            : (typeof tHtml === 'function' ? tHtml('settings.dictLayoutCardsTitle') : 'カード＋詳細パネル');
+    }
+
+    if (isList) {
+        const rowsHtml = DICT_PREVIEW_SAMPLES.map(s => {
+            const isOpen = dictPreviewSelectedId === s.id;
+            return `
+                <div class="border-b last:border-b-0 border-slate-900/[0.06] dark:border-white/[0.06]">
+                    <button type="button" onclick="selectDictPreviewSample('${s.id}')"
+                        class="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.04] ${isOpen ? 'bg-brand-500/[0.08]' : ''}">
+                        <span class="font-mono text-[10px] font-semibold text-slate-900 dark:text-white w-[70px] shrink-0 truncate">${escapeHtml(s.name)}</span>
+                        <span class="text-[9px] text-slate-500 dark:text-slate-400 flex-1 truncate">${escapeHtml(s.desc)}</span>
+                        <span class="font-mono text-[9px] text-slate-400 hidden sm:inline truncate max-w-[92px] ${isOpen ? 'opacity-0' : ''}">${escapeHtml(s.code1)}</span>
+                        <span class="text-[9px] text-slate-400 shrink-0">${isOpen ? '▲' : '▼'}</span>
+                    </button>
+                    ${isOpen ? `
+                    <div class="px-2.5 pb-2.5 pt-1.5 bg-slate-50/70 dark:bg-white/[0.02] grid grid-cols-12 gap-2 text-left">
+                        <div class="col-span-7 space-y-1">
+                            <div class="flex gap-2 text-[8px] border-b border-slate-900/[0.08] dark:border-white/[0.08] pb-0.5">
+                                <span class="text-brand-600 dark:text-brand-400 font-semibold border-b border-brand-600">Python</span>
+                                <span class="text-slate-400">Java</span>
+                                <span class="text-slate-400">JS</span>
+                                <span class="text-slate-400">C</span>
+                            </div>
+                            <pre class="p-1.5 rounded bg-[#141a26] text-slate-100 font-mono text-[8px] leading-snug whitespace-pre-wrap m-0">${escapeHtml(s.fullCode)}</pre>
+                        </div>
+                        <div class="col-span-5 space-y-1 pt-1">
+                            <p class="text-[8px] text-slate-600 dark:text-slate-300 leading-snug">${escapeHtml(s.note)}</p>
+                            <span class="inline-block px-1.5 py-0.5 rounded bg-slate-900/[0.06] dark:bg-white/[0.08] text-[8px] text-slate-600 dark:text-slate-300">${escapeHtml(s.task)}</span>
+                        </div>
+                    </div>` : ''}
+                </div>
+            `;
+        }).join('');
+
+        stage.innerHTML = `
+            <div class="bg-white dark:bg-[#12161f] rounded-lg border border-slate-900/[0.08] dark:border-white/[0.08] overflow-hidden">
+                <div class="px-2.5 py-1 bg-slate-50 dark:bg-white/[0.03] border-b border-slate-900/[0.07] dark:border-white/[0.07] flex items-center justify-between text-[8px] font-semibold text-slate-400">
+                    <span>構文名 / 説明 / コード例</span>
+                    <span>操作</span>
+                </div>
+                ${rowsHtml}
+            </div>
+        `;
+        return;
+    }
+
+    // カード＋詳細パネルプレビュー
+    const activeSample = DICT_PREVIEW_SAMPLES.find(s => s.id === dictPreviewSelectedId) || DICT_PREVIEW_SAMPLES[2];
+    const cardsHtml = DICT_PREVIEW_SAMPLES.map(s => {
+        const isSel = activeSample.id === s.id;
+        return `
+            <button type="button" onclick="selectDictPreviewSample('${s.id}')"
+                class="p-2 rounded-lg text-left border transition-colors flex flex-col justify-between gap-1.5 ${
+                    isSel
+                        ? 'border-brand-500 bg-brand-500/[0.06] dark:bg-brand-500/[0.14]'
+                        : 'border-slate-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#12161f] hover:border-slate-900/20 dark:hover:border-white/20'
+                }">
+                <div>
+                    <div class="font-mono text-[9px] font-semibold text-slate-900 dark:text-white truncate">${escapeHtml(s.name)}</div>
+                    <div class="text-[8px] text-slate-400 truncate">${escapeHtml(s.desc)}</div>
+                </div>
+                <div class="px-1.5 py-1 rounded bg-[#141a26] font-mono text-[7.5px] text-slate-200 truncate">${escapeHtml(s.code1)}</div>
+            </button>
+        `;
+    }).join('');
+
+    stage.innerHTML = `
+        <div class="grid grid-cols-12 gap-2 items-stretch">
+            <div class="col-span-7 grid grid-cols-2 gap-1.5">
+                ${cardsHtml}
+            </div>
+            <div class="col-span-5 bg-white dark:bg-[#12161f] rounded-lg border border-slate-900/[0.09] dark:border-white/[0.09] p-2.5 flex flex-col gap-1.5 text-left">
+                <div class="flex items-center justify-between gap-1">
+                    <span class="font-mono text-[10px] font-bold text-slate-900 dark:text-white truncate">${escapeHtml(activeSample.name)}</span>
+                    <span class="text-[8px] text-amber-400">★</span>
+                </div>
+                <div class="flex gap-1 text-[7.5px]">
+                    <span class="px-1.5 py-0.5 rounded bg-brand-600 text-white font-semibold">Py</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-500">Java</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-900/[0.05] dark:bg-white/[0.06] text-slate-500">JS</span>
+                </div>
+                <pre class="p-1.5 rounded bg-[#141a26] text-slate-100 font-mono text-[8px] leading-snug whitespace-pre-wrap m-0">${escapeHtml(activeSample.fullCode)}</pre>
+                <p class="text-[8px] text-slate-500 dark:text-slate-400 leading-snug">${escapeHtml(activeSample.note)}</p>
+                <span class="inline-block self-start px-1.5 py-0.5 rounded bg-slate-900/[0.06] dark:bg-white/[0.08] text-[8px] text-slate-600 dark:text-slate-300">${escapeHtml(activeSample.task)}</span>
+            </div>
+        </div>
+    `;
 }
 
 function toggleSidebar() {
