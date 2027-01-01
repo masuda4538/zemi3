@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# exe を作る.bat で 作った アプリ（作りなおせるので git に 入れない）
+/*.exe

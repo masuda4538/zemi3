@@ -128,7 +128,7 @@ fn place() -> String {
 }
 fn is_wsl() -> bool { place().starts_with("WSL") }
 
-/// .env を さがす：今の フォルダーから 上へ → なければ exe と 同じ フォルダー。見つかったら その場所
+/// .env を さがす：今の フォルダーから 上へ → なければ exe と 同じ フォルダー（それぞれ src-tauri\.env も 見る）。見つかったら その場所
 fn find_env(d: &mut Detail) -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Ok(cwd) = std::env::current_dir() {
@@ -142,6 +142,9 @@ fn find_env(d: &mut Detail) -> Option<PathBuf> {
         let file = dir.join(".env");
         d.searched.push(file.display().to_string());
         if file.is_file() { return Some(file); }
+        // zemi3 フォルダーに 置いた exe（学習支援アプリ.exe）から 起動したとき：その 下の src-tauri\.env
+        let inner = dir.join("src-tauri").join(".env");
+        if inner.is_file() { return Some(inner); }
         // メモ帳で 保存すると「.env.txt」に なってしまうことがある
         let txt = dir.join(".env.txt");
         if txt.is_file() {
