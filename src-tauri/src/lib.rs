@@ -25,6 +25,9 @@
 //    MariaDB に つながったら ためた 分を 送って、最新を もらう（src/sync.rs。画面は invoke("sync_status")・invoke("sync_now")）
 //    各アプリも 使える：rust/sqlite.sql に テーブルを 書く → JS は app.sql.query／run、Rust は crate::local::pool()（src/appdb.rs・docs/SQLiteの使い方.md）
 //
+//  自動アップデート … exe を 起動したときに、exe を 作ったあとに プログラムを 変えたかを 確かめる（src/updater.rs）
+//    変わっていれば スタート画面で「新しい版があります」→ exeを作る.bat と 同じ ビルドを して、新しい exe に 入れかえる
+//
 //  使っているプラグイン
 //    opener … URL やフォルダーを開く（設定画面の「フォルダを開く」、app.openUrl）
 //    store  … 設定をファイル（AppData の settings.json）に保存する（src/system/pages/settings/settings.js）
@@ -35,6 +38,7 @@ pub mod records;   // 学習の記録（src/records.rs）
 pub mod local;     // PC の 中の データベース（SQLite。オフラインでも 動かすため：src/local.rs）
 pub mod sync;      // SQLite と MariaDB を そろえる（送る・もらう：src/sync.rs）
 pub mod appdb;     // 各アプリが SQLite を 使う しくみ（rust/sqlite.sql・JS の app.sql：src/appdb.rs）
+pub mod updater;   // 自動アップデート（exe を 起動したときに 新しい版が あるか 確かめる：src/updater.rs）
 
 use tauri::ipc::{Invoke, InvokeBody};
 use tauri::Runtime;
@@ -125,6 +129,10 @@ pub fn run() {
             //   （programming の sync_study_logs のような、各アプリの「sync_」の 関数は そのまま 各アプリへ）
             if sync::COMMANDS.contains(&invoke.message.command()) {
                 return sync::handler()(invoke);
+            }
+            // 本体の関数：自動アップデート（src/updater.rs。画面は start-end/update-screen.js）
+            if updater::COMMANDS.contains(&invoke.message.command()) {
+                return updater::handler()(invoke);
             }
             // 本体の関数：各アプリの SQLite（JS の app.sql。src/appdb.rs）
             //   appId（どの アプリの テーブルを さわるか）と、呼んだ アプリ（__app）が ちがうときは ことわる
